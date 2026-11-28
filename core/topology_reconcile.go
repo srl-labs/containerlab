@@ -606,22 +606,50 @@ func (c *CLab) applyParkingLinkNode(nodeName string) (clablinks.Node, bool) {
 	return clablinks.NewParkingNode(node.Config().LongName, parkPath), true
 }
 
+// applyKnownEndpointNames limits live interface discovery on shared namespaces.
+// Root-namespace nodes (such as host bridges) share the host network namespace
+// with other labs, so discovery must only inspect interfaces known to this lab.
 func (c *CLab) applyKnownEndpointNames(
 	plan *applyPlan,
 	nodeName string,
 ) map[string]struct{} {
-	if !isApplySpecialNode(nodeName) {
+	special := isApplySpecialNode(nodeName)
+	if !special && !plan.isRootNamespaceNode(nodeName) {
 		return nil
 	}
 
 	names := map[string]struct{}{}
-	for key := range plan.desiredEndpointSet {
-		if key.node == nodeName {
-			names[key.iface] = struct{}{}
+	if plan != nil {
+		for key := range plan.desiredEndpointSet {
+			if key.node == nodeName {
+				names[key.iface] = struct{}{}
+			}
 		}
 	}
 
+	if !special {
+		plan.addStateEndpointNames(nodeName, names)
+	}
+
 	return names
+}
+
+func (p *applyPlan) addStateEndpointNames(nodeName string, names map[string]struct{}) {
+	if p == nil || p.state == nil || p.state.Topology == nil {
+		return
+	}
+
+	for _, linkDef := range p.state.Topology.Links {
+		if linkDef == nil {
+			continue
+		}
+		for _, ep := range linkDef.RawEndpoints() {
+			if ep == nil || ep.Node != nodeName || ep.Iface == "" {
+				continue
+			}
+			names[ep.Iface] = struct{}{}
+		}
+	}
 }
 
 func (c *CLab) applyEndpointDiscoveryNodes(plan *applyPlan) map[string]clablinks.Node {

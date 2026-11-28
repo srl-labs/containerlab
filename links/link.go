@@ -65,6 +65,15 @@ type LinkDefinition struct {
 	Link RawLink `yaml:",inline"`
 }
 
+// RawEndpoints returns the endpoints declared by the link definition.
+func (ld *LinkDefinition) RawEndpoints() []*EndpointRaw {
+	if ld == nil || ld.Link == nil {
+		return nil
+	}
+	endpoints, _ := ld.netemEndpoints()
+	return endpoints
+}
+
 // LinkType represents the type of a link definition.
 type LinkType string
 

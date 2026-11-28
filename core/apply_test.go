@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -1527,5 +1528,122 @@ func TestRuntimeContainerSortsSrosComponentsInDeploymentOrder(t *testing.T) {
 	want := []string{"sros-1", "sros-b", "sros-a"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("unexpected component order %v, want %v", got, want)
+	}
+}
+
+func TestApplyKnownEndpointNamesScopesSharedNamespaceNodes(t *testing.T) {
+	t.Parallel()
+
+	bridgeState := &LabState{
+		Topology: &clabtypes.Topology{
+			Links: []*clablinks.LinkDefinition{
+				{
+					Link: &clablinks.LinkVEthRaw{
+						Endpoints: []*clablinks.EndpointRaw{
+							clablinks.NewEndpointRaw("n1", "eth1", ""),
+							clablinks.NewEndpointRaw("br1", "old", ""),
+						},
+					},
+				},
+			},
+		},
+	}
+
+	hostState := &LabState{
+		Topology: &clabtypes.Topology{
+			Links: []*clablinks.LinkDefinition{
+				{
+					Link: &clablinks.LinkVEthRaw{
+						Endpoints: []*clablinks.EndpointRaw{
+							clablinks.NewEndpointRaw("n1", "eth1", ""),
+							clablinks.NewEndpointRaw("host", "old-host", ""),
+						},
+					},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name         string
+		currentNodes map[string]*runtimeNodeGroup
+		state        *LabState
+		desired      []applyEndpointKey
+		nodeName     string
+		want         map[string]struct{}
+		absent       string
+	}{
+		{
+			name:         "container node is unrestricted",
+			currentNodes: map[string]*runtimeNodeGroup{"n1": {}},
+			desired:      []applyEndpointKey{{node: "n1", iface: "eth1"}},
+			nodeName:     "n1",
+			want:         nil,
+		},
+		{
+			name: "bridge node includes desired and state endpoints",
+			currentNodes: map[string]*runtimeNodeGroup{
+				"br1": {rootNamespaceBased: true},
+			},
+			state:    bridgeState,
+			desired:  []applyEndpointKey{{node: "br1", iface: "new"}},
+			nodeName: "br1",
+			want: map[string]struct{}{
+				"new": {},
+				"old": {},
+			},
+			absent: "other-lab",
+		},
+		{
+			name: "bridge node with nil state uses desired endpoints only",
+			currentNodes: map[string]*runtimeNodeGroup{
+				"br1": {rootNamespaceBased: true},
+			},
+			desired:  []applyEndpointKey{{node: "br1", iface: "new"}},
+			nodeName: "br1",
+			want:     map[string]struct{}{"new": {}},
+		},
+		{
+			name: "bridge node with nil state and no desired endpoints is non-nil",
+			currentNodes: map[string]*runtimeNodeGroup{
+				"br1": {rootNamespaceBased: true},
+			},
+			nodeName: "br1",
+			want:     map[string]struct{}{},
+		},
+		{
+			name:     "host special node uses desired endpoints only",
+			state:    hostState,
+			desired:  []applyEndpointKey{{node: "host", iface: "new-host"}},
+			nodeName: "host",
+			want:     map[string]struct{}{"new-host": {}},
+			absent:   "old-host",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			plan := newApplyPlan(tt.currentNodes, tt.state)
+			for _, key := range tt.desired {
+				plan.desiredEndpointSet[key] = struct{}{}
+			}
+
+			got := (&CLab{}).applyKnownEndpointNames(plan, tt.nodeName)
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf(
+					"applyKnownEndpointNames(%q) = %#v, want %#v",
+					tt.nodeName,
+					got,
+					tt.want,
+				)
+			}
+			if tt.absent != "" {
+				if _, exists := got[tt.absent]; exists {
+					t.Fatalf("expected %q to be absent from %#v", tt.absent, got)
+				}
+			}
+		})
 	}
 }
