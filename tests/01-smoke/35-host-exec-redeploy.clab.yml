@@ -1,0 +1,11 @@
+# Copyright 2026 Nokia
+# Licensed under the BSD 3-Clause License.
+# SPDX-License-Identifier: BSD-3-Clause
+
+name: 35-host-exec-redeploy
+topology:
+  nodes:
+    host:
+      kind: host
+      exec:
+        - bash -c 'echo run >> /tmp/clab-35-host-exec-redeploy.log'

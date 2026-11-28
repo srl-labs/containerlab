@@ -315,6 +315,49 @@ topology:
 	return topo
 }
 
+// seedStateFile writes a state file with a topology baseline, an IPAM preference
+// and a recorded management network into the given lab directory.
+func seedStateFile(t *testing.T, labDir, nodeName string) {
+	t.Helper()
+
+	const definition = `topology:
+  nodes:
+    %s:
+      kind: linux
+      image: alpine:3
+ipam:
+  %s:
+    ipv4: 192.0.2.5
+mgmt-networks:
+  - clab-main
+`
+	if err := os.WriteFile(
+		filepath.Join(labDir, ".state.clab.yaml"),
+		[]byte(fmt.Sprintf(definition, nodeName, nodeName)),
+		0o644,
+	); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// stateInLabDir loads the state file of the given lab directory.
+func stateInLabDir(t *testing.T, labDir string) *LabState {
+	t.Helper()
+
+	paths := &clabtypes.TopoPaths{}
+	if err := paths.SetLabDir(labDir); err != nil {
+		t.Fatal(err)
+	}
+	state, err := (&CLab{TopoPaths: paths}).LoadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state == nil {
+		t.Fatalf("state file missing in %s", labDir)
+	}
+	return state
+}
+
 // TestDestroyCleanupReportsDestroyFailure reproduces issue 3467: with --cleanup a failed
 // destroy must not be reported as success and must not delete the lab directory of a lab
 // whose destroy failed.
@@ -413,6 +456,147 @@ func TestDestroyCleanupRemovesLabDirsOnSuccess(t *testing.T) {
 
 	if _, statErr := os.Stat(labDir); !os.IsNotExist(statErr) {
 		t.Fatalf("lab directory of a destroyed lab was not removed: %v", statErr)
+	}
+}
+
+// TestDestroyWithoutCleanupClearsDeployedTopology reproduces GitHub issue #3643:
+// a destroy without --cleanup keeps the state file for IPAM reuse, but must drop
+// the topology baseline so the next deploy runs fresh instead of reconciling.
+func TestDestroyWithoutCleanupClearsDeployedTopology(t *testing.T) {
+	registerDestroyTestRuntime()
+	withTestHostsFiles(t, t.TempDir())
+
+	topo := writeDestroyTestTopology(t, "st")
+	labDir := t.TempDir()
+	seedStateFile(t, labDir, "n1")
+
+	behavior := &destroyTestBehavior{
+		containers: []clabruntime.GenericContainer{{
+			Names: []string{"clab-st-n1"},
+			Labels: map[string]string{
+				clabconstants.TopoFile:   topo,
+				clabconstants.NodeLabDir: filepath.Join(labDir, "n1"),
+			},
+		}},
+		listEmptyAfterFirst: true,
+	}
+	setDestroyTestBehavior(t, behavior)
+
+	c, err := NewContainerLab(
+		WithTimeout(time.Minute),
+		WithTopoPath(topo, nil),
+		WithRuntime("destroytest", &clabruntime.RuntimeConfig{}),
+		WithSkippedBindsPathsCheck(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := c.Destroy(context.Background(), WithDestroyMaxWorkers(1)); err != nil {
+		t.Fatalf("destroy failed: %v", err)
+	}
+
+	state := stateInLabDir(t, labDir)
+	if state.Topology != nil {
+		t.Fatalf("topology baseline kept after destroy: %+v", state.Topology)
+	}
+	if state.IPAM["n1"].IPv4 != "192.0.2.5" {
+		t.Fatalf("IPAM preference lost: %+v", state.IPAM)
+	}
+	if len(state.MgmtNetworks) != 1 || state.MgmtNetworks[0] != "clab-main" {
+		t.Fatalf("mgmt networks lost: %+v", state.MgmtNetworks)
+	}
+}
+
+// TestDestroyHostOnlyLabClearsDeployedTopology reproduces GitHub issue #3643 for
+// labs without containers: destroy returns before the per-lab loop, so the state
+// file must be cleared on that path too.
+func TestDestroyHostOnlyLabClearsDeployedTopology(t *testing.T) {
+	topoDir := t.TempDir()
+	topo := filepath.Join(topoDir, "hostonly.clab.yml")
+	const definition = `name: hostonly
+topology:
+  nodes:
+    host:
+      kind: host
+      exec:
+        - echo hello
+`
+	if err := os.WriteFile(topo, []byte(definition), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	labDir := filepath.Join(topoDir, "clab-hostonly")
+	if err := os.MkdirAll(labDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seedStateFile(t, labDir, "host")
+
+	c, err := NewContainerLab(
+		WithTopoPath(topo, nil),
+		WithSkippedBindsPathsCheck(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := c.Destroy(context.Background()); err != nil {
+		t.Fatalf("destroy failed: %v", err)
+	}
+
+	state := stateInLabDir(t, labDir)
+	if state.Topology != nil {
+		t.Fatalf("topology baseline kept after destroy: %+v", state.Topology)
+	}
+	if state.IPAM["host"].IPv4 != "192.0.2.5" {
+		t.Fatalf("IPAM preference lost: %+v", state.IPAM)
+	}
+}
+
+// TestFilteredDestroyKeepsDeployedTopology checks that a destroy with a node
+// filter keeps the topology baseline: the lab is only partially destroyed, so
+// the next deploy must reconcile it instead of running fresh.
+func TestFilteredDestroyKeepsDeployedTopology(t *testing.T) {
+	registerDestroyTestRuntime()
+	withTestHostsFiles(t, t.TempDir())
+
+	topo := writeDestroyTestTopology(t, "flt")
+	labDir := t.TempDir()
+	seedStateFile(t, labDir, "n1")
+
+	behavior := &destroyTestBehavior{
+		containers: []clabruntime.GenericContainer{{
+			Names: []string{"clab-flt-n1"},
+			Labels: map[string]string{
+				clabconstants.TopoFile:   topo,
+				clabconstants.NodeLabDir: filepath.Join(labDir, "n1"),
+			},
+		}},
+		listEmptyAfterFirst: true,
+	}
+	setDestroyTestBehavior(t, behavior)
+
+	c, err := NewContainerLab(
+		WithTimeout(time.Minute),
+		WithTopoPath(topo, nil),
+		WithRuntime("destroytest", &clabruntime.RuntimeConfig{}),
+		WithSkippedBindsPathsCheck(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = c.Destroy(
+		context.Background(),
+		WithDestroyMaxWorkers(1),
+		WithDestroyNodeFilter([]string{"n1"}),
+	)
+	if err != nil {
+		t.Fatalf("destroy failed: %v", err)
+	}
+
+	state := stateInLabDir(t, labDir)
+	if state.Topology == nil {
+		t.Fatal("topology baseline dropped by a filtered destroy")
 	}
 }
 

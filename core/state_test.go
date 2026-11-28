@@ -158,3 +158,70 @@ func TestLegacyStateWithoutAllocationPreferences(t *testing.T) {
 		t.Fatalf("legacy state: %+v, %v", state, err)
 	}
 }
+
+func TestClearDeployedTopologyRetainsAllocationState(t *testing.T) {
+	paths := &clabtypes.TopoPaths{}
+	if err := paths.SetLabDir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &clabtypes.NodeConfig{
+		ShortName:       "node",
+		MgmtIPv4Address: "192.0.2.5",
+	}
+	ctrl := gomock.NewController(t)
+	node := clabmocksmocknodes.NewMockNode(ctrl)
+	node.EXPECT().Config().Return(cfg).AnyTimes()
+	topology := clabtypes.NewTopology()
+	topology.Nodes["node"] = &clabtypes.NodeDefinition{Kind: "linux"}
+	c := &CLab{
+		TopoPaths: paths,
+		Config: &Config{
+			Topology: topology,
+			Mgmt:     &clabtypes.MgmtNet{Network: "clab-lab", IPv4Subnet: "192.0.2.0/24"},
+		},
+		Nodes: map[string]clabnodes.Node{"node": node},
+	}
+	if err := c.WriteState(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := c.clearDeployedTopology(); err != nil {
+		t.Fatal(err)
+	}
+	state, err := c.LoadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Topology != nil {
+		t.Fatalf("topology baseline not cleared: %+v", state.Topology)
+	}
+	if state.IPAM["node"].IPv4 != "192.0.2.5" {
+		t.Fatalf("IPAM preference lost: %+v", state.IPAM)
+	}
+	if len(state.MgmtNetworks) != 1 || state.MgmtNetworks[0] != "clab-lab" {
+		t.Fatalf("mgmt networks lost: %+v", state.MgmtNetworks)
+	}
+
+	// Clearing again is idempotent and keeps the retained fields.
+	if err := c.clearDeployedTopology(); err != nil {
+		t.Fatal(err)
+	}
+	state, err = c.LoadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Topology != nil || state.IPAM["node"].IPv4 != "192.0.2.5" {
+		t.Fatalf("second clear changed retained state: %+v", state)
+	}
+}
+
+func TestClearDeployedTopologyWithoutStateFile(t *testing.T) {
+	paths := &clabtypes.TopoPaths{}
+	if err := paths.SetLabDir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	c := &CLab{TopoPaths: paths}
+	if err := c.clearDeployedTopology(); err != nil {
+		t.Fatal(err)
+	}
+}

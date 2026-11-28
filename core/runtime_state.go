@@ -140,7 +140,9 @@ func (c *CLab) needsInitialDeploy(currentNodes map[string]*runtimeNodeGroup) (bo
 	}
 
 	state, err := c.LoadState()
-	return state == nil, err
+	// A state file without a topology baseline (e.g. after a destroy that kept
+	// the IPAM preferences) means no lab is deployed.
+	return state == nil || state.Topology == nil, err
 }
 
 func (c *CLab) setMgmtBridgeFromRuntime(
