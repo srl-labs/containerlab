@@ -98,7 +98,8 @@ func (c *CLab) Destroy(ctx context.Context, options ...DestroyOption) (err error
 		// fresh instead of reconciling a lab that no longer exists.
 		if !opts.all && len(opts.nodeFilter) == 0 && c.TopoPaths.TopologyFileIsSet() {
 			if err := c.clearDeployedTopology(); err != nil {
-				log.FromContext(ctx).Warnf("failed to clear deployed topology from state file: %v", err)
+				log.FromContext(ctx).
+					Warnf("failed to clear deployed topology from state file: %v", err)
 			}
 		}
 		return nil

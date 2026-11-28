@@ -1420,7 +1420,11 @@ func TestNeedsInitialDeploy(t *testing.T) {
 	}
 	initial, err = c.needsInitialDeploy(external)
 	if err != nil || !initial {
-		t.Fatalf("external nodes with state without topology: initial = %v, error = %v", initial, err)
+		t.Fatalf(
+			"external nodes with state without topology: initial = %v, error = %v",
+			initial,
+			err,
+		)
 	}
 
 	// A state file with the deployed topology baseline means the lab exists.
