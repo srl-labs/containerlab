@@ -141,13 +141,6 @@ Destroy holder-only lab using topology
     Should Not Contain    ${output}    clab-${lab-name}-sr14s
 
 *** Keywords ***
-Run Checked Pipeline
-    [Arguments]    ${command}
-    ${result} =    Process.Run Process    bash    -o    pipefail    -c    ${command}
-    Log    ${result.stderr}
-    Should Be Equal As Integers    ${result.rc}    0    ${result.stderr}
-    [Return]    ${result.rc}    ${result.stdout}
-
 Check CPM SSH
     [Arguments]    ${slot}
     TRY

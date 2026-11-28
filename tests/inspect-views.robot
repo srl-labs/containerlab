@@ -55,31 +55,23 @@ Inspect Details Should List
 
 Logical Node Should Carry Holder Address
     [Arguments]    ${node}    ${holder}
-    ${want} =    Run Checked Pipeline
+    ${rc}    ${want} =    Run Checked Pipeline
     ...    ${runtime} inspect clab-${lab-name}-${holder} | jq -r '.[0].NetworkSettings.Networks[].IPAddress'
     Should Not Be Empty    ${want}
-    ${got} =    Run Checked Pipeline
+    ${rc}    ${got} =    Run Checked Pipeline
     ...    ${CLAB_BIN} --runtime ${runtime} inspect -t ${topo} -f json | jq -r '.["${lab-name}"][] | select(.name == "clab-${lab-name}-${node}") | .ipv4_address | split("/")[0]'
     Should Be Equal As Strings    ${got}    ${want}
-
-Run Checked Pipeline
-    [Arguments]    ${command}
-    ${result} =    Process.Run Process    bash    -o    pipefail    -c    ${command}
-    Log    ${result.stdout}
-    Log    ${result.stderr}
-    Should Be Equal As Integers    ${result.rc}    0    ${result.stderr}
-    RETURN    ${result.stdout}
 
 Names In
     [Documentation]    Returns the lab container names printed by the command,
     ...    one per occurrence so that a node listed twice is detected.
     [Arguments]    ${command}
-    ${names} =    Run Checked Pipeline
+    ${rc}    ${names} =    Run Checked Pipeline
     ...    ${command} | grep -oE 'clab-${lab-name}-[A-Za-z0-9-]+' | sed 's/^clab-${lab-name}-//' | sort | paste -sd' '
     RETURN    ${names}
 
 JSON Names In
     [Arguments]    ${args}    ${field}
-    ${names} =    Run Checked Pipeline
+    ${rc}    ${names} =    Run Checked Pipeline
     ...    ${CLAB_BIN} --runtime ${runtime} ${args} | jq -r '.["${lab-name}"][] | ${field}' | sed 's/^clab-${lab-name}-//' | sort | paste -sd' '
     RETURN    ${names}
