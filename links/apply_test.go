@@ -239,3 +239,63 @@ func TestIsOwnedByIgnoresLegacyNameForRegularNodes(t *testing.T) {
 		t.Fatal("expected the node marker to satisfy its own owner")
 	}
 }
+
+func TestOwnedEndpointName(t *testing.T) {
+	t.Parallel()
+
+	host := newFakeNode("host")
+	longName := "vx-some_very_long_node_name_l1_e1-1"
+	endpointNames := map[string]struct{}{"ve-l2_eth1": {}, longName: {}}
+
+	tests := map[string]struct {
+		link      netlink.Link
+		wantName  string
+		wantOwned bool
+	}{
+		"kernel name is the endpoint name": {
+			link: &netlink.Dummy{LinkAttrs: netlink.LinkAttrs{
+				Name:     "ve-l2_eth1",
+				AltNames: []string{ownershipAltNameFor("host", "ve-l2_eth1")},
+			}},
+			wantName:  "ve-l2_eth1",
+			wantOwned: true,
+		},
+		"endpoint name is not a valid kernel name": {
+			link: &netlink.Dummy{LinkAttrs: netlink.LinkAttrs{
+				Name:     "clab-e343f5c9",
+				AltNames: []string{longName, ownershipAltNameFor("host", longName)},
+			}},
+			wantName:  longName,
+			wantOwned: true,
+		},
+		"marker of an endpoint that is not listed": {
+			link: &netlink.Dummy{LinkAttrs: netlink.LinkAttrs{
+				Name:     "clab-16a4d39f",
+				AltNames: []string{ownershipAltNameFor("host", "vx-other_lab_node_e1-1")},
+			}},
+		},
+		"marker of another owner": {
+			link: &netlink.Dummy{LinkAttrs: netlink.LinkAttrs{
+				Name:     "clab-6828102c",
+				AltNames: []string{longName, ownershipAltNameFor("n1", longName)},
+			}},
+		},
+		"no marker": {
+			link: &netlink.Dummy{LinkAttrs: netlink.LinkAttrs{Name: "ve-l2_eth1"}},
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			gotName, gotOwned := ownedEndpointName(tt.link, host, "host", endpointNames)
+			if gotName != tt.wantName || gotOwned != tt.wantOwned {
+				t.Fatalf(
+					"ownedEndpointName() = (%q, %t), want (%q, %t)",
+					gotName, gotOwned, tt.wantName, tt.wantOwned,
+				)
+			}
+		})
+	}
+}

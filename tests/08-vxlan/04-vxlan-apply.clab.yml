@@ -1,0 +1,75 @@
+# yaml-language-server: $schema=../../schemas/clab.schema.json
+# Linux-only topology for reconciling vxlan and vxlan-stitch links of a running lab.
+# The vxlan remotes are never contacted, only the interfaces are inspected.
+name: vxlan-apply
+
+topology:
+  nodes:
+    l1:
+      kind: linux
+      image: alpine:3
+    l2:
+      kind: linux
+      image: alpine:3
+{{- if not .removeNode }}
+    l3:
+      kind: linux
+      image: alpine:3
+{{- end }}
+    some_very_long_node_name_l4:
+      kind: linux
+      image: alpine:3
+
+  links:
+    - type: vxlan-stitch
+      endpoint:
+        node: l1
+        interface: eth1
+      remote: {{ if .changeParams }}10.255.61.2{{ else }}10.255.60.1{{ end }}
+      vni: {{ if .changeParams }}601{{ else }}501{{ end }}
+      dst-port: {{ if .changeParams }}14801{{ else }}14800{{ end }}
+
+    - type: vxlan
+      endpoint:
+        node: l2
+        interface: eth1
+      remote: {{ if .changeParams }}10.255.61.4{{ else }}10.255.60.4{{ end }}
+      vni: {{ if .changeParams }}604{{ else }}504{{ end }}
+
+{{- if not .removeLinks }}
+
+    # interface name with slashes: the interfaces keep a random kernel name
+    - type: vxlan-stitch
+      endpoint:
+        node: l1
+        interface: 1/1/c3/1
+      remote: 10.255.60.2
+      vni: 502
+
+    # the host interface names exceed the kernel limit of 15 characters
+    - type: vxlan-stitch
+      endpoint:
+        node: some_very_long_node_name_l4
+        interface: e1-1
+      remote: 10.255.60.3
+      vni: 503
+
+    - type: vxlan
+      endpoint:
+        node: l2
+        interface: 1/1/c2/1
+      remote: 10.255.60.5
+      vni: 505
+
+    - endpoints: ["l1:eth9", "l2:eth9"]
+{{- end }}
+
+{{- if not .removeNode }}
+
+    - type: vxlan-stitch
+      endpoint:
+        node: l3
+        interface: eth1
+      remote: 10.255.60.6
+      vni: 506
+{{- end }}

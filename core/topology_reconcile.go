@@ -536,7 +536,7 @@ func (c *CLab) discoverLiveApplyEndpoints(
 			ctx,
 			n,
 			nodeName,
-			c.applyKnownEndpointNames(plan, nodeName),
+			plan.desiredEndpointNames(nodeName),
 		)
 		if err != nil {
 			return fmt.Errorf(
@@ -548,6 +548,11 @@ func (c *CLab) discoverLiveApplyEndpoints(
 
 		for _, iface := range interfaces {
 			key := applyEndpointKey{node: nodeName, iface: iface.Name}
+			// The host and management namespaces also hold the interfaces of other labs.
+			if _, desired := plan.desiredEndpointSet[key]; !desired &&
+				isApplySpecialNode(nodeName) {
+				continue
+			}
 			plan.liveEndpointSet[key] = struct{}{}
 			plan.liveEndpointInfo[key] = iface
 		}
@@ -606,16 +611,10 @@ func (c *CLab) applyParkingLinkNode(nodeName string) (clablinks.Node, bool) {
 	return clablinks.NewParkingNode(node.Config().LongName, parkPath), true
 }
 
-func (c *CLab) applyKnownEndpointNames(
-	plan *applyPlan,
-	nodeName string,
-) map[string]struct{} {
-	if !isApplySpecialNode(nodeName) {
-		return nil
-	}
-
+// desiredEndpointNames returns the names of the endpoints the topology defines on nodeName.
+func (p *applyPlan) desiredEndpointNames(nodeName string) map[string]struct{} {
 	names := map[string]struct{}{}
-	for key := range plan.desiredEndpointSet {
+	for key := range p.desiredEndpointSet {
 		if key.node == nodeName {
 			names[key.iface] = struct{}{}
 		}
