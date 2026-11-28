@@ -334,7 +334,7 @@ func deployFn(cobraCmd *cobra.Command, o *Options) error {
 	}
 
 	containers := slices.DeleteFunc(
-		slices.Clone(result.Containers),
+		result.Containers,
 		func(ctr clabruntime.GenericContainer) bool {
 			return ctr.Labels[clabconstants.InternalNode] == "true"
 		},
