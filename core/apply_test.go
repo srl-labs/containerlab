@@ -1397,26 +1397,47 @@ func TestNeedsInitialDeploy(t *testing.T) {
 	if err := topoPaths.SetLabDirByPrefix("lab"); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(topoPaths.TopologyLabDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	c := &CLab{TopoPaths: topoPaths}
 
-	initial, err := c.needsInitialDeploy(map[string]*runtimeNodeGroup{
-		"external": {external: true},
-	})
+	external := map[string]*runtimeNodeGroup{"external": {external: true}}
+
+	initial, err := c.needsInitialDeploy(external)
 	if err != nil || !initial {
 		t.Fatalf("external nodes without state: initial = %v, error = %v", initial, err)
 	}
 
-	if err := os.MkdirAll(topoPaths.TopologyLabDir(), 0o755); err != nil {
+	// A state file without a topology baseline (e.g. after a destroy that kept
+	// the IPAM preferences) still means the lab is not deployed.
+	if err := os.WriteFile(
+		topoPaths.StateFile(),
+		[]byte("ipam:\n  external:\n    ipv4: 192.0.2.5\n"),
+		0o600,
+	); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(topoPaths.StateFile(), []byte("{}\n"), 0o600); err != nil {
+	initial, err = c.needsInitialDeploy(external)
+	if err != nil || !initial {
+		t.Fatalf(
+			"external nodes with state without topology: initial = %v, error = %v",
+			initial,
+			err,
+		)
+	}
+
+	// A state file with the deployed topology baseline means the lab exists.
+	if err := os.WriteFile(
+		topoPaths.StateFile(),
+		[]byte("topology:\n  nodes:\n    external:\n      kind: ext-container\n"),
+		0o600,
+	); err != nil {
 		t.Fatal(err)
 	}
-	initial, err = c.needsInitialDeploy(map[string]*runtimeNodeGroup{
-		"external": {external: true},
-	})
+	initial, err = c.needsInitialDeploy(external)
 	if err != nil || initial {
-		t.Fatalf("external nodes with state: initial = %v, error = %v", initial, err)
+		t.Fatalf("external nodes with deployed topology: initial = %v, error = %v", initial, err)
 	}
 }
 

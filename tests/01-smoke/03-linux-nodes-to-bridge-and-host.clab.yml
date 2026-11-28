@@ -14,8 +14,10 @@ topology:
       cmd: ash -c "sleep 9999"
     br-01-03-clab:
       kind: bridge
-    hostnode: # is not used, it is here for coverage
+    hostnode:
       kind: host
+      exec:
+        - bash -c 'echo host-exec >> /tmp/clab-03-bridge-and-host-exec.log'
 
   links:
     - endpoints: ["l1:eth1", "br-01-03-clab:l1-eth1"]

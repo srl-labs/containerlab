@@ -15,7 +15,7 @@ import (
 )
 
 type LabState struct {
-	Topology *clabtypes.Topology                `yaml:"topology"`
+	Topology *clabtypes.Topology                `yaml:"topology,omitempty"`
 	IPAM     map[string]clabtypes.NodeAddresses `yaml:"ipam,omitempty"`
 	// MgmtNetworks records every management network name the lab ever defined,
 	// so destroy can remove networks that the current topology no longer lists.
@@ -31,6 +31,29 @@ func (c *CLab) WriteState(ctx context.Context) error {
 	c.writeIPAMState(ctx, state)
 	c.writeMgmtNetworksState(ctx, state)
 
+	return c.writeStateFile(state)
+}
+
+// clearDeployedTopology removes the topology baseline from the state file after
+// a successful full destroy, retaining IPAM preferences and recorded management
+// networks. Without it, the next deploy would reconcile the destroyed lab
+// instead of deploying it fresh, skipping node exec commands.
+func (c *CLab) clearDeployedTopology() error {
+	state, err := c.LoadState()
+	if err != nil {
+		return err
+	}
+	if state == nil {
+		return nil
+	}
+
+	state.Topology = nil
+
+	return c.writeStateFile(state)
+}
+
+// writeStateFile atomically writes the given state to the state file.
+func (c *CLab) writeStateFile(state *LabState) error {
 	data, err := yaml.Marshal(state)
 	if err != nil {
 		return fmt.Errorf("failed to marshal state: %w", err)

@@ -93,6 +93,15 @@ func (c *CLab) Destroy(ctx context.Context, options ...DestroyOption) (err error
 	}()
 
 	if len(topos) == 0 {
+		// A lab without containers (e.g. a host-only lab) still leaves a state
+		// file behind; clear its topology baseline so the next deploy runs
+		// fresh instead of reconciling a lab that no longer exists.
+		if !opts.all && len(opts.nodeFilter) == 0 && c.TopoPaths.TopologyFileIsSet() {
+			if err := c.clearDeployedTopology(); err != nil {
+				log.FromContext(ctx).
+					Warnf("failed to clear deployed topology from state file: %v", err)
+			}
+		}
 		return nil
 	}
 
@@ -129,6 +138,17 @@ func (c *CLab) Destroy(ctx context.Context, options ...DestroyOption) (err error
 			)
 			errs = append(errs, err)
 			failedLabDirs[labDir] = true
+		} else if len(opts.nodeFilter) == 0 {
+			// A full destroy leaves no deployed lab behind, so the state file
+			// must not keep the topology baseline: the next deploy has to run
+			// fresh, including node exec commands. Filtered destroys keep it.
+			if cerr := cc.clearDeployedTopology(); cerr != nil {
+				log.FromContext(ctx).Warnf(
+					"failed to clear deployed topology from state of lab %q: %v",
+					cc.Config.Name,
+					cerr,
+				)
+			}
 		}
 	}
 
