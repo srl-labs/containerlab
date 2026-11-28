@@ -23,6 +23,7 @@ ${br-link2-name}        l1-eth2
 ${host-link-name}       l1-01-03-eth3
 ${runtime}              docker
 ${mgmt-br-name}         01-03-mgmt
+${host-exec-log}        /tmp/clab-03-bridge-and-host-exec.log
 
 
 *** Test Cases ***
@@ -37,6 +38,11 @@ Deploy ${lab-name} lab
     ...    ${CLAB_BIN} --runtime ${runtime} deploy --skip-labdir-acl -t ${CURDIR}/${lab-file}
     Log    ${output}
     Should Be Equal As Integers    ${rc}    0
+
+Verify host exec ran on deploy
+    [Documentation]    The host node's exec command must run on a fresh deployment.
+    ${lines} =    Count File Lines    ${host-exec-log}
+    Should Be Equal As Integers    ${lines}    1
 
 Verify links in linux bridge
     ${rc}    ${output} =    Run And Return Rc And Output
@@ -105,6 +111,27 @@ Verify ip6tables allow rule is set
     Should Match Regexp    ${ipt}    oifname.*${bridge-name}.*accept
     Should Match Regexp    ${ipt}    iifname.*${bridge-name}.*accept
 
+Destroy ${lab-name} lab without cleanup
+    [Documentation]    A destroy without --cleanup keeps the lab directory and its state
+    ...    file so that IPAM allocations are reused on the next deploy.
+    ${rc}    ${output} =    Run And Return Rc And Output
+    ...    ${CLAB_BIN} --runtime ${runtime} destroy -t ${CURDIR}/${lab-file}
+    Log    ${output}
+    Should Be Equal As Integers    ${rc}    0
+    File Should Exist    ${CURDIR}/clab-03-bridge-and-host/.state.clab.yaml
+
+Redeploy ${lab-name} lab
+    ${rc}    ${output} =    Run And Return Rc And Output
+    ...    ${CLAB_BIN} --runtime ${runtime} deploy --skip-labdir-acl -t ${CURDIR}/${lab-file}
+    Log    ${output}
+    Should Be Equal As Integers    ${rc}    0
+
+Verify host exec ran on redeploy
+    [Documentation]    GitHub issue 3643: after destroy + deploy the host node was
+    ...    reconciled instead of deployed, so its exec command never ran again.
+    ${lines} =    Count File Lines    ${host-exec-log}
+    Should Be Equal As Integers    ${lines}    2
+
 *** Keywords ***
 Setup
     # ensure the bridge we about to create is deleted first
@@ -112,6 +139,7 @@ Setup
     # remove the alpine:3 container image, to test that we are able to live-pull it
     Run    sudo docker image rm alpine:3
     Run    sudo ctr -n clab image rm docker.io/library/alpine:3
+    Run    rm -f ${host-exec-log}
 
 Cleanup
     ${rc}    ${output} =    Run And Return Rc And Output
@@ -121,3 +149,10 @@ Cleanup
 
     Run    sudo ip l del ${bridge-name}
     Run    sudo ip l del ${host-link-name}
+    Run    rm -f ${host-exec-log}
+
+Count File Lines
+    [Arguments]    ${path}
+    ${rc}    ${output} =    Run And Return Rc And Output    wc -l < ${path}
+    Should Be Equal As Integers    ${rc}    0
+    RETURN    ${output}
