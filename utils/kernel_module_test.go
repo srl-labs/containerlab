@@ -63,6 +63,59 @@ func TestIsKernelModuleLoaded(t *testing.T) {
 	}
 }
 
+func TestIsKernelModuleLoadedFromProcFile(t *testing.T) {
+	dir := t.TempDir()
+
+	// the module is not in /proc/modules, as when it is built into the kernel
+	modules := filepath.Join(dir, "modules")
+	if err := os.WriteFile(modules, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	procFile := filepath.Join(dir, "someXRaND0m_tables_names")
+	if err := os.WriteFile(procFile, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	origModules, origProcFiles := procModulesPath, moduleProcFiles
+	t.Cleanup(func() { procModulesPath, moduleProcFiles = origModules, origProcFiles })
+
+	procModulesPath = modules
+
+	tests := []struct {
+		name     string
+		procFile string
+		want     bool
+	}{
+		{
+			name:     "proc file present",
+			procFile: procFile,
+			want:     true,
+		},
+		{
+			// falls through to the host's modules.builtin, which never lists it
+			name:     "proc file missing",
+			procFile: filepath.Join(dir, "missing"),
+			want:     false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			moduleProcFiles = map[string]string{"someXRaND0m_tables": tt.procFile}
+
+			got, err := IsKernelModuleLoaded("someXRaND0m_tables")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if d := cmp.Diff(tt.want, got); d != "" {
+				t.Errorf("IsKernelModuleLoaded() mismatch (-want +got):\n%s", d)
+			}
+		})
+	}
+}
+
 func TestIsKernelModuleLoadable(t *testing.T) {
 	dir := t.TempDir()
 
