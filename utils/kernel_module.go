@@ -29,7 +29,19 @@ func IsKernelModuleLoaded(name string) (bool, error) {
 		return true, nil
 	}
 
+	if f, ok := moduleProcFiles[name]; ok && FileExists(f) {
+		return true, nil
+	}
+
 	return isKernelModuleBuiltin(name)
+}
+
+// moduleProcFiles maps modules to a file the kernel exposes whenever the module is
+// available, loaded or built in. It detects built-in modules when modules.builtin
+// can't be read, e.g. in a container without /lib/modules mounted.
+var moduleProcFiles = map[string]string{
+	"ip_tables":  "/proc/net/ip_tables_names",
+	"ip6_tables": "/proc/net/ip6_tables_names",
 }
 
 // procModulesPath is the file that lists the loaded kernel modules.
