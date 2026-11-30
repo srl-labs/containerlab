@@ -3,6 +3,10 @@ package core
 import (
 	"context"
 	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -143,6 +147,57 @@ func (c *CLab) needsInitialDeploy(currentNodes map[string]*runtimeNodeGroup) (bo
 	// A state file without a topology baseline (e.g. after a destroy that kept
 	// the IPAM preferences) means no lab is deployed.
 	return state == nil || state.Topology == nil, err
+}
+
+// checkRuntimeLabDir returns an error when running containers of the lab were deployed
+// with another lab directory, i.e. from a different topology file that uses the same lab
+// name. Reconciling them would delete that lab's nodes.
+func (c *CLab) checkRuntimeLabDir(currentNodes map[string]*runtimeNodeGroup) error {
+	labDir := c.TopoPaths.TopologyLabDir()
+
+	for _, name := range slices.Sorted(maps.Keys(currentNodes)) {
+		for _, ctr := range currentNodes[name].containers {
+			nodeDir := ctr.Labels[clabconstants.NodeLabDir]
+			if nodeDir == "" {
+				continue
+			}
+
+			runtimeLabDir := filepath.Dir(nodeDir)
+			if sameDir(runtimeLabDir, labDir) {
+				continue
+			}
+
+			return fmt.Errorf(
+				"lab %q is already deployed from %s with lab directory %s; "+
+					"destroy it first or use a different lab name",
+				c.Config.Name,
+				ctr.Labels[clabconstants.TopoFile],
+				runtimeLabDir,
+			)
+		}
+	}
+
+	return nil
+}
+
+// sameDir reports whether two paths point to the same directory, also when they reach it
+// through different symlinks.
+func sameDir(a, b string) bool {
+	if a == b {
+		return true
+	}
+
+	aInfo, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+
+	bInfo, err := os.Stat(b)
+	if err != nil {
+		return false
+	}
+
+	return os.SameFile(aInfo, bInfo)
 }
 
 func (c *CLab) setMgmtBridgeFromRuntime(
