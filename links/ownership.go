@@ -23,6 +23,8 @@ type OwnedInterface struct {
 	MasterIndex int
 	MasterName  string
 	Type        string
+	// Vxlan holds the tunnel parameters of a vxlan interface.
+	Vxlan *VxlanParams
 }
 
 // DiscoverOwnedInterfaces returns containerlab-owned interfaces and the
@@ -77,6 +79,9 @@ func DiscoverOwnedInterfacesFor(
 					)
 				}
 				info.MasterName = master.Attrs().Name
+			}
+			if vxlan, ok := link.(*netlink.Vxlan); ok {
+				info.Vxlan = vxlanParamsOf(vxlan)
 			}
 			if info.Type == "veth" {
 				veth, ok := link.(*netlink.Veth)

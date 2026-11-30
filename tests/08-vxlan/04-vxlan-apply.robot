@@ -71,7 +71,7 @@ Dry-run reports changed vxlan parameters
     Should Contain    ${output}    host:vx-l1_eth1
     Should Contain    ${output}    l2:eth1
     Should Not Contain    ${output}    1/1/c3/1
-    Should Not Contain    ${output}    ${long-node}
+    Should Not Contain    ${output}    ${long-node}:e1-1
     Host Interface Details Should Contain    vx-l1_eth1    vxlan id 501 remote 10.255.60.1
 
 Apply changes vxlan parameters

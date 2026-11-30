@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1548,5 +1549,150 @@ func TestRuntimeContainerSortsSrosComponentsInDeploymentOrder(t *testing.T) {
 	want := []string{"sros-1", "sros-b", "sros-a"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("unexpected component order %v, want %v", got, want)
+	}
+}
+
+func TestApplyPlanLinkNeedsDeployDetectsVxlanParameterChange(t *testing.T) {
+	t.Parallel()
+
+	n1 := &applyFakeLinkNode{name: "n1"}
+	raw := &clablinks.LinkVxlanRaw{
+		LinkType: clablinks.LinkTypeVxlan,
+		Remote:   "192.0.2.1",
+		VNI:      100,
+		DstPort:  14788,
+		// set explicitly to skip the host route lookup for the remote address
+		ParentInterface: "eth0",
+		Endpoint:        clablinks.EndpointRaw{Node: "n1", Iface: "eth1"},
+	}
+	link, err := raw.Resolve(&clablinks.ResolveParams{
+		Nodes: map[string]clablinks.Node{
+			"n1":   n1,
+			"host": &applyFakeLinkNode{name: "host"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+
+	key := applyEndpointKey{node: "n1", iface: "eth1"}
+	deployed := clablinks.VxlanParams{
+		VNI:     100,
+		Remote:  net.IPv4(192, 0, 2, 1).To4(),
+		DstPort: 14788,
+	}
+
+	tests := map[string]struct {
+		live *clablinks.VxlanParams
+		want bool
+	}{
+		"parameters match": {live: &deployed},
+		"vni changed": {
+			live: &clablinks.VxlanParams{VNI: 200, Remote: deployed.Remote, DstPort: 14788},
+			want: true,
+		},
+		"remote changed": {
+			live: &clablinks.VxlanParams{
+				VNI:     100,
+				Remote:  net.IPv4(192, 0, 2, 9).To4(),
+				DstPort: 14788,
+			},
+			want: true,
+		},
+		"destination port changed": {
+			live: &clablinks.VxlanParams{VNI: 100, Remote: deployed.Remote, DstPort: 4789},
+			want: true,
+		},
+		"interface is not a vxlan": {want: true},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			plan := newApplyPlan(nil, nil)
+			plan.liveEndpointSet = map[applyEndpointKey]struct{}{key: {}}
+			plan.liveEndpointInfo = map[applyEndpointKey]clablinks.OwnedInterface{
+				key: {Name: "eth1", Index: 11, Type: "vxlan", Vxlan: tt.live},
+			}
+
+			if got := plan.linkNeedsDeploy(link); got != tt.want {
+				t.Fatalf("linkNeedsDeploy() = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPlanDeletedEndpointsRemovesRecordedHostEndpoints(t *testing.T) {
+	t.Parallel()
+
+	// l1:eth1 stays in the topology; the vxlan-stitch link of the removed node l3
+	// and the plain veth endpoint l1:eth9 do not
+	state := &LabState{Endpoints: []StateEndpoint{
+		{Node: "l1", Interface: "eth1"},
+		{Node: "l1", Interface: "eth9"},
+		{Node: "l3", Interface: "eth1"},
+		{Node: "host", Interface: "ve-l3_eth1"},
+		{Node: "host", Interface: "vx-l3_eth1"},
+	}}
+	plan := newApplyPlan(nil, state)
+	plan.desiredEndpointSet = map[applyEndpointKey]struct{}{
+		{node: "l1", iface: "eth1"}: {},
+	}
+	plan.liveEndpointSet = map[applyEndpointKey]struct{}{
+		{node: "l1", iface: "eth1"}:         {},
+		{node: "l1", iface: "eth9"}:         {},
+		{node: "host", iface: "ve-l3_eth1"}: {},
+		{node: "host", iface: "vx-l3_eth1"}: {},
+	}
+	plan.endpointNodes = map[string]clablinks.Node{
+		"l1": &applyFakeLinkNode{name: "l1"},
+	}
+
+	if got, want := sortedStringSet(endpointNames(plan.knownEndpointSet(), "host")),
+		[]string{"ve-l3_eth1", "vx-l3_eth1"}; !slices.Equal(got, want) {
+		t.Fatalf("known host endpoint names = %v, want %v", got, want)
+	}
+
+	c := &CLab{}
+	c.planDeletedEndpoints(context.Background(), plan)
+
+	// no host interface names are guessed for l1:eth9
+	want := []string{"host:ve-l3_eth1", "host:vx-l3_eth1", "l1:eth9"}
+	if got := applyDeletedEndpointNames(plan.staleEndpoints); !slices.Equal(got, want) {
+		t.Fatalf("deleted endpoints = %v, want %v", got, want)
+	}
+	if len(plan.staleEndpoints) != len(want) {
+		t.Fatalf("stale endpoints = %d, want %d", len(plan.staleEndpoints), len(want))
+	}
+}
+
+func TestPlanDeletedEndpointsGuessesHostEndpointsWithoutRecordedEndpoints(t *testing.T) {
+	t.Parallel()
+
+	plan := newApplyPlan(nil, &LabState{})
+	plan.liveEndpointSet = map[applyEndpointKey]struct{}{
+		{node: "l1", iface: "eth9"}: {},
+	}
+	l1 := &applyFakeLinkNode{name: "l1"}
+	plan.endpointNodes = map[string]clablinks.Node{"l1": l1}
+
+	ctrl := gomock.NewController(t)
+	node := clabmocksmocknodes.NewMockNode(ctrl)
+	node.EXPECT().Config().Return(&clabtypes.NodeConfig{}).AnyTimes()
+	node.EXPECT().GetShortName().Return("l1").AnyTimes()
+
+	c := &CLab{Nodes: map[string]clabnodes.Node{"l1": node}}
+	plan.currentNodes = map[string]*runtimeNodeGroup{"l1": {external: true}}
+	c.planDeletedEndpoints(context.Background(), plan)
+
+	var got []string
+	for _, ref := range plan.staleEndpoints {
+		if ref.bestEffort {
+			got = append(got, ref.key.String())
+		}
+	}
+	if want := []string{"host:ve-l1_eth9", "host:vx-l1_eth9"}; !slices.Equal(got, want) {
+		t.Fatalf("guessed host endpoints = %v, want %v", got, want)
 	}
 }
