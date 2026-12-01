@@ -58,7 +58,7 @@ func (n *arcos) PreDeploy(ctx context.Context, params *clabnodes.PreDeployParams
 	clabutils.CreateDirectory(n.Cfg.LabDir, 0o755)
 
 	// Create/load certificate
-	if _, err := n.LoadOrGenerateCertificate(params.Cert, params.TopologyName); err != nil {
+	if _, err := n.LoadOrGenerateCertificate(ctx, params.Cert, params.TopologyName); err != nil {
 		return err
 	}
 
@@ -87,7 +87,11 @@ func (n *arcos) createARCOSFiles(ctx context.Context) error {
 	}
 
 	// If not specified, explicitly expand and write the embedded template
-	cfgBuf, err := clabutils.SubstituteEnvsAndTemplate(strings.NewReader(cfgTemplate), n.Cfg)
+	cfgBuf, err := clabutils.SubstituteEnvsAndTemplateWithEnv(
+		strings.NewReader(cfgTemplate),
+		n.Cfg,
+		n.Cfg.TopologyEnv,
+	)
 	if err != nil {
 		return err
 	}

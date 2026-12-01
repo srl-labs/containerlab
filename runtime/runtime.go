@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
+	"strconv"
 	"time"
 
 	"github.com/charmbracelet/log"
 	clabexec "github.com/srl-labs/containerlab/exec"
+	clablabruntime "github.com/srl-labs/containerlab/labruntime"
 	clablinks "github.com/srl-labs/containerlab/links"
 	clabtypes "github.com/srl-labs/containerlab/types"
 )
@@ -101,6 +103,52 @@ type ContainerRuntime interface {
 	SyncMgmtHostRoutes(context.Context) error
 }
 
+// ContainerLogOptions selects the part of a container log WriteContainerLogs writes.
+type ContainerLogOptions struct {
+	// Tail limits the output to the last lines of the log; nil writes the whole log.
+	Tail *int64
+	// Follow keeps writing new log lines until the context ends.
+	Follow bool
+	// Timestamps prefixes every line with its timestamp.
+	Timestamps bool
+}
+
+// ContainerLogWriter is implemented by container runtimes that can write a container's log.
+type ContainerLogWriter interface {
+	// WriteContainerLogs writes the container's stdout and stderr to the given writers. A
+	// container with a TTY has one combined stream, written to stdout.
+	WriteContainerLogs(
+		ctx context.Context,
+		containerName string,
+		opts ContainerLogOptions,
+		stdout, stderr io.Writer,
+	) error
+}
+
+// ContainerAttacher is implemented by container runtimes that can run an interactive command in
+// a container, the way lab runtimes do with labruntime.NodeAttacher.
+type ContainerAttacher interface {
+	// AttachContainer runs cmd in the container with the given streams attached and a terminal
+	// when tty is set; stdout then carries the combined output. It returns a
+	// *labruntime.CommandExitError when the command exits with a nonzero code.
+	AttachContainer(
+		ctx context.Context,
+		containerName string,
+		cmd []string,
+		tty bool,
+		streams clablabruntime.AttachStreams,
+	) error
+}
+
+// LogTail renders a log tail for container runtime APIs: "all" or the number of lines.
+func LogTail(tail *int64) string {
+	if tail == nil || *tail < 0 {
+		return "all"
+	}
+
+	return strconv.FormatInt(*tail, 10)
+}
+
 // MgmtNetBinder is implemented by runtimes that support multiple management networks.
 type MgmtNetBinder interface {
 	// ForMgmtNet returns a copy of the runtime bound to the given management network
@@ -113,6 +161,14 @@ type MgmtNetworkChecker interface {
 	// MgmtNetworkExists reports whether the management network bound to the runtime
 	// exists.
 	MgmtNetworkExists(context.Context) (bool, error)
+}
+
+// MgmtBridgeResolver is implemented by runtimes that can look up the bridge backing
+// their bound management network without creating the network or changing host state.
+type MgmtBridgeResolver interface {
+	// ResolveMgmtBridge sets the bridge of the bound management network when the
+	// network exists and the bridge is not set yet. A missing network is not an error.
+	ResolveMgmtBridge(context.Context) error
 }
 
 // NetworkAddress is a runtime-owned endpoint or infrastructure reservation.
@@ -278,7 +334,7 @@ func WaitForContainerRunning(
 				return nil
 			}
 
-			log.Infof(
+			log.FromContext(ctx).Infof(
 				"node %q depends on external container %q, which is not running yet. "+
 					"Waited %s. Retrying...",
 				nodeName,
@@ -286,7 +342,7 @@ func WaitForContainerRunning(
 				time.Since(startTime).Truncate(time.Second),
 			)
 		case <-timeout.C:
-			log.Errorf(
+			log.FromContext(ctx).Errorf(
 				"node %q waited %s for external dependency container %q to come up, "+
 					"which did not happen. Giving up now",
 				nodeName,

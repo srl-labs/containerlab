@@ -63,11 +63,19 @@ type CLab struct {
 	// checkBindsPaths toggle enables or disables binds paths checks
 	// when set to true, bind sources are verified to exist on the host.
 	checkBindsPaths bool
+	// checkMgmtNetLinks toggle enables or disables the mgmt-net link checks
+	// when set to true, mgmt-net links must select a defined bridge management network.
+	checkMgmtNetLinks bool
 	// customOwner is the user-specified owner label for the lab
 	customOwner string
+	// labRuntimeIdentity is the Kubernetes identity lab runtime calls act as.
+	labRuntimeIdentity clablabruntime.Identity
 	// managementNetworkOverridden reports whether a management network setting was
 	// explicitly overridden through a ClabOption rather than read from the topology.
 	managementNetworkOverridden bool
+	// topologyEnv holds the env vars (key=value) the topology and the startup config
+	// templates are expanded with; nil means the process environment.
+	topologyEnv []string
 	// gitBranch and gitHash cache Git repository information
 	// to avoid repeated repository opens. Empty strings indicate not yet cached.
 	gitBranch string
@@ -90,6 +98,7 @@ func NewContainerLab(opts ...ClabOption) (*CLab, error) {
 		Runtimes:          make(map[string]clabruntime.ContainerRuntime),
 		Cert:              &clabcert.Cert{},
 		checkBindsPaths:   true,
+		checkMgmtNetLinks: true,
 		dependencyManager: clabcoredependency_manager.NewDependencyManager(),
 	}
 
@@ -150,6 +159,10 @@ func resolveRuntimeName(name string) string {
 }
 
 func (c *CLab) prepareLabRuntimeTopology() error {
+	if c.topologyEnv != nil {
+		return errors.New("topology env is not supported with lab runtimes")
+	}
+
 	log.Info("Parsing & checking topology", "file", c.TopoPaths.TopologyFilenameBase())
 
 	if strings.Contains(c.Config.Name, gitBranchVar) ||
@@ -176,6 +189,12 @@ func (c *CLab) prepareLabRuntimeTopology() error {
 		c.Config.Prefix = new(string)
 		*c.Config.Prefix = defaultPrefix
 	}
+
+	expandedTopology, err := c.labRuntimeTopologyWithExpandedMagicVars()
+	if err != nil {
+		return err
+	}
+	c.renderedTopology = expandedTopology
 
 	return nil
 }
@@ -361,8 +380,10 @@ func (c *CLab) initMgmtNetwork() error {
 		bridges[m.Bridge] = m.Network
 	}
 
-	if err := c.validateManagementLinks(); err != nil {
-		return err
+	if c.checkMgmtNetLinks {
+		if err := c.validateManagementLinks(); err != nil {
+			return err
+		}
 	}
 
 	log.Debugf("New mgmt params are %+v", c.Config.Mgmt)
@@ -484,7 +505,7 @@ func (c *CLab) GetNode(name string) (clabnodes.Node, error) {
 //	network-mode: container:node_b
 //
 // then node_a depends on node_b, and waits for node_b to be scheduled first.
-func (c *CLab) createNamespaceSharingDependency() {
+func (c *CLab) createNamespaceSharingDependency(ctx context.Context) {
 	for _, n := range c.dependencyManager.GetNodes() {
 		nodeConfig := n.Config()
 
@@ -498,7 +519,7 @@ func (c *CLab) createNamespaceSharingDependency() {
 
 		referenceNode, err := c.dependencyManager.GetNode(referenceNodeName)
 		if err != nil {
-			log.Warnf(
+			log.FromContext(ctx).Warnf(
 				"node %s referenced in namespace sharing not found in topology definition, "+
 					"considering it an external dependency.",
 				referenceNodeName,
@@ -581,15 +602,19 @@ func (c *CLab) scheduleNodeWorkerF( //nolint: funlen
 		select {
 		case node, ok := <-input:
 			if node == nil || !ok {
-				log.Debugf("Worker %d terminating...", i)
+				log.FromContext(ctx).Debugf("Worker %d terminating...", i)
 				return
 			}
 
-			log.Debugf("Worker %d received node: %+v", i, node.Config())
+			log.FromContext(ctx).Debugf("Worker %d received node: %+v", i, node.Config())
 
 			delay := node.Config().StartupDelay
 			if delay > 0 {
-				log.Infof("node %q is being delayed for %d seconds", node.Config().ShortName, delay)
+				log.FromContext(ctx).Infof(
+					"node %q is being delayed for %d seconds",
+					node.Config().ShortName,
+					delay,
+				)
 				select {
 				case <-ctx.Done():
 					return
@@ -598,7 +623,7 @@ func (c *CLab) scheduleNodeWorkerF( //nolint: funlen
 			}
 
 			if err := c.deployNode(ctx, node); err != nil {
-				log.Error(err)
+				log.FromContext(ctx).Error(err)
 				nodeFailCh <- err
 				cancelSchedule()
 				return
@@ -615,7 +640,7 @@ func (c *CLab) scheduleNodeWorkerF( //nolint: funlen
 			err := node.DeployEndpoints(ctx)
 			if err != nil {
 				err = fmt.Errorf("node %q deploy links: %w", node.Config().ShortName, err)
-				log.Error(err)
+				log.FromContext(ctx).Error(err)
 				nodeFailCh <- err
 				cancelSchedule()
 				return
@@ -634,7 +659,7 @@ func (c *CLab) scheduleNodeWorkerF( //nolint: funlen
 						node.Config().ShortName,
 						err,
 					)
-					log.Error(err)
+					log.FromContext(ctx).Error(err)
 					nodeFailCh <- err
 					cancelSchedule()
 					return
@@ -643,7 +668,7 @@ func (c *CLab) scheduleNodeWorkerF( //nolint: funlen
 				err = node.PostDeploy(ctx, &clabnodes.PostDeployParams{Nodes: c.Nodes})
 				if err != nil {
 					err = fmt.Errorf("node %q post-deploy: %w", node.Config().ShortName, err)
-					log.Error(err)
+					log.FromContext(ctx).Error(err)
 					nodeFailCh <- err
 					cancelSchedule()
 					return
@@ -654,7 +679,11 @@ func (c *CLab) scheduleNodeWorkerF( //nolint: funlen
 
 			err = node.RunExecFromConfig(ctx, execCollection)
 			if err != nil {
-				log.Errorf("failed to run exec commands for %s: %v", node.GetShortName(), err)
+				log.FromContext(ctx).Errorf(
+					"failed to run exec commands for %s: %v",
+					node.GetShortName(),
+					err,
+				)
 			}
 
 			if node.MustWait(clabtypes.WaitForHealthy) {
@@ -667,7 +696,7 @@ func (c *CLab) scheduleNodeWorkerF( //nolint: funlen
 				for {
 					healthy, err := node.IsHealthy(ctx)
 					if err != nil {
-						log.Errorf(
+						log.FromContext(ctx).Errorf(
 							"error checking for node health %v. Continuing deployment anyways",
 							err,
 						)
@@ -676,7 +705,10 @@ func (c *CLab) scheduleNodeWorkerF( //nolint: funlen
 					}
 
 					if healthy {
-						log.Infof("node %q turned healthy, continuing", node.GetShortName())
+						log.FromContext(ctx).Infof(
+							"node %q turned healthy, continuing",
+							node.GetShortName(),
+						)
 						node.Done(ctx, clabtypes.WaitForHealthy)
 
 						break
@@ -700,7 +732,7 @@ func (c *CLab) scheduleNodeWorkerF( //nolint: funlen
 				for {
 					status := node.GetContainerStatus(ctx)
 					if status == clabruntime.Stopped {
-						log.Infof("node %q stopped", node.GetShortName())
+						log.FromContext(ctx).Infof("node %q stopped", node.GetShortName())
 						node.Done(ctx, clabtypes.WaitForExit)
 
 						break
@@ -795,7 +827,7 @@ func (c *CLab) scheduleNodes(
 					if scheduleCtx.Err() != nil {
 						return
 					}
-					log.Error(err)
+					log.FromContext(ctx).Error(err)
 					nodeFailCh <- err
 					cancelSchedule()
 					return
@@ -899,10 +931,10 @@ func (c *CLab) ResolveLinks() error {
 	c.resetResolvedLinks()
 
 	resolveParams := &clablinks.ResolveParams{
-		Nodes:          c.getLinkNodes(),
-		MgmtBridgeName: c.Config.Mgmt.Bridge,
-		NodesFilter:    c.nodeFilter,
-		LabName:        c.Config.Name,
+		Nodes:              c.getLinkNodes(),
+		DefaultMgmtNetwork: c.Config.Mgmt.Network,
+		NodesFilter:        c.nodeFilter,
+		LabName:            c.Config.Name,
 	}
 
 	for i, l := range c.Config.Topology.Links {
@@ -977,9 +1009,15 @@ func (c *CLab) extractDNSServers(filesys fs.FS) error {
 	return nil
 }
 
-// CheckConnectivity checks the connectivity to all container runtimes, returns an error if it
-// encounters any, otherwise nil.
+// CheckConnectivity checks the connectivity to all local container runtimes, returns an error if
+// it encounters any, otherwise nil.
 func (c *CLab) CheckConnectivity(ctx context.Context) error {
+	// Lab runtimes reach their backend on the first operation and report failures there;
+	// there is no local container runtime to check.
+	if c.LabRuntime != nil {
+		return nil
+	}
+
 	for _, r := range c.Runtimes {
 		err := r.CheckConnection(ctx)
 		if err != nil {

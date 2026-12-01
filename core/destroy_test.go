@@ -5,16 +5,20 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/log"
+	"github.com/google/go-cmp/cmp"
 	clabconstants "github.com/srl-labs/containerlab/constants"
 	claberrors "github.com/srl-labs/containerlab/errors"
 	clablabruntime "github.com/srl-labs/containerlab/labruntime"
@@ -139,7 +143,7 @@ func TestMgmtNetworksForCleanupIncludesStateRecordedNetworks(t *testing.T) {
 		TopoPaths: paths,
 		Config:    &Config{Mgmt: main, MgmtNetworks: clabtypes.MgmtNetworks{main, oob}},
 	}
-	if err := seed.WriteState(); err != nil {
+	if err := seed.WriteState(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -148,7 +152,7 @@ func TestMgmtNetworksForCleanupIncludesStateRecordedNetworks(t *testing.T) {
 		TopoPaths: paths,
 		Config:    &Config{Mgmt: main, MgmtNetworks: clabtypes.MgmtNetworks{main}},
 	}
-	networks := c.mgmtNetworksForCleanup()
+	networks := c.mgmtNetworksForCleanup(context.Background())
 	if len(networks) != 2 || networks[0] != main || networks[1].Network != "clab-lab-oob" ||
 		networks[1].ExternalAccess == nil {
 		t.Fatalf("mgmtNetworksForCleanup = %+v", networks)
@@ -159,7 +163,7 @@ func TestMgmtNetworksForCleanupIncludesStateRecordedNetworks(t *testing.T) {
 	if err := os.Remove(paths.StateFile()); err != nil {
 		t.Fatal(err)
 	}
-	networks = c.mgmtNetworksForCleanup()
+	networks = c.mgmtNetworksForCleanup(context.Background())
 	if len(networks) != 2 || networks[0] != main || networks[1] != oob {
 		t.Fatalf("mgmtNetworksForCleanup without state = %+v", networks)
 	}
@@ -311,6 +315,49 @@ topology:
 	return topo
 }
 
+// seedStateFile writes a state file with a topology baseline, an IPAM preference
+// and a recorded management network into the given lab directory.
+func seedStateFile(t *testing.T, labDir, nodeName string) {
+	t.Helper()
+
+	const definition = `topology:
+  nodes:
+    %s:
+      kind: linux
+      image: alpine:3
+ipam:
+  %s:
+    ipv4: 192.0.2.5
+mgmt-networks:
+  - clab-main
+`
+	if err := os.WriteFile(
+		filepath.Join(labDir, ".state.clab.yaml"),
+		[]byte(fmt.Sprintf(definition, nodeName, nodeName)),
+		0o644,
+	); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// stateInLabDir loads the state file of the given lab directory.
+func stateInLabDir(t *testing.T, labDir string) *LabState {
+	t.Helper()
+
+	paths := &clabtypes.TopoPaths{}
+	if err := paths.SetLabDir(labDir); err != nil {
+		t.Fatal(err)
+	}
+	state, err := (&CLab{TopoPaths: paths}).LoadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state == nil {
+		t.Fatalf("state file missing in %s", labDir)
+	}
+	return state
+}
+
 // TestDestroyCleanupReportsDestroyFailure reproduces issue 3467: with --cleanup a failed
 // destroy must not be reported as success and must not delete the lab directory of a lab
 // whose destroy failed.
@@ -412,6 +459,203 @@ func TestDestroyCleanupRemovesLabDirsOnSuccess(t *testing.T) {
 	}
 }
 
+// TestDestroyWithoutCleanupClearsDeployedTopology reproduces GitHub issue #3643:
+// a destroy without --cleanup keeps the state file for IPAM reuse, but must drop
+// the topology baseline so the next deploy runs fresh instead of reconciling.
+func TestDestroyWithoutCleanupClearsDeployedTopology(t *testing.T) {
+	registerDestroyTestRuntime()
+	withTestHostsFiles(t, t.TempDir())
+
+	topo := writeDestroyTestTopology(t, "st")
+	labDir := t.TempDir()
+	seedStateFile(t, labDir, "n1")
+
+	behavior := &destroyTestBehavior{
+		containers: []clabruntime.GenericContainer{{
+			Names: []string{"clab-st-n1"},
+			Labels: map[string]string{
+				clabconstants.TopoFile:   topo,
+				clabconstants.NodeLabDir: filepath.Join(labDir, "n1"),
+			},
+		}},
+		listEmptyAfterFirst: true,
+	}
+	setDestroyTestBehavior(t, behavior)
+
+	c, err := NewContainerLab(
+		WithTimeout(time.Minute),
+		WithTopoPath(topo, nil),
+		WithRuntime("destroytest", &clabruntime.RuntimeConfig{}),
+		WithSkippedBindsPathsCheck(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := c.Destroy(context.Background(), WithDestroyMaxWorkers(1)); err != nil {
+		t.Fatalf("destroy failed: %v", err)
+	}
+
+	state := stateInLabDir(t, labDir)
+	if state.Topology != nil {
+		t.Fatalf("topology baseline kept after destroy: %+v", state.Topology)
+	}
+	if state.IPAM["n1"].IPv4 != "192.0.2.5" {
+		t.Fatalf("IPAM preference lost: %+v", state.IPAM)
+	}
+	if len(state.MgmtNetworks) != 1 || state.MgmtNetworks[0] != "clab-main" {
+		t.Fatalf("mgmt networks lost: %+v", state.MgmtNetworks)
+	}
+}
+
+// TestDestroyHostOnlyLabClearsDeployedTopology reproduces GitHub issue #3643 for
+// labs without containers: destroy returns before the per-lab loop, so the state
+// file must be cleared on that path too.
+func TestDestroyHostOnlyLabClearsDeployedTopology(t *testing.T) {
+	topoDir := t.TempDir()
+	topo := filepath.Join(topoDir, "hostonly.clab.yml")
+	const definition = `name: hostonly
+topology:
+  nodes:
+    host:
+      kind: host
+      exec:
+        - echo hello
+`
+	if err := os.WriteFile(topo, []byte(definition), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	labDir := filepath.Join(topoDir, "clab-hostonly")
+	if err := os.MkdirAll(labDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seedStateFile(t, labDir, "host")
+
+	c, err := NewContainerLab(
+		WithTopoPath(topo, nil),
+		WithSkippedBindsPathsCheck(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := c.Destroy(context.Background()); err != nil {
+		t.Fatalf("destroy failed: %v", err)
+	}
+
+	state := stateInLabDir(t, labDir)
+	if state.Topology != nil {
+		t.Fatalf("topology baseline kept after destroy: %+v", state.Topology)
+	}
+	if state.IPAM["host"].IPv4 != "192.0.2.5" {
+		t.Fatalf("IPAM preference lost: %+v", state.IPAM)
+	}
+}
+
+// TestFilteredDestroyKeepsDeployedTopology checks that a destroy with a node
+// filter keeps the topology baseline: the lab is only partially destroyed, so
+// the next deploy must reconcile it instead of running fresh.
+func TestFilteredDestroyKeepsDeployedTopology(t *testing.T) {
+	registerDestroyTestRuntime()
+	withTestHostsFiles(t, t.TempDir())
+
+	topo := writeDestroyTestTopology(t, "flt")
+	labDir := t.TempDir()
+	seedStateFile(t, labDir, "n1")
+
+	behavior := &destroyTestBehavior{
+		containers: []clabruntime.GenericContainer{{
+			Names: []string{"clab-flt-n1"},
+			Labels: map[string]string{
+				clabconstants.TopoFile:   topo,
+				clabconstants.NodeLabDir: filepath.Join(labDir, "n1"),
+			},
+		}},
+		listEmptyAfterFirst: true,
+	}
+	setDestroyTestBehavior(t, behavior)
+
+	c, err := NewContainerLab(
+		WithTimeout(time.Minute),
+		WithTopoPath(topo, nil),
+		WithRuntime("destroytest", &clabruntime.RuntimeConfig{}),
+		WithSkippedBindsPathsCheck(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = c.Destroy(
+		context.Background(),
+		WithDestroyMaxWorkers(1),
+		WithDestroyNodeFilter([]string{"n1"}),
+	)
+	if err != nil {
+		t.Fatalf("destroy failed: %v", err)
+	}
+
+	state := stateInLabDir(t, labDir)
+	if state.Topology == nil {
+		t.Fatal("topology baseline dropped by a filtered destroy")
+	}
+}
+
+// TestDestroyLogsToContextLogger checks that a destroy logs to the logger in its context,
+// so that a program embedding containerlab can collect the output of each lab.
+func TestDestroyLogsToContextLogger(t *testing.T) {
+	registerDestroyTestRuntime()
+	withTestHostsFiles(t, t.TempDir())
+
+	topo := writeDestroyTestTopology(t, "ok")
+
+	setDestroyTestBehavior(t, &destroyTestBehavior{
+		containers: []clabruntime.GenericContainer{{
+			Names: []string{"clab-ok-n1"},
+			Labels: map[string]string{
+				clabconstants.TopoFile:   topo,
+				clabconstants.NodeLabDir: t.TempDir(),
+			},
+		}},
+		listEmptyAfterFirst: true,
+	})
+
+	c, err := NewContainerLab(
+		WithTimeout(time.Minute),
+		WithTopoPath(topo, nil),
+		WithRuntime("destroytest", &clabruntime.RuntimeConfig{}),
+		WithSkippedBindsPathsCheck(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// the default logger logs at the debug level too, so that a message sent to it shows up
+	var global bytes.Buffer
+	oldLevel := log.GetLevel()
+	log.SetLevel(log.DebugLevel)
+	log.SetOutput(&global)
+	defer func() {
+		log.SetLevel(oldLevel)
+		log.SetOutput(os.Stderr)
+	}()
+
+	var labLog bytes.Buffer
+	logger := log.NewWithOptions(&labLog, log.Options{Level: log.DebugLevel})
+
+	err = c.Destroy(log.WithContext(context.Background(), logger), WithDestroyMaxWorkers(1))
+	if err != nil {
+		t.Fatalf("destroy failed: %v", err)
+	}
+
+	const msg = "got the following topologies for destroy"
+	if !strings.Contains(labLog.String(), msg) {
+		t.Fatalf("destroy did not log to the context logger:\n%s", labLog.String())
+	}
+	if strings.Contains(global.String(), msg) {
+		t.Fatalf("destroy logged to the global logger:\n%s", global.String())
+	}
+}
+
 // TestDestroyLabDirsKeepsFailedLabDirs checks destroyLabDirs directly: only the lab
 // directories of successful destroys are removed.
 func TestDestroyLabDirsKeepsFailedLabDirs(t *testing.T) {
@@ -423,6 +667,7 @@ func TestDestroyLabDirsKeepsFailedLabDirs(t *testing.T) {
 	c := &CLab{}
 
 	err := c.destroyLabDirs(
+		context.Background(),
 		map[string]string{
 			"a.clab.yml": removed,
 			"b.clab.yml": kept,
@@ -497,7 +742,12 @@ topology:
 	}
 
 	// No containers -> empty topos map triggers the fallback branch.
-	if err := c.destroyLabDirs(map[string]string{}, false, map[string]bool{}); err != nil {
+	if err := c.destroyLabDirs(
+		context.Background(),
+		map[string]string{},
+		false,
+		map[string]bool{},
+	); err != nil {
 		t.Fatalf("destroyLabDirs failed: %v", err)
 	}
 
@@ -545,7 +795,12 @@ topology:
 	}
 
 	// all=true must not delete anything when no containers are found.
-	if err := c.destroyLabDirs(map[string]string{}, true, map[string]bool{}); err != nil {
+	if err := c.destroyLabDirs(
+		context.Background(),
+		map[string]string{},
+		true,
+		map[string]bool{},
+	); err != nil {
 		t.Fatalf("destroyLabDirs failed: %v", err)
 	}
 	for _, dir := range []string{"clab-clos01", "clab-vyos-clos"} {
@@ -578,7 +833,12 @@ func TestDestroyWithNoContainersRefusesMismatchedDir(t *testing.T) {
 		TopoPaths: paths,
 	}
 
-	if err := c.destroyLabDirs(map[string]string{}, false, map[string]bool{}); err != nil {
+	if err := c.destroyLabDirs(
+		context.Background(),
+		map[string]string{},
+		false,
+		map[string]bool{},
+	); err != nil {
 		t.Fatalf("destroyLabDirs failed: %v", err)
 	}
 	if _, err := os.Stat(mismatched); err != nil {
@@ -618,7 +878,12 @@ topology:
 	if err := os.MkdirAll(unrelated, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.destroyLabDirs(map[string]string{}, false, map[string]bool{}); err != nil {
+	if err := c.destroyLabDirs(
+		context.Background(),
+		map[string]string{},
+		false,
+		map[string]bool{},
+	); err != nil {
 		t.Fatalf("destroyLabDirs failed: %v", err)
 	}
 	if _, err := os.Stat(unrelated); err != nil {
@@ -655,7 +920,12 @@ func TestDestroyWithNoContainersByNameWithEnvBaseRemovesLabDir(t *testing.T) {
 		t.Fatalf("TopologyLabDir = %q, want empty for lab-name-only init", got)
 	}
 
-	if err := c.destroyLabDirs(map[string]string{}, false, map[string]bool{}); err != nil {
+	if err := c.destroyLabDirs(
+		context.Background(),
+		map[string]string{},
+		false,
+		map[string]bool{},
+	); err != nil {
 		t.Fatalf("destroyLabDirs failed: %v", err)
 	}
 	if _, err := os.Stat(expected); !os.IsNotExist(err) {
@@ -669,9 +939,11 @@ func TestDestroyWithNoContainersByNameWithEnvBaseRemovesLabDir(t *testing.T) {
 // mgmtResolveBehavior configures the fake runtime the management network resolution
 // tests register under the "mgmtresolvetest" name.
 type mgmtResolveBehavior struct {
-	// checkable lets the fake implement the MgmtNetworkChecker interface.
+	// checkable lets the fake implement the MgmtNetworkChecker and MgmtBridgeResolver
+	// interfaces.
 	checkable bool
-	// networkExists is what MgmtNetworkExists reports when checkable is set.
+	// networkExists is what MgmtNetworkExists and ResolveMgmtBridge report when
+	// checkable is set.
 	networkExists bool
 	// failCreateNet makes CreateNet return an error, so a call to it is observable
 	// through the test failing instead of silently creating a network.
@@ -684,6 +956,7 @@ var mgmtResolveRuntimeBehavior atomic.Pointer[mgmtResolveBehavior]
 type mgmtResolveRuntimeStats struct {
 	createNetCalls atomic.Int32
 	existsCalls    atomic.Int32
+	resolveCalls   atomic.Int32
 }
 
 var mgmtResolveRuntimeStatsPtr atomic.Pointer[mgmtResolveRuntimeStats]
@@ -777,6 +1050,16 @@ type fakeMgmtResolveCheckableRuntime struct {
 	fakeMgmtResolveRuntime
 }
 
+// ForMgmtNet binds a copy of the fake to another management network, so the fake
+// supports the multiple management networks of a topology.
+func (f *fakeMgmtResolveCheckableRuntime) ForMgmtNet(
+	m *clabtypes.MgmtNet,
+) clabruntime.ContainerRuntime {
+	c := *f
+	c.mgmt = m
+	return &c
+}
+
 func (*fakeMgmtResolveCheckableRuntime) MgmtNetworkExists(context.Context) (bool, error) {
 	stats := mgmtResolveRuntimeStatsPtr.Load()
 	if stats != nil {
@@ -789,6 +1072,20 @@ func (*fakeMgmtResolveCheckableRuntime) MgmtNetworkExists(context.Context) (bool
 	}
 
 	return behavior.networkExists, nil
+}
+
+func (f *fakeMgmtResolveCheckableRuntime) ResolveMgmtBridge(context.Context) error {
+	stats := mgmtResolveRuntimeStatsPtr.Load()
+	if stats != nil {
+		stats.resolveCalls.Add(1)
+	}
+
+	behavior := mgmtResolveRuntimeBehavior.Load()
+	if behavior != nil && behavior.networkExists && f.mgmt.Bridge == "" {
+		f.mgmt.Bridge = "br-fake"
+	}
+
+	return nil
 }
 
 // TestMakeCopyForDestroySkipsMissingMgmtNetworks reproduces issue 3466: destroying a
@@ -867,6 +1164,90 @@ func TestMakeCopyForDestroySkipsMissingMgmtNetworks(t *testing.T) {
 				t.Fatal("existing network did not populate the management bridge name")
 			}
 		})
+	}
+}
+
+// TestMakeCopyForDestroyIgnoresMgmtNetLinkChecks verifies that a lab can be destroyed
+// after its topology dropped a management network a mgmt-net link still selects.
+func TestMakeCopyForDestroyIgnoresMgmtNetLinkChecks(t *testing.T) {
+	registerMgmtResolveRuntime()
+	setMgmtResolveBehavior(t, &mgmtResolveBehavior{checkable: true, failCreateNet: true})
+
+	topo := writeTopo(t, `
+name: mgmtnet-dropped
+mgmt:
+  - network: mgmtnet-dropped-a
+topology:
+  nodes:
+    n1:
+      kind: linux
+      image: alpine
+  links:
+    - type: mgmt-net
+      network: mgmtnet-dropped-b
+      endpoint:
+        node: n1
+        interface: eth1
+      host-interface: n1-eth1
+`)
+
+	if _, err := NewContainerLab(WithTopoPath(topo, nil)); err == nil {
+		t.Fatal("topology with an undefined mgmt-net link network was accepted")
+	}
+
+	c, err := NewContainerLab(
+		WithTimeout(time.Minute),
+		WithSkippedMgmtNetLinksCheck(),
+		WithTopoPath(topo, nil),
+		WithRuntime("mgmtresolvetest", &clabruntime.RuntimeConfig{}),
+		WithSkippedBindsPathsCheck(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cc, err := c.makeCopyForDestroy(context.Background(), topo, "", *NewDestroyOptions())
+	if err != nil {
+		t.Fatalf("makeCopyForDestroy failed: %v", err)
+	}
+	// the mgmt-net link nodes are shared by the package, release their endpoints
+	t.Cleanup(cc.resetResolvedLinks)
+}
+
+// TestMakeCopyForDestroyKeepsTopologyEnv verifies that the destroy copy expands the topology
+// with the env vars the lab was deployed with, not with the process environment.
+func TestMakeCopyForDestroyKeepsTopologyEnv(t *testing.T) {
+	registerMgmtResolveRuntime()
+	setMgmtResolveBehavior(t, &mgmtResolveBehavior{})
+	t.Setenv("LAB_SUFFIX", "process")
+
+	topo := writeTopo(t, `
+name: env-${LAB_SUFFIX:=unset}
+topology:
+  nodes:
+    n1:
+      kind: linux
+      image: alpine
+`)
+
+	c, err := NewContainerLab(
+		WithTimeout(time.Minute),
+		WithTopologyEnv([]string{"LAB_SUFFIX=given"}),
+		WithTopoPath(topo, nil),
+		WithRuntime("mgmtresolvetest", &clabruntime.RuntimeConfig{}),
+		WithSkippedBindsPathsCheck(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cc, err := c.makeCopyForDestroy(context.Background(), topo, "", *NewDestroyOptions())
+	if err != nil {
+		t.Fatalf("makeCopyForDestroy failed: %v", err)
+	}
+
+	if d := cmp.Diff("env-given", cc.Config.Name); d != "" {
+		t.Fatalf("lab name mismatch (-want +got):\n%s", d)
 	}
 }
 

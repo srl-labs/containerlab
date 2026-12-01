@@ -25,6 +25,8 @@ type GenericContainer struct {
 	Mounts          []ContainerMount
 	Runtime         ContainerRuntime
 	Ports           []*clabtypes.GenericPortBinding
+	// Workload locates the node's Kubernetes workload; it is only set by lab runtimes.
+	Workload *clabtypes.LabRuntimeWorkload `json:",omitempty"`
 }
 
 type ContainerMount struct {
@@ -45,7 +47,7 @@ func (gc *GenericContainer) RunExec(
 	containerName := gc.Names[0]
 	execResult, err := gc.Runtime.Exec(ctx, containerName, execCmd)
 	if err != nil {
-		log.Errorf(
+		log.FromContext(ctx).Errorf(
 			"%s: failed to execute cmd: %q with error %v",
 			containerName,
 			execCmd.GetCmdString(),

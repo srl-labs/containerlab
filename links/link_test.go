@@ -1,6 +1,7 @@
 package links
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"syscall"
@@ -500,6 +501,28 @@ func TestUnmarshalRawLinksYaml(t *testing.T) {
 			},
 		},
 		{
+			name: "mgmt-net link with network",
+			args: args{
+				yaml: []byte(`
+                    type:              mgmt-net
+                    network:           lab
+                    host-interface:    srl1_e1-6
+                    endpoint:
+                        node:          srl1
+                        interface:     e1-6
+                `),
+			},
+			wantErr: false,
+			want: LinkDefinition{
+				Type: string(LinkTypeMgmtNet),
+				Link: &LinkMgmtNetRaw{
+					HostInterface: "srl1_e1-6",
+					Endpoint:      NewEndpointRaw("srl1", "e1-6", ""),
+					Network:       "lab",
+				},
+			},
+		},
+		{
 			name: "host link",
 			args: args{
 				yaml: []byte(`
@@ -554,6 +577,55 @@ func TestUnmarshalRawLinksYaml(t *testing.T) {
 					t.Errorf("RawLinkType Unmarshal() = %v, want %v, diff:\n%s", rl, tt.want, diff)
 					return
 				}
+			}
+		})
+	}
+}
+
+func TestLinkDefinitionMarshalYAMLRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name       string
+		definition string
+	}{
+		{
+			name: "host",
+			definition: `type: host
+host-interface: r1-eth1
+endpoint:
+  node: r1
+  interface: eth1
+`,
+		},
+		{
+			name: "vxlan-stitch",
+			definition: `type: vxlan-stitch
+remote: 192.0.2.1
+vni: 100
+endpoint:
+  node: r1
+  interface: eth1
+`,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			original := &LinkDefinition{}
+			if err := yaml.Unmarshal([]byte(tt.definition), original); err != nil {
+				t.Fatal(err)
+			}
+
+			data, err := yaml.Marshal(original)
+			if err != nil {
+				t.Fatal(err)
+			}
+			roundTripped := &LinkDefinition{}
+			if err := yaml.Unmarshal(data, roundTripped); err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(original.Link, roundTripped.Link); diff != "" {
+				t.Fatalf("link changed after YAML round trip (-want +got):\n%s\nYAML:\n%s",
+					diff, data)
 			}
 		})
 	}
@@ -785,7 +857,7 @@ func TestAddOwnershipAltNameAllowsUnsupportedAltName(t *testing.T) {
 		return syscall.EOPNOTSUPP
 	}
 
-	if err := addOwnershipAltName(link, ep); err != nil {
+	if err := addOwnershipAltName(context.Background(), link, ep); err != nil {
 		t.Fatalf("expected unsupported altname error to be ignored, got %v", err)
 	}
 

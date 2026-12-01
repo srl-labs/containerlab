@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/containernetworking/plugins/pkg/ns"
+	clabutils "github.com/srl-labs/containerlab/utils"
 	"github.com/vishvananda/netlink"
 )
 
@@ -26,6 +27,7 @@ type Endpoint interface {
 	GetMac() net.HardwareAddr
 	GetIPv4Addr() netip.Prefix
 	GetIPv6Addr() netip.Prefix
+	GetNetem() *Netem
 	String() string
 	// GetLink retrieves the link that the endpoint is assigned to
 	GetLink() Link
@@ -63,6 +65,7 @@ type EndpointGeneric struct {
 	IPv4     netip.Prefix
 	IPv6     netip.Prefix
 	Vars     map[string]any
+	Netem    *Netem
 }
 
 func NewEndpointGeneric(node Node, iface string, link Link) *EndpointGeneric {
@@ -117,6 +120,10 @@ func (e *EndpointGeneric) GetIPv6Addr() netip.Prefix {
 	return e.IPv6
 }
 
+func (e *EndpointGeneric) GetNetem() *Netem {
+	return e.Netem
+}
+
 func (e *EndpointGeneric) GetVars() map[string]any {
 	return e.Vars
 }
@@ -139,22 +146,27 @@ func (*EndpointGeneric) IsRuntimeDiscovered() bool {
 
 func (e *EndpointGeneric) Remove(ctx context.Context) error {
 	return e.GetNode().ExecFunction(ctx, func(ns.NetNS) error {
-		brSideEp, err := netlink.LinkByName(e.GetIfaceName())
+		brSideEp, err := netlink.LinkByName(clabutils.SanitizeInterfaceName(e.GetIfaceName()))
 		_, notfound := err.(netlink.LinkNotFoundError)
 
 		switch {
 		case notfound:
-			// interface is not present, all good
-			return nil
+			// The netdev may already be gone while its bridge port is not, which is how OVS
+			// keeps a port whose name is not the topology interface name.
+			return removeBridgePort(ctx, e.GetNode(), e.GetIfaceName())
 		case err != nil:
 			return err
 		}
-		log.Debugf(
+		log.FromContext(ctx).Debugf(
 			"Removing interface %q from namespace %q",
 			e.GetIfaceName(),
 			e.GetNode().GetShortName(),
 		)
-		return netlink.LinkDel(brSideEp)
+		if err = netlink.LinkDel(brSideEp); err != nil {
+			return err
+		}
+
+		return removeBridgePort(ctx, e.GetNode(), e.GetIfaceName())
 	})
 }
 
@@ -239,7 +251,7 @@ func ensureOwnershipAltName(ctx context.Context, e Endpoint) error {
 			return err
 		}
 
-		return addOwnershipAltName(link, e)
+		return addOwnershipAltName(ctx, link, e)
 	})
 }
 

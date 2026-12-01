@@ -86,6 +86,7 @@ jobs:
               - 'constants/**'
               - 'exec/**'
               - 'labruntime/**'
+              - 'capture/**'
               - 'mgmt/**'
               - 'mocks/**'
               - 'names/**'
@@ -425,6 +426,7 @@ jobs:
       - process-gitref
     with:
       py_ver: ${{ needs.process-gitref.outputs.py_ver }}
+      go_ver: ${{ needs.process-gitref.outputs.go_ver }}
 
   # sros-tests:
   #   uses: ./.github/workflows/sros-tests.yml
@@ -471,6 +473,17 @@ jobs:
 
   frr-tests:
     uses: ./.github/workflows/frr-tests.yml
+    needs:
+      - file-changes
+      - build-containerlab
+      - process-gitref
+    with:
+      py_ver: ${{ needs.process-gitref.outputs.py_ver }}
+      uv_ver: ${{ needs.process-gitref.outputs.uv_ver }}
+      runtime: ${{ needs.process-gitref.outputs.runtime }}
+
+  rtbrick_bngblaster-tests:
+    uses: ./.github/workflows/rtbrick_bngblaster-tests.yml
     needs:
       - file-changes
       - build-containerlab
@@ -554,6 +567,7 @@ jobs:
       - cisco_iol-tests
       - fdio_vpp-tests
       - frr-tests
+      - rtbrick_bngblaster-tests
       - mikrotik_chr-tests
       - download-tests
       - cumulus-tests
@@ -583,6 +597,11 @@ jobs:
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
+          # External contributors' PRs get patch coverage, but not project coverage.
+          flags: >-
+            ${{ (github.event_name != 'pull_request' ||
+            contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'),
+            github.event.pull_request.author_association)) && 'project-coverage' || '' }}
 
   docs-test:
     runs-on: ubuntu-24.04
@@ -660,6 +679,7 @@ jobs:
       - fortigate-tests
       - fdio_vpp-tests
       - frr-tests
+      - rtbrick_bngblaster-tests
       - mikrotik_chr-tests
       - download-tests
       - cumulus-tests

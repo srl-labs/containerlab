@@ -249,6 +249,7 @@
                         "cisco_ftdv",
                         "dell_ftosv",
                         "dell_sonic",
+                        "ale_vaos",
                         "aruba_aoscx",
                         "linux",
                         "bridge",
@@ -287,6 +288,8 @@
                         "openwrt",
                         "spirent_stc",
                         "veesix_osvbng",
+                        "rtbrick_bngblaster",
+                        "bngblaster",
                         "ostinato",
                         "plvision_sonic"
                     ]
@@ -442,8 +445,9 @@
                 },
                 "runtime": {
                     "type": "string",
-                    "description": "Runtime used to launch the container node",
-                    "markdownDescription": "[Runtime](https://containerlab.dev/manual/nodes/#runtime) for the node",
+                    "deprecated": true,
+                    "description": "Deprecated: the runtime is set for the whole lab with the --runtime flag or CLAB_RUNTIME env var. Mixing runtimes in one lab is not supported",
+                    "markdownDescription": "**Deprecated**: the [runtime](https://containerlab.dev/manual/nodes/#runtime) is set for the whole lab with the `--runtime` flag or `CLAB_RUNTIME` env var. Mixing runtimes in one lab is not supported",
                     "enum": [
                         "docker",
                         "podman"
@@ -680,6 +684,41 @@
                     "type": "string",
                     "description": "duration to wait for the kind cluster to become ready, e.g. 0s or 2m (k8s-kind kind).",
                     "markdownDescription": "duration to wait for the [kind cluster to become ready](https://containerlab.dev/manual/kinds/k8s-kind/#kind-specific-config), e.g. `0s` or `2m`. A [kind-specific config](https://containerlab.dev/manual/nodes/#kind-specific-config) key of the `k8s-kind` kind"
+                },
+                "port-speeds": {
+                    "type": "array",
+                    "description": "Speed in Mb/s that data ports report, for single ports or inclusive port ranges; entries must not overlap (mikrotik_chr kind).",
+                    "markdownDescription": "[Port speed](https://containerlab.dev/manual/kinds/mikrotik_chr/#port-speed) in Mb/s that data ports report, for single ports or inclusive port ranges. A [kind-specific config](https://containerlab.dev/manual/nodes/#kind-specific-config) key of the `mikrotik_chr` kind",
+                    "items": {
+                        "type": "object",
+                        "required": [
+                            "port",
+                            "speed"
+                        ],
+                        "properties": {
+                            "port": {
+                                "description": "RouterOS data port number or inclusive range, for example 26 or 2..25",
+                                "anyOf": [
+                                    {
+                                        "type": "integer",
+                                        "minimum": 2,
+                                        "maximum": 64
+                                    },
+                                    {
+                                        "type": "string",
+                                        "pattern": "^([2-9]|[1-5][0-9]|6[0-4])(\\.\\.([2-9]|[1-5][0-9]|6[0-4]))?$"
+                                    }
+                                ]
+                            },
+                            "speed": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 2147483647,
+                                "description": "Speed in Mb/s, for example 1000, 10000, 25000 or 100000"
+                            }
+                        },
+                        "additionalProperties": false
+                    }
                 },
                 "aliases": {
                     "type": "array",
@@ -1141,8 +1180,23 @@
                     "if": {
                         "properties": {
                             "kind": {
+                                "pattern": "^mikrotik_chr$"
+                            }
+                        },
+                        "required": [
+                            "kind"
+                        ]
+                    },
+                    "then": {
+                        "$ref": "#/definitions/kind-specific-config-mikrotik_chr"
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "kind": {
                                 "not": {
-                                    "pattern": "^(nokia_srsim|nokia_sros|nokia_srlinux|cisco_iol|nvidia_cumulusvx|arista_ceos|frr|frrouting|k8s-kind)$"
+                                    "pattern": "^(nokia_srsim|nokia_sros|nokia_srlinux|cisco_iol|nvidia_cumulusvx|arista_ceos|frr|frrouting|k8s-kind|mikrotik_chr)$"
                                 }
                             }
                         },
@@ -1180,6 +1234,22 @@
                 },
                 "mtu": {
                     "$ref": "#/definitions/mtu"
+                },
+                "netem": {
+                    "description": "Link impairment per endpoint in brief veth links, in the order of the endpoints. An empty entry leaves its endpoint unimpaired",
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 2,
+                    "items": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/definitions/netem"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    }
                 },
                 "ipv4": {
                     "description": "Assign IPv4 per endpoint in brief links. Accepts ordered list of IPv4 prefixes as strings",
@@ -1227,7 +1297,7 @@
                     "minItems": 2,
                     "maxItems": 2,
                     "items": {
-                        "$ref": "#/definitions/link-endpoint"
+                        "$ref": "#/definitions/veth-link-endpoint"
                     }
                 },
                 "mtu": {
@@ -1283,7 +1353,7 @@
                     "minItems": 2,
                     "maxItems": 2,
                     "items": {
-                        "$ref": "#/definitions/link-endpoint"
+                        "$ref": "#/definitions/veth-link-endpoint"
                     }
                 },
                 "mtu": {
@@ -1309,6 +1379,11 @@
                 "type": {
                     "type": "string",
                     "const": "mgmt-net"
+                },
+                "network": {
+                    "type": "string",
+                    "description": "Name of the management network from the mgmt list the link attaches to. Defaults to the first management network.",
+                    "markdownDescription": "Name of the [management network](https://containerlab.dev/manual/network/#multiple-management-networks) from the `mgmt` list the link attaches to. Defaults to the first management network."
                 },
                 "endpoint": {
                     "$ref": "#/definitions/link-endpoint"
@@ -1544,6 +1619,82 @@
                 "node",
                 "interface"
             ],
+            "additionalProperties": false
+        },
+        "veth-link-endpoint": {
+            "type": "object",
+            "description": "Link endpoint object for extended veth and veth-stitch link configs",
+            "properties": {
+                "node": {
+                    "type": "string",
+                    "description": ""
+                },
+                "interface": {
+                    "type": "string",
+                    "description": ""
+                },
+                "mac": {
+                    "type": "string",
+                    "description": "",
+                    "pattern": "^(?:[0-9A-Fa-f]{2}[:-]){5}(?:[0-9A-Fa-f]{2})"
+                },
+                "ipv4": {
+                    "$ref": "#/definitions/ipv4-prefix",
+                    "description": "IPv4 address (in CIDR notation) to configure on this interface",
+                    "markdownDescription": "Interface IPv4 address in CIDR notation, e.g. 10.0.0.1/24"
+                },
+                "ipv6": {
+                    "$ref": "#/definitions/ipv6-prefix",
+                    "description": "IPv6 address (in CIDR notation) to configure on this interface",
+                    "markdownDescription": "Interface IPv6 address in CIDR notation, e.g. 2001:db8::1/64"
+                },
+                "vars": {
+                    "$ref": "#/definitions/endpoint-vars"
+                },
+                "netem": {
+                    "$ref": "#/definitions/netem"
+                }
+            },
+            "required": [
+                "node",
+                "interface"
+            ],
+            "additionalProperties": false
+        },
+        "netem": {
+            "type": "object",
+            "description": "Link impairment of the packets the endpoint's interface sends, like containerlab tools netem set",
+            "markdownDescription": "Link [impairment](https://containerlab.dev/manual/impairments/) of the packets the endpoint's interface sends, like `containerlab tools netem set`",
+            "properties": {
+                "delay": {
+                    "type": "string",
+                    "description": "Time to delay the packets, e.g. 100ms",
+                    "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+                },
+                "jitter": {
+                    "type": "string",
+                    "description": "Delay variation, e.g. 10ms. Needs a delay and can be at most 2.147483647s",
+                    "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+                },
+                "loss": {
+                    "type": "number",
+                    "description": "Random packet loss in percent, e.g. 0.1 for 0.1%",
+                    "minimum": 0,
+                    "maximum": 100
+                },
+                "rate": {
+                    "type": "integer",
+                    "description": "Rate limit in kbit/s",
+                    "minimum": 0,
+                    "maximum": 18446744073709551
+                },
+                "corruption": {
+                    "type": "number",
+                    "description": "Random packet corruption in percent, e.g. 0.1 for 0.1%",
+                    "minimum": 0,
+                    "maximum": 100
+                }
+            },
             "additionalProperties": false
         },
         "endpoint-vars": {
@@ -2525,6 +2676,11 @@
                         "required": [
                             "wait"
                         ]
+                    },
+                    {
+                        "required": [
+                            "port-speeds"
+                        ]
                     }
                 ]
             },
@@ -2624,6 +2780,11 @@
                         "required": [
                             "wait"
                         ]
+                    },
+                    {
+                        "required": [
+                            "port-speeds"
+                        ]
                     }
                 ]
             },
@@ -2714,6 +2875,11 @@
                         "required": [
                             "wait"
                         ]
+                    },
+                    {
+                        "required": [
+                            "port-speeds"
+                        ]
                     }
                 ]
             },
@@ -2793,6 +2959,11 @@
                         "required": [
                             "wait"
                         ]
+                    },
+                    {
+                        "required": [
+                            "port-speeds"
+                        ]
                     }
                 ]
             },
@@ -2869,6 +3040,11 @@
                     {
                         "required": [
                             "wait"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "port-speeds"
                         ]
                     }
                 ]
@@ -2952,6 +3128,11 @@
                         "required": [
                             "wait"
                         ]
+                    },
+                    {
+                        "required": [
+                            "port-speeds"
+                        ]
                     }
                 ]
             },
@@ -3034,6 +3215,11 @@
                         "required": [
                             "wait"
                         ]
+                    },
+                    {
+                        "required": [
+                            "port-speeds"
+                        ]
                     }
                 ]
             },
@@ -3111,10 +3297,102 @@
                         "required": [
                             "daemons"
                         ]
+                    },
+                    {
+                        "required": [
+                            "port-speeds"
+                        ]
                     }
                 ]
             },
             "description": "kind-specific config keys of the k8s-kind kind"
+        },
+        "kind-specific-config-mikrotik_chr": {
+            "not": {
+                "anyOf": [
+                    {
+                        "required": [
+                            "components"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "config-mode"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "gen-component-config"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "sfm"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "inject-ssh-keys"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "custom-prompt"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "eda-default-grpc-server"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "pid-offset"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "mgmt-intf"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "bootstrap-config"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "port-count"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "breakouts"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "copy-to-flash"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "daemons"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "kubeconfig"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "wait"
+                        ]
+                    }
+                ]
+            },
+            "description": "kind-specific config keys of the mikrotik_chr kind"
         },
         "kind-specific-config-other": {
             "not": {
@@ -3197,6 +3475,11 @@
                     {
                         "required": [
                             "wait"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "port-speeds"
                         ]
                     }
                 ]
@@ -3461,6 +3744,16 @@
                             ]
                         },
                         "juniper_cjunosevolved": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/node-config"
+                                },
+                                {
+                                    "$ref": "#/definitions/kind-specific-config-other"
+                                }
+                            ]
+                        },
+                        "ale_vaos": {
                             "allOf": [
                                 {
                                     "$ref": "#/definitions/node-config"
@@ -3856,7 +4149,7 @@
                                     "$ref": "#/definitions/node-config"
                                 },
                                 {
-                                    "$ref": "#/definitions/kind-specific-config-other"
+                                    "$ref": "#/definitions/kind-specific-config-mikrotik_chr"
                                 }
                             ]
                         },
@@ -3881,6 +4174,26 @@
                             ]
                         },
                         "veesix_osvbng": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/node-config"
+                                },
+                                {
+                                    "$ref": "#/definitions/kind-specific-config-other"
+                                }
+                            ]
+                        },
+                        "rtbrick_bngblaster": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/node-config"
+                                },
+                                {
+                                    "$ref": "#/definitions/kind-specific-config-other"
+                                }
+                            ]
+                        },
+                        "bngblaster": {
                             "allOf": [
                                 {
                                     "$ref": "#/definitions/node-config"

@@ -33,7 +33,7 @@ topology:
 ```
 
 ///note
-Containerlab provides a [JSON schema file](https://github.com/srl-labs/containerlab/blob/main/schemas/clab.schema.json) for the topology file. The schema is used to live-validate user's input if a code editor supports this feature.
+Containerlab provides a [JSON schema file](https://github.com/srl-labs/containerlab/blob/main/schemas/clab.schema.json) for the topology file. The schema is used to live-validate user's input if a code editor supports this feature. Programs that use containerlab as a Go library get the schema of their containerlab version with `schemas.Topology()` from the `github.com/srl-labs/containerlab/schemas` package.
 
 <!-- Additionally, the [auto-generated schema documentation](https://json-schema.app/view/%23?url=https%3A%2F%2Fraw.githubusercontent.com%2Fsrl-labs%2Fcontainerlab%2Fmain%2Fschemas%2Fclab.schema.json) can be explored to understand the full scope of the configuration options containerlab provides. -->
 ///
@@ -261,15 +261,19 @@ links:
         mac: <NodeA-Interface-Mac>          # optional
         ipv4: <NodeA-IPv4-Address>          # optional e.g. 192.168.0.1/24
         ipv6: <NodeA-IPv6-Address>          # optional e.g. 2001:db8::1/64
+        netem: <NodeA-Impairment>           # optional, see link impairments
       - node: <NodeB-Name>                  # mandatory
         interface: <NodeB-Interface-Name>   # mandatory
         mac: <NodeB-Interface-Mac>          # optional
         ipv4: <NodeB-IPv4-Address>          # optional
         ipv6: <NodeB-IPv6-Address>          # optional
+        netem: <NodeB-Impairment>           # optional
     mtu: <link-mtu>                         # optional
     vars: <link-variables>                  # optional (used in templating)
     labels: <link-labels>                   # optional (used in templating)
 ```
+
+The `netem` key sets [link impairments](impairments.md#declarative-definition) on the interface of an endpoint.
 
 ###### veth-stitch
 
@@ -292,14 +296,16 @@ links:
         mac: <NodeA-Interface-Mac>          # optional
         ipv4: <NodeA-IPv4-Address>          # optional
         ipv6: <NodeA-IPv6-Address>          # optional
+        netem: <NodeA-Impairment>           # optional
       - node: r2
         interface: 1/1/c1/1
         mac: <NodeB-Interface-Mac>          # optional
         ipv4: <NodeB-IPv4-Address>          # optional
         ipv6: <NodeB-IPv6-Address>          # optional
+        netem: <NodeB-Impairment>           # optional
 ```
 
-The `mac`, `ipv4`, and `ipv6` parameters configure the node-facing endpoints. The stitch itself remains transparent to the Ethernet frames passing between them.
+The `mac`, `ipv4`, and `ipv6` parameters configure the node-facing endpoints. The stitch itself remains transparent to the Ethernet frames passing between them. [Link impairments](impairments.md#declarative-definition) set with `netem` are applied on the stitch.
 
 ###### mgmt-net
 
@@ -313,12 +319,15 @@ The mgmt-net link type represents a veth pair that is connected to a container n
       interface: <NodeA-Interface-Name>     # mandatory
       mac: <NodeA-Interface-Mac>            # optional
     host-interface: <interface-name>        # mandatory
+    network: <mgmt-network-name>            # optional
     mtu: <link-mtu>                         # optional
     vars: <link-variables>                  # optional (used in templating)
     labels: <link-labels>                   # optional (used in templating)
 ```
 
 The `host-interface` is the desired interface name that will be attached to the management network in the host namespace.
+
+The `network` selects one of the [multiple management networks](network.md#multiple-management-networks) by its name. When omitted, the link attaches to the first management network. The selected network must use the `bridge` driver.
 
 ###### macvlan
 
@@ -786,6 +795,10 @@ In the example above, the `ALPINE_VERSION` environment variable is used to set t
 | `${var+$OTHER}`    | If var set, evaluate expression as $OTHER, otherwise as empty string |
 | `${var:+$OTHER}`   | If var set, evaluate expression as $OTHER, otherwise as empty string |
 | `$$var`            | Escape expressions. Result will be `$var`.                           |
+
+/// note
+Programs that use containerlab as a Go library can pass the environment variables to expand with the `core.WithTopologyEnv` option. The topology, the startup-config templates and `__IMPORT_ENVS` then use only these variables instead of the environment of the program, which keeps the program's own settings, such as secrets, out of the topologies it deploys. The option is not supported with lab runtimes such as Clabernetes (`c9s`). The variables are only used by the program that passes them and aren't stored with the lab, so commands run later from a shell, such as `containerlab destroy -t <topology>`, expand the topology with the environment of that shell and need the same variables to be set.
+///
 
 ## Magic Variables
 

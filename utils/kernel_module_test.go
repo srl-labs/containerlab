@@ -1,12 +1,28 @@
 package utils
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 )
 
 func TestIsKernelModuleLoaded(t *testing.T) {
+	modules := filepath.Join(t.TempDir(), "modules")
+	if err := os.WriteFile(
+		modules,
+		[]byte("ip_tables 32768 0 - Live 0x0000000000000000\n"),
+		0o644,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	orig := procModulesPath
+	procModulesPath = modules
+
+	t.Cleanup(func() { procModulesPath = orig })
+
 	type args struct {
 		name string
 	}
@@ -17,7 +33,7 @@ func TestIsKernelModuleLoaded(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name: "one",
+			name: "loaded",
 			args: args{
 				name: "ip_tables",
 			},
@@ -25,7 +41,7 @@ func TestIsKernelModuleLoaded(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name: "one",
+			name: "not loaded",
 			args: args{
 				name: "someXRaND0mStr1nG!",
 			},
@@ -42,6 +58,123 @@ func TestIsKernelModuleLoaded(t *testing.T) {
 			}
 			if got != tt.want {
 				t.Errorf("IsKernelModuleLoaded() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestIsKernelModuleLoadedFromProcFile(t *testing.T) {
+	dir := t.TempDir()
+
+	// the module is not in /proc/modules, as when it is built into the kernel
+	modules := filepath.Join(dir, "modules")
+	if err := os.WriteFile(modules, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	procFile := filepath.Join(dir, "someXRaND0m_tables_names")
+	if err := os.WriteFile(procFile, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	origModules, origProcFiles := procModulesPath, moduleProcFiles
+	t.Cleanup(func() { procModulesPath, moduleProcFiles = origModules, origProcFiles })
+
+	procModulesPath = modules
+
+	tests := []struct {
+		name     string
+		procFile string
+		want     bool
+	}{
+		{
+			name:     "proc file present",
+			procFile: procFile,
+			want:     true,
+		},
+		{
+			// falls through to the host's modules.builtin, which never lists it
+			name:     "proc file missing",
+			procFile: filepath.Join(dir, "missing"),
+			want:     false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			moduleProcFiles = map[string]string{"someXRaND0m_tables": tt.procFile}
+
+			got, err := IsKernelModuleLoaded("someXRaND0m_tables")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if d := cmp.Diff(tt.want, got); d != "" {
+				t.Errorf("IsKernelModuleLoaded() mismatch (-want +got):\n%s", d)
+			}
+		})
+	}
+}
+
+func TestIsKernelModuleLoadable(t *testing.T) {
+	dir := t.TempDir()
+
+	modules := filepath.Join(dir, "modules")
+	if err := os.WriteFile(
+		modules,
+		[]byte("ip_tables 32768 0 - Live 0x0000000000000000\n"),
+		0o644,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name    string
+		path    string
+		module  string
+		want    bool
+		wantErr bool
+	}{
+		{
+			name:   "loaded",
+			path:   modules,
+			module: "ip_tables",
+			want:   true,
+		},
+		{
+			name:   "not loaded",
+			path:   modules,
+			module: "vrf",
+			want:   false,
+		},
+		{
+			name:   "no /proc/modules",
+			path:   filepath.Join(dir, "missing"),
+			module: "ip_tables",
+			want:   false,
+		},
+		{
+			name:    "unreadable /proc/modules",
+			path:    dir,
+			module:  "ip_tables",
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			orig := procModulesPath
+			procModulesPath = tt.path
+
+			t.Cleanup(func() { procModulesPath = orig })
+
+			got, err := isKernelModuleLoadable(tt.module)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("isKernelModuleLoadable() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if d := cmp.Diff(tt.want, got); d != "" {
+				t.Errorf("isKernelModuleLoadable() mismatch (-want +got):\n%s", d)
 			}
 		})
 	}

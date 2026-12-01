@@ -4,7 +4,9 @@
 package podman
 
 import (
+	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/netip"
@@ -16,6 +18,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/srl-labs/containerlab/exec"
+	"github.com/srl-labs/containerlab/labruntime"
 	"github.com/srl-labs/containerlab/links"
 	"github.com/srl-labs/containerlab/runtime"
 	"github.com/srl-labs/containerlab/types"
@@ -26,6 +29,7 @@ import (
 	"go.podman.io/podman/v6/pkg/bindings/containers"
 	"go.podman.io/podman/v6/pkg/bindings/images"
 	"go.podman.io/podman/v6/pkg/bindings/network"
+	"golang.org/x/term"
 )
 
 const (
@@ -203,7 +207,7 @@ func (r *PodmanRuntime) CreateNet(
 	if err != nil {
 		return err
 	}
-	log.Debugf("Trying to create a management network with params %+v", r.mgmt)
+	log.FromContext(ctx).Debugf("Trying to create a management network with params %+v", r.mgmt)
 	// check the network existence first
 	b, err := network.Exists(ctx, r.mgmt.Network, &network.ExistsOptions{})
 	if err != nil {
@@ -215,12 +219,12 @@ func (r *PodmanRuntime) CreateNet(
 		if err != nil {
 			return err
 		}
-		log.Debugf("Trying to create mgmt network with params: %+v", netopts)
+		log.FromContext(ctx).Debugf("Trying to create mgmt network with params: %+v", netopts)
 		resp, err := network.Create(ctx, &netopts)
 		if err != nil {
 			return err
 		}
-		log.Debugf("Create network response was: %+v", resp)
+		log.FromContext(ctx).Debugf("Create network response was: %+v", resp)
 	}
 	details, err := network.Inspect(ctx, r.mgmt.Network, &network.InspectOptions{})
 	if err != nil {
@@ -261,7 +265,7 @@ func setMgmtIPAMFromPodmanSubnets(m *types.MgmtNet, subnets []netTypes.Subnet) e
 // DeleteNet deletes a clab mgmt bridge.
 func (r *PodmanRuntime) DeleteNet(ctx context.Context) error {
 	// Skip if "keep mgmt" is set
-	log.Debugf(
+	log.FromContext(ctx).Debugf(
 		"Method DeleteNet was called with runtime inputs %+v and net settings %+v",
 		r,
 		r.mgmt,
@@ -273,7 +277,7 @@ func (r *PodmanRuntime) DeleteNet(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	log.Debugf("trying to delete mgmt network %v", r.mgmt.Network)
+	log.FromContext(ctx).Debugf("trying to delete mgmt network %v", r.mgmt.Network)
 
 	// Removal can fail with "network is being used" right after destroy has
 	// deleted all lab containers, because podman can briefly still consider
@@ -291,8 +295,13 @@ func (r *PodmanRuntime) DeleteNet(ctx context.Context) error {
 		if err == nil || !isNetworkInUseErr(err) || attempt == netInUseRetries-1 {
 			break
 		}
-		log.Debugf("transient in-use error removing network %q (attempt %d/%d): %v",
-			r.mgmt.Network, attempt+1, netInUseRetries, err)
+		log.FromContext(ctx).Debugf(
+			"transient in-use error removing network %q (attempt %d/%d): %v",
+			r.mgmt.Network,
+			attempt+1,
+			netInUseRetries,
+			err,
+		)
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
@@ -333,7 +342,7 @@ func (r *PodmanRuntime) PullImage(
 	if pullPolicy == types.PullPolicyNever {
 		if ex {
 			// image present, all good
-			log.Debugf("Image %s present, skip pulling", image)
+			log.FromContext(ctx).Debugf("Image %s present, skip pulling", image)
 			return nil
 		} else {
 			// image not found but pull policy = never
@@ -346,7 +355,7 @@ func (r *PodmanRuntime) PullImage(
 	}
 	if pullPolicy == types.PullPolicyIfNotPresent && ex == true {
 		// pull policy == IfNotPresent and image is present
-		log.Debugf("Image %s present, skip pulling", image)
+		log.FromContext(ctx).Debugf("Image %s present, skip pulling", image)
 		return nil
 	}
 
@@ -378,7 +387,7 @@ func (r *PodmanRuntime) CreateContainer(
 	if err != nil {
 		return "", fmt.Errorf("failed to create container %q: %w", cfg.LongName, err)
 	}
-	log.Debugf(
+	log.FromContext(ctx).Debugf(
 		"Created a container with ID %v, warnings %v",
 		res.ID,
 		res.Warnings,
@@ -442,7 +451,7 @@ func (r *PodmanRuntime) StopContainer(
 	}
 
 	signal := string(stopSignal)
-	log.Debugf("using custom stop signal %q for container %q", signal, cID)
+	log.FromContext(ctx).Debugf("using custom stop signal %q for container %q", signal, cID)
 	if err := containers.Kill(ctx, cID, &containers.KillOptions{Signal: &signal}); err != nil {
 		return err
 	}
@@ -468,7 +477,8 @@ func (r *PodmanRuntime) ListContainers(
 	if err != nil {
 		return nil, err
 	}
-	listOpts := new(containers.ListOptions).WithAll(true).WithFilters(r.buildFilterString(filters))
+	filter := r.buildFilterString(ctx, filters)
+	listOpts := new(containers.ListOptions).WithAll(true).WithFilters(filter)
 	cList, err := containers.List(ctx, listOpts)
 	if err != nil {
 		return nil, err
@@ -489,19 +499,25 @@ func (r *PodmanRuntime) GetNSPath(ctx context.Context, cID string) (string, erro
 	// to support stopped containers and containerlab-managed netns links.
 	nspath := inspect.NetworkSettings.SandboxKey
 	if nspath != "" && utils.FileOrDirExists(nspath) {
-		log.Debugf("Method GetNSPath was called with a resulting nspath %q", nspath)
+		log.FromContext(ctx).Debugf(
+			"Method GetNSPath was called with a resulting nspath %q",
+			nspath,
+		)
 		return nspath, nil
 	}
 
 	runNetns := filepath.Join("/run/netns", cID)
 	if utils.FileOrDirExists(runNetns) {
-		log.Debugf("Method GetNSPath falling back to %q", runNetns)
+		log.FromContext(ctx).Debugf("Method GetNSPath falling back to %q", runNetns)
 		return runNetns, nil
 	}
 
 	// For host network containers sandbox key is typically empty.
 	if nspath == "" {
-		log.Debugf("Method GetNSPath was called with a resulting nspath %q", nspath)
+		log.FromContext(ctx).Debugf(
+			"Method GetNSPath was called with a resulting nspath %q",
+			nspath,
+		)
 		return "", nil
 	}
 
@@ -527,7 +543,7 @@ func (r *PodmanRuntime) Exec(
 	execCreateConf.Cmd = execCmd.GetCmd()
 	execID, err := containers.ExecCreate(ctx, cID, &execCreateConf)
 	if err != nil {
-		log.Errorf("failed to create exec in container %q: %v", cID, err)
+		log.FromContext(ctx).Errorf("failed to create exec in container %q: %v", cID, err)
 		return nil, err
 	}
 	var sOut, sErr podmanWriterCloser
@@ -541,7 +557,7 @@ func (r *PodmanRuntime) Exec(
 
 	err = containers.ExecStartAndAttach(ctx, execID, execSAAOpts)
 	if err != nil {
-		log.Errorf("failed to start/attach exec in container %q: %v", cID, err)
+		log.FromContext(ctx).Errorf("failed to start/attach exec in container %q: %v", cID, err)
 		return nil, err
 	}
 	// perform inspection to retrieve the exitcode
@@ -549,7 +565,7 @@ func (r *PodmanRuntime) Exec(
 	if err != nil {
 		return nil, err
 	}
-	log.Debugf(
+	log.FromContext(ctx).Debugf(
 		"Exec attached to the container %q and got stdout %q and stderr %q",
 		cID,
 		sOut.Bytes(),
@@ -577,7 +593,7 @@ func (r *PodmanRuntime) ExecNotWait(ctx context.Context, cID string, exec *exec.
 	execCreateConf.Cmd = exec.GetCmd()
 	execID, err := containers.ExecCreate(ctx, cID, &execCreateConf)
 	if err != nil {
-		log.Errorf("failed to create exec in container %q: %v", cID, err)
+		log.FromContext(ctx).Errorf("failed to create exec in container %q: %v", cID, err)
 		return err
 	}
 	execSAAOpts := new(containers.ExecStartAndAttachOptions)
@@ -596,7 +612,7 @@ func (r *PodmanRuntime) DeleteContainer(ctx context.Context, contName string) er
 		// Try to stop the containers first in case of graceful shutdown
 		err = containers.Stop(ctx, contName, &containers.StopOptions{})
 		if err != nil {
-			log.Warnf("Unable to stop %q gracefully: %v", contName, err)
+			log.FromContext(ctx).Warnf("Unable to stop %q gracefully: %v", contName, err)
 		}
 	}
 	// and do a force removal in the end
@@ -631,7 +647,10 @@ func (r *PodmanRuntime) GetHostsPath(ctx context.Context, cID string) (string, e
 		return "", err
 	}
 	hostsPath := inspect.HostsPath
-	log.Debugf("Method GetHostsPath was called with a resulting path %q", hostsPath)
+	log.FromContext(ctx).Debugf(
+		"Method GetHostsPath was called with a resulting path %q",
+		hostsPath,
+	)
 	return hostsPath, nil
 }
 
@@ -691,7 +710,7 @@ func (r *PodmanRuntime) IsHealthy(ctx context.Context, cID string) (bool, error)
 }
 
 func (*PodmanRuntime) WriteToStdinNoWait(ctx context.Context, cID string, data []byte) error {
-	log.Infof("WriteToStdinNoWait is not yet implemented for Podman runtime")
+	log.FromContext(ctx).Infof("WriteToStdinNoWait is not yet implemented for Podman runtime")
 	return nil
 }
 
@@ -723,6 +742,127 @@ func (r *PodmanRuntime) GetRuntimeSocket() (string, error) {
 
 func (*PodmanRuntime) StreamLogs(ctx context.Context, containerName string) (io.ReadCloser, error) {
 	return nil, fmt.Errorf("StreamLogs not implemented for Podman runtime")
+}
+
+// WriteContainerLogs writes a container's log through the Podman API.
+func (r *PodmanRuntime) WriteContainerLogs(
+	ctx context.Context,
+	containerName string,
+	opts runtime.ContainerLogOptions,
+	stdout, stderr io.Writer,
+) error {
+	ctx, err := r.connect(ctx)
+	if err != nil {
+		return err
+	}
+
+	stdoutCh := make(chan string)
+	stderrCh := make(chan string)
+	done := make(chan error, 1)
+
+	go func() {
+		logOpts := new(containers.LogOptions).
+			WithStdout(true).
+			WithStderr(true).
+			WithFollow(opts.Follow).
+			WithTimestamps(opts.Timestamps).
+			WithTail(runtime.LogTail(opts.Tail))
+		done <- containers.Logs(ctx, containerName, logOpts, stdoutCh, stderrCh)
+	}()
+
+	// the bindings send on the channels without watching the context; keep draining them
+	// after an early return so the sender can finish
+	drain := func() {
+		go func() {
+			for {
+				select {
+				case <-stdoutCh:
+				case <-stderrCh:
+				case <-done:
+					return
+				}
+			}
+		}()
+	}
+
+	for {
+		select {
+		case line := <-stdoutCh:
+			if _, err := io.WriteString(stdout, line); err != nil {
+				drain()
+				return err
+			}
+		case line := <-stderrCh:
+			if _, err := io.WriteString(stderr, line); err != nil {
+				drain()
+				return err
+			}
+		case err := <-done:
+			if err != nil && ctx.Err() == nil {
+				return fmt.Errorf("failed to get container logs: %w", err)
+			}
+
+			return nil
+		}
+	}
+}
+
+// AttachContainer runs an interactive command in a container through a Podman exec session.
+// The Podman bindings run a terminal session from the process's own terminal, which they set
+// to raw mode and take the size from, so streams.Resize is not used.
+func (r *PodmanRuntime) AttachContainer(
+	ctx context.Context,
+	containerName string,
+	cmd []string,
+	tty bool,
+	streams labruntime.AttachStreams,
+) error {
+	if tty && term.IsTerminal(int(os.Stdin.Fd())) && streams.Stdin != os.Stdin {
+		return errors.New("podman connects a terminal session to containerlab's terminal, " +
+			"so the session needs containerlab's stdin")
+	}
+
+	ctx, err := r.connect(ctx)
+	if err != nil {
+		return err
+	}
+
+	execCreateConf := handlers.ExecCreateConfig{}
+	execCreateConf.User = "root"
+	execCreateConf.Tty = tty
+	execCreateConf.AttachStdin = streams.Stdin != nil
+	execCreateConf.AttachStdout = streams.Stdout != nil
+	execCreateConf.AttachStderr = streams.Stderr != nil
+	execCreateConf.Cmd = cmd
+	execID, err := containers.ExecCreate(ctx, containerName, &execCreateConf)
+	if err != nil {
+		return fmt.Errorf("failed to create exec in container %q: %w", containerName, err)
+	}
+
+	execSAAOpts := new(containers.ExecStartAndAttachOptions)
+	if streams.Stdin != nil {
+		execSAAOpts.WithInputStream(*bufio.NewReader(streams.Stdin)).WithAttachInput(true)
+	}
+	if streams.Stdout != nil {
+		execSAAOpts.WithOutputStream(streams.Stdout).WithAttachOutput(true)
+	}
+	if streams.Stderr != nil {
+		execSAAOpts.WithErrorStream(streams.Stderr).WithAttachError(true)
+	}
+
+	if err := containers.ExecStartAndAttach(ctx, execID, execSAAOpts); err != nil {
+		return fmt.Errorf("failed to start/attach exec in container %q: %w", containerName, err)
+	}
+
+	inspectOut, err := containers.ExecInspect(ctx, execID, nil)
+	if err != nil {
+		return err
+	}
+	if inspectOut.ExitCode != 0 {
+		return &labruntime.CommandExitError{Code: inspectOut.ExitCode}
+	}
+
+	return nil
 }
 
 func (*PodmanRuntime) StreamEvents(
@@ -759,7 +899,7 @@ func (p *PodmanRuntime) CopyToContainer(
 		NoOverwriteDirNonDir: new(true),
 	}
 
-	log.Debugf("copying path %v -> %v to container %v", srcPath, dstPath, cID)
+	log.FromContext(ctx).Debugf("copying path %v -> %v to container %v", srcPath, dstPath, cID)
 	_, err = containers.CopyFromArchiveWithOptions(ctx, cID, filepath.Dir(dstPath), tarBuf, opts)
 	if err != nil {
 		return fmt.Errorf(

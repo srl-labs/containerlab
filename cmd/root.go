@@ -31,11 +31,14 @@ func subcommandRegisterFuncs() []func(*Options) (*cobra.Command, error) {
 		startCmd,
 		stopCmd,
 		restartCmd,
+		tuiCmd,
 		execCmd,
 		generateCmd,
 		graphCmd,
 		eventsCmd,
 		inspectCmd,
+		logsCmd,
+		captureCmd,
 		redeployCmd,
 		saveCmd,
 		toolsCmd,
@@ -170,7 +173,7 @@ func preRunFn(cobraCmd *cobra.Command, o *Options) error {
 	if err != nil {
 		return err
 	}
-	if globalRuntimeRequiresRoot(o.Global.Runtime) {
+	if globalRuntimeRequiresRoot(o.Global.Runtime) && !commandIsRuntimeIndependent(cobraCmd, o) {
 		err := clabutils.CheckAndGetRootPrivs()
 		if err != nil {
 			return err
@@ -210,11 +213,68 @@ func commandSkipsRoot(name string) bool {
 	return clablabruntime.IsLabRuntimeName(name)
 }
 
+// runtimeIndependentCommands don't use the container runtime, so they don't need root
+// privileges with any runtime. Commands in this list that can still need root, such as
+// generate --deploy, check for it themselves.
+var runtimeIndependentCommands = map[string]struct{}{ //nolint:gochecknoglobals
+	"help":                          {},
+	cobra.ShellCompRequestCmd:       {},
+	cobra.ShellCompNoDescRequestCmd: {},
+	"version":                       {},
+	"version.check":                 {},
+	"completion":                    {},
+	"generate":                      {},
+	"tools.cert.ca.create":          {},
+	"tools.cert.sign":               {},
+}
+
+// commandIsRuntimeIndependent reports whether a command runs without the container runtime,
+// so that it doesn't need root privileges. Some commands only do so with certain flags.
+func commandIsRuntimeIndependent(cobraCmd *cobra.Command, o *Options) bool {
+	commandPath := getCommandPath(cobraCmd)
+	if _, ok := runtimeIndependentCommands[commandPath]; ok {
+		return true
+	}
+
+	switch commandPath {
+	case "graph":
+		// drawio runs the clab-io-draw container through Docker
+		return topologyFromFile(o) && !o.Graph.GenerateDrawIO &&
+			(o.Graph.GenerateDotFile || o.Graph.GenerateMermaid || o.Graph.Offline)
+	case "validate":
+		return topologyFromFile(o)
+	case "tui":
+		return o.TUI.Demo
+	}
+
+	return false
+}
+
+// topologyFromFile reports whether the topology is read from a file. A lab given by its name
+// alone is read from its containers.
+func topologyFromFile(o *Options) bool {
+	return o.Global.TopologyFile != "" || o.Global.TopologyName == ""
+}
+
 // labRuntimeUnsupportedCommands operate on local containers or host networking
 // and have no lab runtime equivalent.
 var labRuntimeUnsupportedCommands = map[string]struct{}{
-	"graph": {},
 	"tools": {},
+}
+
+// labRuntimeSupportedCommands are the commands of an unsupported group that lab runtimes do
+// support, by command path.
+var labRuntimeSupportedCommands = map[string]struct{}{ //nolint:gochecknoglobals
+	"tools.netem": {},
+}
+
+// graphTopologyFileFlags select graph modes that render from the topology file alone, without
+// running containers. Lab runtimes support only these modes.
+var graphTopologyFileFlags = []string{ //nolint:gochecknoglobals
+	"dot",
+	"mermaid",
+	"drawio",
+	"offline",
 }
 
 // labRuntimeUnsupportedFlags is the explicit CLI compatibility contract for controller-driven
@@ -228,6 +288,9 @@ var labRuntimeUnsupportedFlags = map[string][]string{ //nolint:gochecknoglobals
 	"destroy": {
 		"graceful", "keep-mgmt-net", "node-filter",
 	},
+	"graph": {
+		"node-filter",
+	},
 	"redeploy": {
 		"graceful", "graph", "ipv4-subnet", "ipv6-subnet", "keep-mgmt-net",
 		"network", "skip-labdir-acl", "skip-post-deploy", "export-template",
@@ -240,15 +303,20 @@ func checkLabRuntimeCommandSupport(cobraCmd *cobra.Command, runtimeName string) 
 	}
 
 	for cmd := cobraCmd; cmd != nil; cmd = cmd.Parent() {
+		if _, ok := labRuntimeSupportedCommands[getCommandPath(cmd)]; ok {
+			break
+		}
 		if _, ok := labRuntimeUnsupportedCommands[cmd.Name()]; ok {
 			return fmt.Errorf("the %q command is not supported with lab runtime %q",
 				cmd.Name(), runtimeName)
 		}
 	}
 
-	if getCommandPath(cobraCmd) == "inspect.interfaces" {
-		return fmt.Errorf("the %q command is not supported with lab runtime %q",
-			"inspect interfaces", runtimeName)
+	if getCommandPath(cobraCmd) == "graph" && !graphRendersFromTopologyFile(cobraCmd) {
+		return fmt.Errorf(
+			"the %q command needs running containers with lab runtime %q unless it renders "+
+				"from the topology file alone; use --offline, --dot, --mermaid or --drawio",
+			"graph", runtimeName)
 	}
 
 	var unsupported []string
@@ -269,6 +337,18 @@ func checkLabRuntimeCommandSupport(cobraCmd *cobra.Command, runtimeName string) 
 	}
 
 	return nil
+}
+
+func graphRendersFromTopologyFile(cobraCmd *cobra.Command) bool {
+	for _, flagName := range graphTopologyFileFlags {
+		flag := cobraCmd.Flag(flagName)
+		if flag != nil && flag.Value.String() == "true" &&
+			labRuntimeFlagWasSet(cobraCmd, flagName) {
+			return true
+		}
+	}
+
+	return false
 }
 
 func labRuntimeFlagWasSet(cobraCmd *cobra.Command, flagName string) bool {
@@ -309,6 +389,8 @@ func getTopoFilePath(cobraCmd *cobra.Command, o *Options) error { // skipcq: GO-
 		cobraCmd.Name() != "save" &&
 		cobraCmd.Name() != "graph" &&
 		cobraCmd.Name() != "validate" &&
+		cobraCmd.Name() != "logs" &&
+		cobraCmd.Name() != "capture" &&
 		cobraCmd.Name() != "interfaces" {
 		return nil
 	}

@@ -4,11 +4,22 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"os"
 
 	clabtypes "github.com/srl-labs/containerlab/types"
+	clabutilsprogress "github.com/srl-labs/containerlab/utils/progress"
 
 	clablinks "github.com/srl-labs/containerlab/links"
 )
+
+func linksEndpoints(links map[int]clablinks.Link) []clablinks.Endpoint {
+	var endpoints []clablinks.Endpoint
+	for _, link := range links {
+		endpoints = append(endpoints, link.GetEndpoints()...)
+	}
+
+	return endpoints
+}
 
 // ApplyResult summarizes the changes applied by an apply operation.
 type ApplyResult struct {
@@ -131,7 +142,11 @@ func (c *CLab) apply(
 		return nil, err
 	}
 
-	if err := clablinks.SetMgmtNetUnderlyingBridge(c.Config.Mgmt.Bridge); err != nil {
+	if err := c.resolveMgmtNetLinkNetworks(ctx); err != nil {
+		return nil, err
+	}
+
+	if err := c.setMgmtNetLinkBridges(); err != nil {
 		return nil, err
 	}
 
@@ -185,7 +200,10 @@ func (c *CLab) apply(
 				return nil, err
 			}
 		} else {
-			c.writeState()
+			c.writeState(ctx)
+		}
+		if err := clablinks.ApplyLinkImpairments(ctx, linksEndpoints(c.Links)); err != nil {
+			return nil, err
 		}
 		return applyResultFromPlan(plan), nil
 	}
@@ -250,6 +268,10 @@ func (c *CLab) apply(
 		return nil, err
 	}
 
+	if err := clablinks.ApplyLinkImpairments(ctx, linksEndpoints(c.Links)); err != nil {
+		return nil, err
+	}
+
 	return applyResultFromPlan(plan), nil
 }
 
@@ -284,7 +306,7 @@ func (c *CLab) checkApplyTopologyDefinition(ctx context.Context) error {
 		return err
 	}
 
-	return c.verifyTailscaleProxy()
+	return c.verifyTailscaleProxy(ctx)
 }
 
 func (c *CLab) prepareApply(
@@ -302,8 +324,13 @@ func (c *CLab) prepareApply(
 		return err
 	}
 
+	reporter, stop := clabutilsprogress.New(ctx, os.Stderr)
+	defer stop()
+
+	pullCtx := clabutilsprogress.NewContext(ctx, reporter)
+
 	for _, nodeName := range addedNodes {
-		if err := c.Nodes[nodeName].PullImage(ctx); err != nil {
+		if err := c.Nodes[nodeName].PullImage(pullCtx); err != nil {
 			return err
 		}
 	}

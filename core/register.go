@@ -39,6 +39,7 @@ import (
 	clabnodesovs "github.com/srl-labs/containerlab/nodes/ovs"
 	clabnodesplvision_sonic "github.com/srl-labs/containerlab/nodes/plvision_sonic"
 	clabnodesrare "github.com/srl-labs/containerlab/nodes/rare"
+	clabnodesrtbrick_bngblaster "github.com/srl-labs/containerlab/nodes/rtbrick_bngblaster"
 	clabnodessonic "github.com/srl-labs/containerlab/nodes/sonic"
 	clabnodessonic_vm "github.com/srl-labs/containerlab/nodes/sonic_vm"
 	clabnodesspirent_stc "github.com/srl-labs/containerlab/nodes/spirent_stc"
@@ -59,6 +60,7 @@ import (
 	clabnodesvr_pan "github.com/srl-labs/containerlab/nodes/vr_pan"
 	clabnodesvr_ros "github.com/srl-labs/containerlab/nodes/vr_ros"
 	clabnodesvr_sros "github.com/srl-labs/containerlab/nodes/vr_sros"
+	clabnodesale_vaos "github.com/srl-labs/containerlab/nodes/vr_vaos"
 	clabnodesvr_veos "github.com/srl-labs/containerlab/nodes/vr_veos"
 	clabnodesvr_vjunosevolved "github.com/srl-labs/containerlab/nodes/vr_vjunosevolved"
 	clabnodesvr_vjunosswitch "github.com/srl-labs/containerlab/nodes/vr_vjunosswitch"
@@ -93,6 +95,7 @@ func (c *CLab) RegisterNodes() { //nolint:funlen
 	clabnodessrl.Register(c.Reg)
 	clabnodessros.Register(c.Reg)
 	clabnodesvr_aoscx.Register(c.Reg)
+	clabnodesale_vaos.Register(c.Reg)
 	clabnodescisco_asav.Register(c.Reg)
 	clabnodesvr_csr.Register(c.Reg)
 	clabnodesvr_c8000v.Register(c.Reg)
@@ -134,6 +137,7 @@ func (c *CLab) RegisterNodes() { //nolint:funlen
 	clabnodesarrcus_arcos.Register(c.Reg)
 	clabnodesveesix_osvbng.Register(c.Reg)
 	clabnodesspirent_stc.Register(c.Reg)
+	clabnodesrtbrick_bngblaster.Register(c.Reg)
 	clabnodesplvision_sonic.Register(c.Reg)
 	clabnodesfrr.Register(c.Reg)
 	clabnodestailscale.Register(c.Reg)

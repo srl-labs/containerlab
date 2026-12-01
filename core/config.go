@@ -109,6 +109,17 @@ func (c *CLab) parseTopology() error {
 	for nodeName, topologyNode := range c.Config.Topology.Nodes {
 		// this case is when runtime was overridden at the node level
 		if r := c.Config.Topology.GetNodeRuntime(nodeName); r != "" {
+			log.Warn(
+				"Deprecation notice",
+				"notice",
+				"Per-node runtime is deprecated and will be removed in a future release. "+
+					"Set the lab runtime with the --runtime flag or CLAB_RUNTIME env var instead",
+				"node",
+				nodeName,
+				"runtime",
+				r,
+			)
+
 			nodeRuntimes[nodeName] = r
 			continue
 		}
@@ -127,6 +138,12 @@ func (c *CLab) parseTopology() error {
 
 	// initialize any extra runtimes
 	for _, r := range nodeRuntimes {
+		// Nodes of a lab runtime are only described here; they are not run by a local
+		// container runtime.
+		if c.LabRuntime != nil {
+			break
+		}
+
 		// this is the case for already init'ed runtimes
 		if _, ok := c.Runtimes[r]; ok {
 			continue
@@ -155,6 +172,18 @@ func (c *CLab) parseTopology() error {
 	}
 
 	return c.injectTailscaleSidecars()
+}
+
+// LoadTopologyNodes builds the topology's nodes and links for a lab runtime, without a
+// container runtime behind them. Lab runtimes skip this when they parse a topology; commands
+// that render the topology file itself, such as graph, need the nodes. With a local runtime the
+// nodes are already built, and it does nothing.
+func (c *CLab) LoadTopologyNodes() error {
+	if c.LabRuntime == nil || !c.TopoPaths.TopologyFileIsSet() {
+		return nil
+	}
+
+	return c.parseTopology()
 }
 
 // NewNode initializes a new node object.
@@ -317,6 +346,7 @@ func (c *CLab) createNodeCfg( //nolint: funlen
 		Cmd:             c.Config.Topology.GetNodeCmd(nodeName),
 		Exec:            c.Config.Topology.GetNodeExec(nodeName),
 		Env:             c.Config.Topology.GetNodeEnv(nodeName),
+		TopologyEnv:     c.topologyEnv,
 		NetworkMode:     c.Config.Topology.GetNodeNetworkMode(nodeName),
 		Sysctls:         c.Config.Topology.GetSysCtl(nodeName),
 		Runtime:         c.Config.Topology.GetNodeRuntime(nodeName),
@@ -543,7 +573,7 @@ func (c *CLab) checkTopologyDefinition(ctx context.Context) error {
 		return err
 	}
 
-	if err := c.verifyTailscaleProxy(); err != nil {
+	if err := c.verifyTailscaleProxy(ctx); err != nil {
 		return err
 	}
 
@@ -579,10 +609,10 @@ func (c *CLab) verifyRootNetNSLinks() error {
 	}
 
 	// we also need to take the two special nodes host and mgmt-br into account
-	for _, n := range []clablinks.Node{
-		clablinks.GetHostLinkNode(),
-		clablinks.GetMgmtBrLinkNode(),
-	} {
+	for _, n := range append(
+		[]clablinks.Node{clablinks.GetHostLinkNode()},
+		clablinks.GetMgmtBrLinkNodes()...,
+	) {
 		// if so, add their ep names to the list of rootEpNames
 		for _, e := range n.GetEndpoints() {
 			if val, exists := rootEpNames[e.GetIfaceName()]; exists {
@@ -624,7 +654,7 @@ func (c *CLab) verifyLinks(
 }
 
 // LoadKernelModules loads containerlab-required kernel modules.
-func (*CLab) loadKernelModules() error {
+func (*CLab) loadKernelModules(ctx context.Context) error {
 	modules := []string{"ip_tables", "ip6_tables"}
 
 	opts := []kmod.Option{
@@ -638,17 +668,17 @@ func (*CLab) loadKernelModules() error {
 		}
 
 		if isLoaded {
-			log.Debugf("kernel module %q is already loaded", m)
+			log.FromContext(ctx).Debugf("kernel module %q is already loaded", m)
 
 			continue
 		}
 
-		log.Debugf("kernel module %q is not loaded. Trying to load", m)
+		log.FromContext(ctx).Debugf("kernel module %q is not loaded. Trying to load", m)
 		// trying to load the kernel modules.
 		km, err := kmod.New(opts...)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
-				log.Debugf(
+				log.FromContext(ctx).Debugf(
 					"No loadable kernel module support (%v). Assuming module %q is built into the kernel",
 					err,
 					m,
@@ -657,7 +687,7 @@ func (*CLab) loadKernelModules() error {
 				return nil
 			}
 
-			log.Warnf("Unable to init module loader: %v. Skipping...", err)
+			log.FromContext(ctx).Warnf("Unable to init module loader: %v. Skipping...", err)
 
 			return nil
 		}
@@ -669,7 +699,7 @@ func (*CLab) loadKernelModules() error {
 			)
 		}
 
-		log.Debugf("kernel module %q loaded successfully", m)
+		log.FromContext(ctx).Debugf("kernel module %q loaded successfully", m)
 	}
 
 	return nil

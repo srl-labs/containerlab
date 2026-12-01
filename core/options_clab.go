@@ -79,6 +79,16 @@ func WithSkippedBindsPathsCheck() ClabOption {
 	}
 }
 
+// WithSkippedMgmtNetLinksCheck skips the mgmt-net link checks.
+// It must precede the options that load the topology, as those run the checks.
+func WithSkippedMgmtNetLinksCheck() ClabOption {
+	return func(c *CLab) error {
+		c.checkMgmtNetLinks = false
+
+		return nil
+	}
+}
+
 // checkMgmtOverride rejects management network flags for topologies with several networks,
 // since a flag cannot tell which network it applies to.
 func (c *CLab) checkMgmtOverride() error {
@@ -202,6 +212,22 @@ func WithRuntime(name string, rtconfig *clabruntime.RuntimeConfig) ClabOption {
 	}
 }
 
+// WithLabRuntimeIdentity makes every lab runtime call of this CLab act as the given Kubernetes
+// identity, through user impersonation. A server that runs labs for many users sets it per user;
+// the zero identity acts with the kubeconfig as it is. Local container runtimes ignore it.
+func WithLabRuntimeIdentity(identity clablabruntime.Identity) ClabOption {
+	return func(c *CLab) error {
+		c.labRuntimeIdentity = identity
+
+		return nil
+	}
+}
+
+// LabRuntimeIdentity returns the Kubernetes identity lab runtime calls act as.
+func (c *CLab) LabRuntimeIdentity() clablabruntime.Identity {
+	return c.labRuntimeIdentity
+}
+
 func labRuntimeNamespace(config *clabruntime.RuntimeConfig) string {
 	if config == nil {
 		return ""
@@ -252,6 +278,25 @@ func WithTopologyVarsFiles(varsFiles []string) ClabOption {
 				return err
 			}
 		}
+		return nil
+	}
+}
+
+// WithTopologyEnv sets the env vars (key=value entries) that are used instead of the
+// process environment to expand env vars in the topology and in startup config templates,
+// and that __IMPORT_ENVS imports. This keeps the environment of a program that embeds
+// containerlab, e.g. its secrets, out of the topologies it deploys.
+// It is not supported with lab runtimes, whose downstream renderers do not accept
+// a caller-provided environment. It must precede the options that load the topology.
+func WithTopologyEnv(env []string) ClabOption {
+	return func(c *CLab) error {
+		if c.TopoPaths.TopologyFileIsSet() {
+			return errors.New("topology env must be set before the topology is loaded")
+		}
+
+		// copy into a non-nil slice, so that an empty env doesn't fall back to the process env
+		c.topologyEnv = append(make([]string, 0, len(env)), env...)
+
 		return nil
 	}
 }

@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/charmbracelet/log"
 	"github.com/containernetworking/plugins/pkg/ns"
+	clabutils "github.com/srl-labs/containerlab/utils"
 	"github.com/vishvananda/netlink"
 )
 
@@ -30,7 +32,7 @@ func DiscoverOwnedInterfaces(
 	node Node,
 	knownIfaceNames map[string]struct{},
 ) ([]OwnedInterface, error) {
-	return DiscoverOwnedInterfacesFor(ctx, node, node.GetShortName(), knownIfaceNames)
+	return DiscoverOwnedInterfacesFor(ctx, node, ownershipName(node), knownIfaceNames)
 }
 
 // DiscoverOwnedInterfacesFor discovers interfaces in node's namespace that
@@ -60,7 +62,7 @@ func DiscoverOwnedInterfacesFor(
 					continue
 				}
 			}
-			if !HasOwnershipAltNameFor(link, ownerName, name) {
+			if !isOwnedBy(link, node, ownerName, name) {
 				continue
 			}
 
@@ -131,7 +133,7 @@ func DiscoverOwnedInterfaceNames(
 // ValidateOwnedInterface returns an error when an existing interface is not
 // owned by the requested logical endpoint. Missing interfaces are valid.
 func ValidateOwnedInterface(ctx context.Context, node Node, ifaceName string) error {
-	return ValidateOwnedInterfaceFor(ctx, node, node.GetShortName(), ifaceName)
+	return ValidateOwnedInterfaceFor(ctx, node, ownershipName(node), ifaceName)
 }
 
 // ValidateOwnedInterfaceFor validates an interface in node's namespace against
@@ -151,7 +153,7 @@ func ValidateOwnedInterfaceFor(
 		if err != nil {
 			return err
 		}
-		if HasOwnershipAltNameFor(link, ownerName, ifaceName) {
+		if isOwnedBy(link, node, ownerName, ifaceName) {
 			return nil
 		}
 		return fmt.Errorf(
@@ -168,14 +170,14 @@ func RemoveOwnedInterface(ctx context.Context, node Node, ifaceName string) erro
 	}
 
 	return node.ExecFunction(ctx, func(_ ns.NetNS) error {
-		link, err := netlink.LinkByName(ifaceName)
+		link, err := netlink.LinkByName(clabutils.SanitizeInterfaceName(ifaceName))
 		if _, notfound := err.(netlink.LinkNotFoundError); notfound {
-			return nil
+			return removeBridgePort(ctx, node, ifaceName)
 		}
 		if err != nil {
 			return err
 		}
-		if !HasOwnershipAltNameFor(link, node.GetShortName(), ifaceName) {
+		if !isOwnedBy(link, node, ownershipName(node), ifaceName) {
 			return fmt.Errorf(
 				"%w: interface %q on node %q",
 				ErrInterfaceUnowned,
@@ -184,6 +186,57 @@ func RemoveOwnedInterface(ctx context.Context, node Node, ifaceName string) erro
 			)
 		}
 
-		return netlink.LinkDel(link)
+		if err = netlink.LinkDel(link); err != nil {
+			return err
+		}
+
+		return removeBridgePort(ctx, node, ifaceName)
 	})
+}
+
+// bridgePortDeleter removes a bridge port that can outlive its netdev. OVS ports created for an
+// interface name Linux will not accept are named after the random netdev, so deleting the veth
+// from the container side leaves the port behind.
+type bridgePortDeleter interface {
+	DeleteBridgePort(string) error
+}
+
+func removeBridgePort(ctx context.Context, node Node, ifaceName string) error {
+	if node == nil || ifaceName == "" {
+		return nil
+	}
+
+	cleaner, ok := node.(bridgePortDeleter)
+	if !ok {
+		return nil
+	}
+
+	// Best-effort, matching ovs.Delete. A missing bridge or a down ovsdb must not abort
+	// destroy or reconcile and leave the container running.
+	if err := cleaner.DeleteBridgePort(ifaceName); err != nil {
+		log.FromContext(ctx).Errorf(
+			"Could not remove bridge port %q on node %q: %v",
+			ifaceName,
+			node.GetShortName(),
+			err,
+		)
+	}
+
+	return nil
+}
+
+// isOwnedBy reports whether link carries the ownership marker of the logical
+// endpoint ownerName:ifaceName. Interfaces of mgmt-net links deployed by earlier
+// releases carry a marker for the bridge name of the mgmt-net link node instead
+// of the stable mgmt-net owner name, and are accepted as well.
+func isOwnedBy(link netlink.Link, node Node, ownerName, ifaceName string) bool {
+	if HasOwnershipAltNameFor(link, ownerName, ifaceName) {
+		return true
+	}
+
+	if _, ok := node.(*mgmtBridgeLinkNode); ok && ownerName == mgmtNetOwnerName {
+		return HasOwnershipAltNameFor(link, node.GetShortName(), ifaceName)
+	}
+
+	return false
 }

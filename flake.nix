@@ -12,7 +12,7 @@
         "aarch64-linux"
       ];
       forAll = f: nixpkgs.lib.genAttrs systems (s: f nixpkgs.legacyPackages.${s});
-      version = "0.82.0";
+      version = "0.83.0";
     in
     {
       packages = forAll (pkgs: rec {
@@ -20,7 +20,7 @@
           pname = "containerlab";
           inherit version;
           src = ./.;
-          vendorHash = "sha256-aDU0yJ5mNdKoW3dBZFRSxU3GGyOZU/K/U+kAOVwNdxA=";
+          vendorHash = "sha256-LI5/07zQXYRcyxWdFxezPjIJRyy46GmeA3g8p0AyDo0=";
           env = {
             CGO_ENABLED = 0;
           };

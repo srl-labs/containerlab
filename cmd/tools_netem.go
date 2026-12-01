@@ -29,10 +29,6 @@ import (
 	"github.com/vishvananda/netlink"
 )
 
-const (
-	msPerSec = 1_000
-)
-
 func netemCmd(o *Options) (*cobra.Command, error) { //nolint: funlen
 	c := &cobra.Command{
 		Use:   "netem",
@@ -155,6 +151,10 @@ func netemSetFn(ctx context.Context, o *Options) error {
 		return fmt.Errorf("--node/-n must be specified for 'set' command")
 	}
 
+	if netemLabRuntimeSelected(o) {
+		return netemSetLabRuntime(ctx, o)
+	}
+
 	// Ensure that the sch_netem kernel module is loaded (for Fedora/RHEL compatibility)
 	if err := exec.CommandContext(ctx, "modprobe", "sch_netem").Run(); err != nil {
 		log.Warn(
@@ -233,6 +233,11 @@ func validateInputAndRoot(o *Options) error {
 
 	if o.ToolsNetem.Jitter != 0 && o.ToolsNetem.Delay == 0 {
 		return fmt.Errorf("jitter cannot be set without setting delay")
+	}
+
+	// a lab runtime changes its links through its API, not local network namespaces
+	if netemLabRuntimeSelected(o) {
+		return nil
 	}
 
 	if err := clabutils.CheckAndGetRootPrivs(); err != nil {
@@ -344,7 +349,7 @@ func qdiscToTableData(qdisc *gotc.Object) tableWriter.Row {
 	loss = strconv.FormatFloat(
 		float64(qdisc.Netem.Qopt.Loss)/float64(math.MaxUint32)*100, 'f', 2, 64,
 	) + "%"
-	rate = strconv.Itoa(int(qdisc.Netem.Rate.Rate * 8 / msPerSec))
+	rate = strconv.FormatUint(clabnetem.RateKbit(qdisc.Netem), 10)
 	corruption = strconv.FormatFloat(float64(qdisc.Netem.Corrupt.Probability)/
 		float64(math.MaxUint32)*100, 'f', 2, 64) + "%"
 
@@ -391,9 +396,7 @@ func qdiscToJSONData(qdisc *gotc.Object) clabtypes.ImpairmentData {
 		jitter = (time.Duration(*qdisc.Netem.Jitter64) * time.Nanosecond).String()
 	}
 
-	if qdisc.Netem.Rate != nil && int(qdisc.Netem.Rate.Rate) != 0 {
-		rate = int(qdisc.Netem.Rate.Rate * 8 / msPerSec)
-	}
+	rate = int(clabnetem.RateKbit(qdisc.Netem))
 
 	if qdisc.Netem.Corrupt != nil && qdisc.Netem.Corrupt.Probability != 0 {
 		// round to 2 decimal places
@@ -420,6 +423,10 @@ func qdiscToJSONData(qdisc *gotc.Object) clabtypes.ImpairmentData {
 func netemShowFn(o *Options) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+
+	if netemLabRuntimeSelected(o) {
+		return netemShowLabRuntime(ctx, o)
+	}
 
 	if o.ToolsNetem.ContainerName == "" {
 		if o.Global.TopologyFile == "" && o.Global.TopologyName == "" {
@@ -716,6 +723,10 @@ func netemResetFn(o *Options) error {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+
+	if netemLabRuntimeSelected(o) {
+		return netemResetLabRuntime(ctx, o)
+	}
 
 	node, err := resolveNetemNode(ctx, o)
 	if err != nil {

@@ -15,16 +15,18 @@
 #   1. waits for the CLAB_INTFS data interfaces containerlab attaches (eth1..N)
 #   2. management, transparent: the container's eth0 is bridged with the VM's
 #      ether1 tap, and eth0's addresses and default gateways move into RouterOS
-#      ether1. The router IS the node's management address: every service and
-#      LLDP reach it directly, nothing is port-forwarded. The image ships only
+#      ether1. The router IS the node's management address: management services
+#      reach it directly, nothing is port-forwarded. The image ships only
 #      busybox (no tc), so this uses a bridge where vrnetlab uses tc-mirred
 #   3. data: one tap per container interface, bridged pairwise (ethN <-> tapN,
-#      LLDP forwarded). NIC order in the VM follows the eth index, so container
-#      ethN is always RouterOS ether(N+1), even with gaps
+#      forwarded like a cable: LLDP, LACP and 802.1X pass, no MAC learning,
+#      no multicast snooping, no netfilter, no IPv6 of its own). NIC order
+#      in the VM follows the eth index, so container ethN is always RouterOS
+#      ether(N+1), even with gaps
 #   4. after boot, over IPv6 link-local on the management bridge (no address is
 #      added to the management network): sets the credentials and the identity,
 #      configures ether1 with the management addresses and keeps their return
-#      path in its own routing table (`mgmt`, below), then fetches
+#      path in its own VRF (`mgmt`, below), then fetches
 #      /ftpboot/config.auto.rsc (the containerlab startup-config, when present)
 #      from the launcher and `/import`s it
 #   5. prints the ready marker on the container log and waits on qemu
@@ -57,7 +59,12 @@
 #   "startup config import FAILED: …"  the router rejected the .rsc (RouterOS's
 #                                      own reason, with the line number)
 #   "credential bootstrap FAILED: …"   the user/password step failed
-#   "management setup FAILED: …"       the ether1 address / mgmt table step failed
+#   "management setup FAILED: …"       the ether1 address / mgmt VRF step failed
+#   "data NIC check FAILED: …"         RouterOS lacks an interface for a data NIC
+#                                      even after re-plugging it (also checked
+#                                      after a reboot from inside RouterOS)
+#   "RouterOS did not answer within …  after a reboot from inside RouterOS; the
+#    after the reboot: not ready"      launcher keeps waiting and checks later
 #
 # Copyright 2026 NetPilot Labs
 # Licensed under the BSD 3-Clause License.
@@ -105,9 +112,28 @@ MGMT_FILE=/.chr-launch-mgmt
 SYSNET=/sys/class/net
 
 log() { echo "chr-launch: $*"; }
+
+# The kind sets this default before the entrypoint runs. Repeat it for direct
+# launcher use, and disable IPv6 on data veths already here before any waits.
+# This fallback cannot undo packets sent before the launcher started.
+# Keep eth0's addresses until the management hand-over; br0 enables IPv6 itself.
+sysctl -qw net.ipv6.conf.default.disable_ipv6=1 ||
+    log "could not disable IPv6 for new interfaces"
+for d in "$SYSNET"/eth[1-9]*; do
+    [ -e "$d" ] || continue
+    n="${d##*/eth}"
+    case "$n" in *[!0-9]*) continue ;; esac
+    sysctl -qw "net.ipv6.conf.eth$n.disable_ipv6=1" ||
+        log "could not disable IPv6 on eth$n before setup"
+done
+
 rm -f "$READY_FILE"
 
 FETCH_PORT=8080
+# QEMU's QMP monitors, inside the container only: one re-plugs NICs RouterOS
+# rejected at boot, the other reports guest reboots
+QMP_PORT=5001
+QMP_EVENT_PORT=5002
 
 # ---- disk -----------------------------------------------------------------
 IMG=""
@@ -146,9 +172,11 @@ log "interfaces: $(count_intfs) of $INTFS expected after ${waited}s"
 case "$(uname -m)" in
     aarch64|arm64)
         QEMU="qemu-system-aarch64 -M virt -pflash /usr/share/qemu/edk2-aarch64-code.fd"
+        PCI_BRIDGES=0
         TCG_CPU="-cpu cortex-a57" ;;
     *)
         QEMU="qemu-system-x86_64"
+        PCI_BRIDGES=1
         TCG_CPU="" ;;
 esac
 if [ -e /dev/kvm ]; then
@@ -179,6 +207,64 @@ case "$node_id" in
         ;;
 esac
 NET="-netdev tap,id=mgmt,ifname=tap0,script=no,downscript=no -device virtio-net,netdev=mgmt,mac=52:54:00:$node_id:00"
+nic_mac() { # nic_mac <index>: the data NIC's MAC, its index in the last octet
+    printf '52:54:00:%s:%02x' "$node_id" "$1"
+}
+
+check_nic_index() { # check_nic_index <max-index>: reject indices beyond the NIC layout
+    # 63 NICs behind bridges are tested. More run into the guest's interrupt
+    # vectors (about 100 NICs per vCPU) and SeaBIOS's PCI I/O space (8 bridges).
+    if [ "$PCI_BRIDGES" = 1 ] && [ "$1" -gt 63 ]; then
+        log "at most 63 data NICs are supported (eth63 / ether64); index $1 is beyond the tested limit"
+        return 1
+    fi
+    # Without bridges (arm64 virt) one bus holds the disk, management and 29 data NICs.
+    if [ "$PCI_BRIDGES" != 1 ] && [ "$1" -gt 29 ]; then
+        log "at most 29 data NICs fit without PCI bridges (eth29 / ether30); index $1 leaves no PCI slot for the disk"
+        return 1
+    fi
+}
+
+data_nic_speed() { # data_nic_speed <index>: the data NIC's speed in Mb/s
+    # The kind writes the validated port-speeds key to CHR_PORT_SPEEDS as
+    # "<port>:<Mb/s>" pairs; data NIC <index> is ether<index+1>. Other ports
+    # report 10G, the speed a container veth reports.
+    for _pair in ${CHR_PORT_SPEEDS:-}; do
+        [ "${_pair%%:*}" = "$(( $1 + 1 ))" ] && { printf '%s' "${_pair#*:}"; return; }
+    done
+    printf '%s' 10000
+}
+
+data_nic_device() { # data_nic_device <index> <mac>: the NIC's -device value (also used to re-plug it)
+    # A virtio NIC reports no speed and half duplex unless told otherwise, and
+    # RouterOS bonds in 802.3ad mode only with full-duplex ports.
+    _link="speed=$(data_nic_speed "$1"),duplex=full"
+    case "$PCI_BRIDGES" in
+        1)
+            # The default PC has only 29 free PCI slots, including management.
+            # Keep management on the root bus and put data NICs behind bridges.
+            # Follow vrnetlab's conservative allocation of 25 NICs per bridge.
+            # Omit PXE ROMs to avoid exhausting SeaBIOS option-ROM space.
+            # Keep MSI-X, but share one vector between RX/TX queues (plus one
+            # for config) to reduce IRQ pressure.
+            # Disabling MSI-X entirely can leave NICs missing in RouterOS.
+            printf '%s' "virtio-net,id=nic$1,netdev=d$1,mac=$2,bus=chrpci$(( ($1 - 1) / 25 + 1 )),addr=$(printf '0x%x' $(( ($1 - 1) % 25 + 1 ))),romfile=,vectors=2,$_link"
+            ;;
+        *)
+            # ARM64 uses the virt machine and keeps its existing NIC layout.
+            printf '%s' "virtio-net,id=nic$1,netdev=d$1,mac=$2,$_link"
+            ;;
+    esac
+}
+
+qemu_data_nic() { # qemu_data_nic <index> <mac>: append-only QEMU arguments
+    # Each bridge comes right before its first NIC.
+    if [ "$PCI_BRIDGES" = 1 ] && [ $(( ($1 - 1) % 25 )) -eq 0 ]; then
+        _bridge=$(( ($1 - 1) / 25 + 1 ))
+        printf '%s ' "-device pci-bridge,id=chrpci$_bridge,chassis_nr=$_bridge,bus=pci.0"
+    fi
+    printf '%s' "-netdev tap,id=d$1,ifname=tap$1,script=no,downscript=no -device $(data_nic_device "$1" "$2")"
+}
 
 # ---- management: eth0 + tap0 on one bridge, eth0's addressing to the VM ----
 ip_global() { # ip_global <4|6> <dev>: the first global address/prefix
@@ -204,7 +290,7 @@ if [ ! -e "$SYSNET/$MGMT_BR" ]; then
     ip addr flush dev eth0
     # The launcher's side of the bootstrap channel: IPv6 link-local on the
     # bridge only. eth0 and tap0 are plain bridge ports.
-    sysctl -qw net.ipv6.conf.default.disable_ipv6=0 net.ipv6.conf.default.accept_ra=0 2>/dev/null
+    sysctl -qw net.ipv6.conf.default.accept_ra=0 2>/dev/null
     brctl addbr "$MGMT_BR"
     brctl setfd "$MGMT_BR" 0 2>/dev/null
     echo 16384 > "$SYSNET/$MGMT_BR/bridge/group_fwd_mask" 2>/dev/null
@@ -217,7 +303,8 @@ if [ ! -e "$SYSNET/$MGMT_BR" ]; then
     brctl addif "$MGMT_BR" tap0
     sysctl -qw net.ipv6.conf.eth0.disable_ipv6=1 net.ipv6.conf.tap0.disable_ipv6=1 \
         "net.ipv6.conf.$MGMT_BR.disable_ipv6=0" "net.ipv6.conf.$MGMT_BR.accept_ra=0" \
-        "net.ipv6.conf.$MGMT_BR.router_solicitations=0" 2>/dev/null
+        "net.ipv6.conf.$MGMT_BR.router_solicitations=0" ||
+        log "could not set IPv6 on $MGMT_BR, eth0 and tap0"
 fi
 ip link set tap0 up
 ip link set "$MGMT_BR" up
@@ -259,6 +346,7 @@ case "$prev" in *[!0-9]*|"") prev=0 ;; esac
 # the watcher bridges the late veths.
 case "$INTFS" in *[!0-9]*|"") INTFS=0 ;; esac
 [ "$INTFS" -gt "$max" ] && max="$INTFS"
+check_nic_index "$max" || exit 1
 [ "$max" -gt "$prev" ] && { printf '%s\n' "$max" > "$NICS_FILE" 2>/dev/null || true; }
 
 # RouterOS v7 memory ≈ 256 + 8·CPUS·(ifaces) MiB (MikroTik CHR system
@@ -274,11 +362,57 @@ bridge_eth() { # bridge_eth <i>: container ethI joins brI beside tapI (brI made 
         brctl addbr "br$1"
         ip link set "br$1" mtu "$_mtu"
         ip link set "tap$1" mtu "$_mtu"
-        # forward LLDP (01:80:c2:00:00:0e, bit 14); STP/LACP cannot cross a bridge
-        echo 16384 > "$SYSNET/br$1/bridge/group_fwd_mask" 2>/dev/null
+        # Forward the reserved 01:80:c2:00:00:0X groups, as tc mirred does:
+        # 802.1X (bit 3), LLDP (bit 14) and every other bit the bridge
+        # accepts (65528, the value netlab sets). STP BPDUs pass because STP
+        # is off. The bridge refuses LACP (bit 2), so each port forwards it
+        # (below); pause frames (bit 1) never cross a bridge.
+        echo 65528 > "$SYSNET/br$1/bridge/group_fwd_mask" ||
+            log "could not enable link-local forwarding on bridge br$1"
+        # A cable does not filter multicast: without snooping the bridge
+        # floods every group, also once a lab runs an IGMP or MLD querier.
+        echo 0 > "$SYSNET/br$1/bridge/multicast_snooping" ||
+            log "could not turn multicast snooping off on bridge br$1"
         brctl addif "br$1" "tap$1"
+        echo 4 > "$SYSNET/tap$1/brport/group_fwd_mask" ||
+            log "could not enable LACP forwarding on tap$1 (bridge br$1)"
+        # The bridge stands in for a cable, so neither port learns MACs. A
+        # learning bridge drops a frame whose destination it learned on the
+        # port the frame came in on: after a MAC moves between the two sides
+        # (an MLAG peer link, a bond failover), frames to it from that side
+        # are dropped until the MAC is seen on the other port or ages out
+        # (300 s). busybox brctl has no learning option.
+        echo 0 > "$SYSNET/tap$1/brport/learning" ||
+            log "could not turn MAC learning off on tap$1 (bridge br$1)"
+        # A cable sends nothing of its own: no IPv6 on the bridge or its
+        # ports, so they send no router solicitations, MLD reports or DAD
+        # probes to RouterOS or the peer (vrnetlab flushes IPv6 on its taps).
+        sysctl -qw "net.ipv6.conf.br$1.disable_ipv6=1" ||
+            log "could not disable IPv6 on bridge br$1"
+        sysctl -qw "net.ipv6.conf.tap$1.disable_ipv6=1" ||
+            log "could not disable IPv6 on tap$1 (bridge br$1)"
+    fi
+    sysctl -qw "net.ipv6.conf.eth$1.disable_ipv6=1" ||
+        log "could not disable IPv6 on eth$1 (bridge br$1)"
+    # Bridged frames skip netfilter, as with vrnetlab's tc mirred: Docker's
+    # DNS NAT rules in this namespace would otherwise track and defragment
+    # them. Per network namespace (Linux 5.3 and later), present only while
+    # br_netfilter is loaded (it can load later, so set on every join); the
+    # per-bridge nf_call_* cannot turn it off.
+    if [ -d /proc/sys/net/bridge ]; then
+        sysctl -qw net.bridge.bridge-nf-call-iptables=0 \
+            net.bridge.bridge-nf-call-ip6tables=0 \
+            net.bridge.bridge-nf-call-arptables=0 ||
+            log "could not keep bridged frames out of netfilter (bridge br$1)"
     fi
     brctl addif "br$1" "eth$1"
+    echo 4 > "$SYSNET/eth$1/brport/group_fwd_mask" ||
+        log "could not enable LACP forwarding on eth$1 (bridge br$1)"
+    # A veth that rejoins a bridge already up forwards before learning is off:
+    # drop what it learned in between.
+    echo 0 > "$SYSNET/eth$1/brport/learning" ||
+        log "could not turn MAC learning off on eth$1 (bridge br$1)"
+    echo 1 > "$SYSNET/eth$1/brport/flush" 2>/dev/null
     ip link set "eth$1" up
     ip link set "br$1" up
 }
@@ -286,12 +420,16 @@ bridge_eth() { # bridge_eth <i>: container ethI joins brI beside tapI (brI made 
 # right after a restart --node, a large lab attaches late, a peer node's
 # redeploy recreates the pair) joins its bridge as it appears, so the RouterOS
 # interface behind tapN gets its link back without a restart here.
+# Only an up veth is bridged: one that containerlab parks for a restart, or
+# that leaves with a deleted pair, is set down before the kernel takes it out
+# of its bridge, and bridging it then would only fail.
 watch_links() {
     _warned=""
     while kill -0 "$QEMU_PID" 2>/dev/null; do
         i=1
         while [ "$i" -le "$max" ]; do
-            if [ -e "$SYSNET/eth$i" ] && [ ! -e "$SYSNET/br$i/brif/eth$i" ]; then
+            if [ -e "$SYSNET/eth$i" ] && [ ! -e "$SYSNET/br$i/brif/eth$i" ] &&
+                [ $(( $(cat "$SYSNET/eth$i/flags" 2>/dev/null || echo 0) & 1 )) -eq 1 ]; then
                 bridge_eth "$i" && log "link eth$i attached: bridged to tap$i"
             fi
             i=$((i + 1))
@@ -309,18 +447,24 @@ watch_links() {
 }
 
 i=1
+speeds=""
 while [ "$i" -le "$max" ]; do
     tap="tap$i"
     tunctl -t "$tap" >/dev/null 2>&1 || ip tuntap add dev "$tap" mode tap
     [ -e "$SYSNET/eth$i" ] && bridge_eth "$i"
     ip link set "$tap" up
-    mac="$(printf '52:54:00:%s:%02x' "$node_id" "$((i & 255))")"
-    NET="$NET -netdev tap,id=d$i,ifname=$tap,script=no,downscript=no -device virtio-net,netdev=d$i,mac=$mac"
+    NET="$NET $(qemu_data_nic "$i" "$(nic_mac "$i")")"
+    speeds="$speeds ether$((i + 1))=$(data_nic_speed "$i")"
     i=$((i + 1))
 done
+# One line with the speed of every data NIC, so a port-speeds entry for a
+# port this node does not create is visible here.
+[ "$max" -gt 0 ] && log "data NIC speeds (Mb/s):$speeds"
 
 # shellcheck disable=SC2086
 $QEMU $ACCEL -display none -monitor none \
+    -qmp "tcp:127.0.0.1:$QMP_PORT,server,nowait" \
+    -qmp "tcp:127.0.0.1:$QMP_EVENT_PORT,server,nowait" \
     -m "$MEM" -smp "cpus=$CPUS" \
     -drive "file=$IMG,format=raw" \
     -serial telnet:0.0.0.0:5000,server,nowait \
@@ -407,6 +551,85 @@ while [ -z "$AUTH" ]; do
 done
 log "RouterOS answered after ${waited}s"
 
+# ---- data NICs: every one must be a RouterOS interface ----------------------
+# RouterOS's kernel can veto a virtio NIC that registers while RouterOS itself
+# starts up: the driver's probe fails with -1 and the interface never appears.
+# With more than about 33 NICs one or more are hit, and which one depends on
+# timing. The NIC itself is fine: plugged in again after boot it registers
+# normally, and RouterOS re-attaches the port's config, which it keys by MAC.
+# So wait until the interface list stops growing, then re-plug every NIC
+# RouterOS lacks, at the same PCI address. The same happens on every boot of
+# RouterOS, so this runs again after a reboot from inside RouterOS (below).
+ros_macs() { # the orig-mac-address of every RouterOS ethernet interface, lower case
+    rest "$AUTH" interface/ethernet | tr '{' '\n' \
+        | sed -n 's/.*"orig-mac-address":"\([^"]*\)".*/\1/p' | tr 'A-F' 'a-f'
+}
+missing_nics() { # indices of the data NICs RouterOS has no interface for
+    _have="$(ros_macs)"
+    _i=1
+    while [ "$_i" -le "$max" ]; do
+        case "$_have" in *"$(nic_mac "$_i")"*) ;; *) printf '%s ' "$_i" ;; esac
+        _i=$((_i + 1))
+    done
+}
+ether_names() { # ether_names <index>...: the RouterOS names of data NICs
+    for _i; do printf 'ether%s ' $((_i + 1)); done
+}
+qmp() { # qmp <command>...: run QMP commands (one JSON object each), print the replies
+    { printf '%s\n' '{"execute":"qmp_capabilities"}' "$@"; sleep 1; } \
+        | timeout 5 nc 127.0.0.1 "$QMP_PORT" 2>/dev/null
+}
+replug_nic() { # replug_nic <index>: unplug data NIC <index>, plug it back at the same address
+    qmp "{\"execute\":\"device_del\",\"arguments\":{\"id\":\"nic$1\"}}" >/dev/null
+    # The guest ejects the device over ACPI hotplug; its id is free once it is gone.
+    _w=0
+    while qmp "{\"execute\":\"qom-get\",\"arguments\":{\"path\":\"/machine/peripheral/nic$1\",\"property\":\"type\"}}" \
+        | grep -q '"return": *"'; do
+        [ "$_w" -ge 20 ] && return 1
+        sleep 1
+        _w=$((_w + 1))
+    done
+    # human-monitor-command answers "" on success, the error text otherwise
+    qmp "{\"execute\":\"human-monitor-command\",\"arguments\":{\"command-line\":\"device_add $(data_nic_device "$1" "$(nic_mac "$1")")\"}}" \
+        | grep -q '"return": *""'
+}
+check_data_nics() { # re-plug the data NICs RouterOS lacks; fails with $miss still missing
+    _n=-1; _same=0; _t=0
+    while [ "$_same" -lt 3 ] && [ "$_t" -lt 60 ]; do
+        # grep -c, not wc -l: the REST reply ends without a newline
+        _c=$(ros_macs | grep -c .)
+        [ "$_c" -gt "$max" ] && break
+        if [ "$_c" -eq "$_n" ]; then _same=$((_same + 1)); else _same=0; _n=$_c; fi
+        sleep 2
+        _t=$((_t + 2))
+    done
+    miss="$(missing_nics)"
+    _round=1
+    while [ -n "$miss" ] && [ "$PCI_BRIDGES" = 1 ] && [ "$_round" -le 3 ]; do
+        # shellcheck disable=SC2086  # a list of indices
+        log "RouterOS has no interface for $(ether_names $miss)(attempt $_round): re-plugging"
+        for _i in $miss; do
+            replug_nic "$_i" || log "re-plug of ether$((_i + 1)) did not complete"
+        done
+        _t=0
+        while [ -n "$(missing_nics)" ] && [ "$_t" -lt 20 ]; do
+            sleep 2
+            _t=$((_t + 2))
+        done
+        miss="$(missing_nics)"
+        _round=$((_round + 1))
+    done
+    [ -z "$miss" ] || return 1
+    [ "$_round" -gt 1 ] && log "all $max data NICs are RouterOS interfaces after re-plugging"
+    return 0
+}
+if ! check_data_nics; then
+    # shellcheck disable=SC2086  # a list of indices
+    log "data NIC check FAILED: RouterOS has no interface for $(ether_names $miss)(of $max data NICs)"
+    wait "$QEMU_PID"
+    exit 0
+fi
+
 # Ready means a user can log in: RouterOS starts its SSH server well after REST
 # answers on a slow boot (about 40 s later under TCG on arm64), so when the
 # configuration keeps SSH enabled, its port must send the banner first.
@@ -438,16 +661,10 @@ bootstrap_fail() {
     exit 0
 }
 
-# ---- management: ether1 addressing and its own routing table ----------------
-# ether1 gets the container's management addresses, and their return path lives
-# in a `mgmt` routing table selected by a rule on those source addresses: a
-# default route the lab adds to `main` (a static 0.0.0.0/0, a PPPoE client's
-# default route, a dual-WAN pair) would otherwise take SSH/REST replies away
-# from the management network while the data plane works. CHR's default ether1
-# DHCP client is disabled: the address is static. Everything is tagged
-# clab-mgmt and re-applied on every boot from the container's CURRENT addressing
-# (a restart can bring a new IP), while the bootstrap channel itself
-# (link-local) never depends on it.
+# ---- management: ether1 in its own VRF -------------------------------------
+# The VRF owns its routing table and connected routes. Services must bind to
+# it explicitly; source-policy rules are unnecessary. The link-local REST
+# channel survives the handoff once www and ether1 belong to the same VRF.
 mgmt_fail() {
     log "management setup FAILED: $1 (redeploy the node: containerlab deploy --reconfigure)"
     wait "$QEMU_PID"
@@ -471,18 +688,53 @@ rest_clear() { # rest_clear <menu>: remove its clab-mgmt objects
         | sed -n 's/.*"\.id":"\([^"]*\)".*/\1/p' | paste -sd, -)"
     [ -z "$_ids" ] || rest_add "remove old $1" "$1/remove" "{\".id\":\"$_ids\"}"
 }
+# A native VRF creates its routing table asynchronously. Move the interface
+# and services together in a router-local background job, then prove the
+# handoff before configuring addresses/routes or attaching external eth0.
+mgmt_vrf_ready() {
+    rest_has "ip/vrf?name=$MGMT_TABLE&interfaces=ether1&comment=$MGMT_COMMENT&disabled=false" || return 1
+    rest_has "routing/table?name=$MGMT_TABLE&dynamic=true&invalid=false" || return 1
+    for _svc in ssh www www-ssl api api-ssl winbox telnet; do
+        rest_has "ip/service?name=$_svc&vrf=$MGMT_TABLE&dynamic=false" || return 1
+    done
+    case "$(rest "$AUTH" snmp)" in
+        *"\"vrf\":\"$MGMT_TABLE\""*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+mgmt_vrf() {
+    if rest_has "ip/vrf?name=$MGMT_TABLE&interfaces=ether1&comment=$MGMT_COMMENT&disabled=false"; then
+        # User service overrides are applied by startup-config, after the
+        # first-boot defaults. Do not overwrite them on a restart.
+        [ -f "$DONE_MARKER" ] && return 0
+    else
+        if rest_has "routing/table?name=$MGMT_TABLE"; then
+            mgmt_fail "table $MGMT_TABLE already exists without the launcher's VRF; use a fresh container"
+        fi
+        _script=":delay 1s; /ip vrf add name=$MGMT_TABLE interfaces=ether1 place-before=0 comment=$MGMT_COMMENT; /ip service set ssh,www,www-ssl,api,api-ssl,winbox,telnet vrf=$MGMT_TABLE; /snmp set vrf=$MGMT_TABLE"
+        rest_add "start management VRF handoff" execute "{\"script\":\"$(json_str "$_script")\"}"
+    fi
+    _start=$(date +%s)
+    until mgmt_vrf_ready; do
+        [ $(( $(date +%s) - _start )) -lt "$BOOT_WAIT" ] \
+            || mgmt_fail "VRF handoff did not complete; inspect RouterOS script errors through the serial console"
+        sleep 1
+    done
+    log "management VRF $MGMT_TABLE: ether1, routing table and service bindings verified"
+}
 # The tagged objects already match the container's addressing (a restart with
 # the same IP): leave them alone, re-applying would only drop live sessions.
 mgmt_in_place() {
     _want=0
+    rest_has "ip/vrf?name=$MGMT_TABLE&interfaces=ether1&comment=$MGMT_COMMENT&disabled=false" || return 1
     if [ -n "$M4" ]; then
         rest_has "ip/address?interface=ether1&address=$M4&comment=$MGMT_COMMENT" || return 1
-        rest_has "routing/rule?src-address=${M4%/*}/32&table=$MGMT_TABLE" || return 1
-        [ -z "$G4" ] || rest_has "ip/route?routing-table=$MGMT_TABLE&dst-address=0.0.0.0/0&gateway=$G4" || return 1
+        [ -z "$G4" ] || rest_has "ip/route?routing-table=$MGMT_TABLE&dst-address=0.0.0.0/0&gateway=$G4@$MGMT_TABLE" || return 1
         _want=$((_want + 1))
     fi
     if [ -n "$M6" ]; then
         rest_has "ipv6/address?interface=ether1&address=$M6&comment=$MGMT_COMMENT" || return 1
+        [ -z "$G6" ] || rest_has "ipv6/route?routing-table=$MGMT_TABLE&dst-address=::/0&gateway=$G6@$MGMT_TABLE" || return 1
         _want=$((_want + 1))
     fi
     [ "$(rest_count "ip/address?comment=$MGMT_COMMENT")$(rest_count "ipv6/address?comment=$MGMT_COMMENT")" \
@@ -491,35 +743,23 @@ mgmt_in_place() {
     [ "$_want" -gt 0 ]
 }
 mgmt_setup() {
+    mgmt_vrf
     if mgmt_in_place; then
         log "management on ether1 unchanged: ${M4:-no IPv4}${M6:+, $M6}"
         return 0
     fi
-    for _m in routing/rule ip/route ipv6/route ip/address ipv6/address; do rest_clear "$_m"; done
-    rest_has "routing/table?name=$MGMT_TABLE" \
-        || rest_add "routing table $MGMT_TABLE" routing/table/add \
-            "{\"name\":\"$MGMT_TABLE\",\"fib\":\"yes\",\"comment\":\"$MGMT_COMMENT\"}"
+    for _m in ip/route ipv6/route ip/address ipv6/address; do rest_clear "$_m"; done
     _c="\"comment\":\"$MGMT_COMMENT\""
     if [ -n "$M4" ]; then
-        _net4="$(ipcalc -n "$M4" | sed -n 's/^NETWORK=//p')/${M4#*/}"
         rest_add "ether1 address $M4" ip/address/add "{\"address\":\"$M4\",\"interface\":\"ether1\",$_c}"
-        rest_add "route $_net4 in table $MGMT_TABLE" ip/route/add \
-            "{\"dst-address\":\"$_net4\",\"gateway\":\"ether1\",\"routing-table\":\"$MGMT_TABLE\",$_c}"
-        [ -z "$G4" ] || rest_add "default via $G4 in table $MGMT_TABLE" ip/route/add \
-            "{\"dst-address\":\"0.0.0.0/0\",\"gateway\":\"$G4\",\"routing-table\":\"$MGMT_TABLE\",$_c}"
-        rest_add "routing rule for ${M4%/*}" routing/rule/add \
-            "{\"src-address\":\"${M4%/*}/32\",\"action\":\"lookup-only-in-table\",\"table\":\"$MGMT_TABLE\",$_c}"
+        [ -z "$G4" ] || rest_add "default via $G4 in VRF $MGMT_TABLE" ip/route/add \
+            "{\"dst-address\":\"0.0.0.0/0\",\"gateway\":\"$G4@$MGMT_TABLE\",\"routing-table\":\"$MGMT_TABLE\",$_c}"
     fi
     if [ -n "$M6" ]; then
         rest_add "ether1 address $M6" ipv6/address/add \
             "{\"address\":\"$M6\",\"interface\":\"ether1\",\"advertise\":\"no\",$_c}"
-        # RouterOS normalizes the host bits of dst-address (::3/64 -> ::/64)
-        rest_add "IPv6 route $M6 in table $MGMT_TABLE" ipv6/route/add \
-            "{\"dst-address\":\"$M6\",\"gateway\":\"ether1\",\"routing-table\":\"$MGMT_TABLE\",$_c}"
-        [ -z "$G6" ] || rest_add "IPv6 default via $G6 in table $MGMT_TABLE" ipv6/route/add \
-            "{\"dst-address\":\"::/0\",\"gateway\":\"$G6%ether1\",\"routing-table\":\"$MGMT_TABLE\",$_c}"
-        rest_add "routing rule for ${M6%/*}" routing/rule/add \
-            "{\"src-address\":\"${M6%/*}/128\",\"action\":\"lookup-only-in-table\",\"table\":\"$MGMT_TABLE\",$_c}"
+        [ -z "$G6" ] || rest_add "IPv6 default via $G6 in VRF $MGMT_TABLE" ipv6/route/add \
+            "{\"dst-address\":\"::/0\",\"gateway\":\"$G6@$MGMT_TABLE\",\"routing-table\":\"$MGMT_TABLE\",$_c}"
     fi
     _id="$(rest "$AUTH" "ip/dhcp-client?interface=ether1" | sed -n 's/.*"\.id":"\([^"]*\)".*/\1/p' | head -n1)"
     [ -z "$_id" ] || rest_add "disable the ether1 DHCP client" ip/dhcp-client/set \
@@ -542,10 +782,33 @@ mgmt_setup() {
     # an error by the set-contract).
     if [ -n "$M4" ]; then
         rest_has "ip/address?interface=ether1&address=$M4" || mgmt_fail "$M4 not on ether1"
-        rest_has "routing/rule?src-address=${M4%/*}/32&table=$MGMT_TABLE" \
-            || mgmt_fail "routing rule for ${M4%/*} not applied"
     fi
-    log "management on ether1: ${M4:-no IPv4}${M6:+, $M6}, return path in routing table $MGMT_TABLE"
+    mgmt_in_place || mgmt_fail "management addressing or routes not applied"
+    log "management on ether1: ${M4:-no IPv4}${M6:+, $M6}, return path in VRF $MGMT_TABLE"
+}
+# Keep discovery on static data interfaces, excluding management. Set this only
+# on first boot, before attaching eth0: startup-config and subsequent user changes
+# can select a different list, and restarts must preserve that choice.
+discovery_setup() {
+    rest_add "management interface list" interface/list/add \
+        "{\"name\":\"clab-management\",\"comment\":\"$MGMT_COMMENT\"}"
+    rest_add "management interface list member" interface/list/member/add \
+        "{\"list\":\"clab-management\",\"interface\":\"ether1\",\"comment\":\"$MGMT_COMMENT\"}"
+    rest_add "discovery interface list" interface/list/add \
+        "{\"name\":\"clab-discovery\",\"include\":\"static\",\"exclude\":\"clab-management\",\"comment\":\"$MGMT_COMMENT\"}"
+    rest_add "management discovery off" ip/neighbor/discovery-settings/set \
+        '{"discover-interface-list":"clab-discovery"}'
+    rest_has "interface/list?name=clab-management&comment=$MGMT_COMMENT" \
+        || mgmt_fail "management interface list not applied"
+    rest_has "interface/list/member?list=clab-management&interface=ether1&disabled=false&comment=$MGMT_COMMENT" \
+        || mgmt_fail "management interface list member not applied"
+    rest_has "interface/list?name=clab-discovery&include=static&exclude=clab-management&comment=$MGMT_COMMENT" \
+        || mgmt_fail "discovery interface list not applied"
+    case "$(rest "$AUTH" ip/neighbor/discovery-settings)" in
+        *'"discover-interface-list":"clab-discovery"'*) : ;;
+        *) mgmt_fail "management discovery policy not applied" ;;
+    esac
+    log "neighbor discovery: static interfaces except ether1 (clab-discovery)"
 }
 # Join the management network, then have the router reach its gateway from the
 # management address: proves the return path both ways, and the ARP/ND request
@@ -559,7 +822,7 @@ mgmt_attach() {
         set -- $_pair
         [ $# -eq 2 ] || continue
         _t0=$(date +%s)
-        until case "$(rest "$AUTH" ping "{\"address\":\"$1\",\"src-address\":\"$2\",\"count\":\"2\"}")" in
+        until case "$(rest "$AUTH" ping "{\"address\":\"$1\",\"src-address\":\"$2\",\"count\":\"2\",\"vrf\":\"$MGMT_TABLE\"}")" in
                 *'"received":"'[1-9]*) true ;; *) false ;; esac; do
             if [ $(( $(date +%s) - _t0 )) -ge 30 ]; then
                 log "gateway $1 does not answer from $2 after $(( $(date +%s) - _t0 ))s (continuing)"
@@ -568,6 +831,55 @@ mgmt_attach() {
             sleep 1
         done
     done
+}
+
+# ---- reboots from inside RouterOS -----------------------------------------
+# /system reboot restarts RouterOS but not qemu or this container, and RouterOS
+# can reject a NIC again on its way up. QEMU reports the reset as a RESET event
+# on its second QMP monitor: check the data NICs again once RouterOS answers.
+# The node stays ready during the reboot, as before; it loses the ready marker
+# when RouterOS does not answer within CHR_BOOT_WAIT or a NIC is still missing.
+qmp_events() { # print QEMU's QMP events, one per line, while qemu runs
+    # busybox nc exits when its stdin closes: hold it open for qemu's lifetime
+    {
+        printf '%s\n' '{"execute":"qmp_capabilities"}'
+        while kill -0 "$QEMU_PID" 2>/dev/null; do sleep 5; done
+    } | nc 127.0.0.1 "$QMP_EVENT_PORT" 2>/dev/null
+}
+after_reboot() { # wait for RouterOS to answer, then check the data NICs again
+    log "RouterOS rebooted: checking the data NICs again"
+    sleep 5
+    _t0=$(date +%s)
+    until rest "$AUTH" system/resource >/dev/null 2>&1; do
+        kill -0 "$QEMU_PID" 2>/dev/null || return
+        if [ -f "$READY_FILE" ] && [ $(( $(date +%s) - _t0 )) -ge "$BOOT_WAIT" ]; then
+            # Not ready, but keep waiting: a late answer still gets the check.
+            rm -f "$READY_FILE"
+            log "RouterOS did not answer within ${BOOT_WAIT}s after the reboot: not ready"
+        fi
+        sleep 2
+    done
+    if check_data_nics; then
+        touch "$READY_FILE" 2>/dev/null || true
+        log "data NICs after the reboot: all $max are RouterOS interfaces"
+    else
+        rm -f "$READY_FILE"
+        # shellcheck disable=SC2086  # a list of indices
+        log "data NIC check FAILED after a reboot: RouterOS has no interface for $(ether_names $miss)(of $max data NICs)"
+    fi
+}
+watch_reboots() { # in the background: check the data NICs after every reboot
+    _last=0
+    qmp_events | while read -r _ev; do
+        case "$_ev" in *'"event": "RESET"'*) ;; *) continue ;; esac
+        # One reboot resets the guest twice, milliseconds apart: handle it once.
+        # The timestamps are whole seconds, so the two can differ by one;
+        # RouterOS needs far longer than 3 s to boot before it can reboot again.
+        _ts=$(printf '%s' "$_ev" | sed -n 's/.*"seconds": *\([0-9]*\).*/\1/p')
+        [ "${_ts:-0}" -gt $((_last + 3)) ] || continue
+        _last=$_ts
+        after_reboot
+    done &
 }
 
 # Bootstrap + startup-config import happen ONCE per container lifetime. On a
@@ -581,6 +893,7 @@ if [ -f "$DONE_MARKER" ]; then
     mgmt_setup
     mgmt_attach
     ready
+    watch_reboots
     wait "$QEMU_PID"
     exit 0
 fi
@@ -622,6 +935,7 @@ case "$got" in
 esac
 
 mgmt_setup
+discovery_setup
 mgmt_attach
 
 # ---- startup config -------------------------------------------------------
@@ -637,7 +951,7 @@ if [ -s "$STARTUP_CFG" ]; then
     } | timeout 90 nc -l -s "$LL%$MGMT_BR" -p "$FETCH_PORT" >/dev/null 2>&1 &
     sleep 1
     fetch="$(rest "$AUTH" tool/fetch \
-        "{\"address\":\"$LL%ether1\",\"port\":\"$FETCH_PORT\",\"src-path\":\"/config.auto.rsc\",\"mode\":\"http\",\"dst-path\":\"config.auto.rsc\"}")"
+        "{\"address\":\"$LL%ether1@$MGMT_TABLE\",\"port\":\"$FETCH_PORT\",\"src-path\":\"/config.auto.rsc\",\"mode\":\"http\",\"dst-path\":\"config.auto.rsc\"}")"
     case "$fetch" in
         *'"status":"finished"'*)
             # /import answers only when it finishes: a large config gets
@@ -667,4 +981,5 @@ fi
 
 touch "$DONE_MARKER" 2>/dev/null || true
 ready
+watch_reboots
 wait "$QEMU_PID"

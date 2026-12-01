@@ -281,7 +281,7 @@ func (ld *LinkDefinition) UnmarshalYAML( //nolint: funlen
 		return fmt.Errorf("unknown link type %q", lt)
 	}
 
-	return nil
+	return ld.checkNetem()
 }
 
 // MarshalYAML serializes LinkDefinition (e.g when used with generate command).
@@ -296,7 +296,7 @@ func (r *LinkDefinition) MarshalYAML() (any, error) {
 			Type        string `yaml:"type"`
 		}{
 			LinkHostRaw: *r.Link.(*LinkHostRaw),
-			Type:        string(LinkTypeVEth),
+			Type:        string(LinkTypeHost),
 		}
 		return x, nil
 	case LinkTypeVEth:
@@ -338,12 +338,17 @@ func (r *LinkDefinition) MarshalYAML() (any, error) {
 		}
 		return x, nil
 	case LinkTypeVxlan:
+		raw := r.Link.(*LinkVxlanRaw)
+		linkType := raw.LinkType
+		if linkType == "" {
+			linkType = LinkTypeVxlan
+		}
 		x := struct {
 			Type         string `yaml:"type"`
 			LinkVxlanRaw `yaml:",inline"`
 		}{
-			LinkVxlanRaw: *r.Link.(*LinkVxlanRaw),
-			Type:         string(LinkTypeVxlan),
+			LinkVxlanRaw: *raw,
+			Type:         string(linkType),
 		}
 		return x, nil
 	case LinkTypeDummy:
@@ -566,8 +571,23 @@ const (
 
 // SetNameMACAndUpInterface is a helper function that will bind interface name and Mac
 // and return a function that can run in the netns.Do() call for execution in a network namespace.
-func SetNameMACAndUpInterface(l netlink.Link, endpt Endpoint) func(ns.NetNS) error {
+func SetNameMACAndUpInterface(
+	ctx context.Context,
+	l netlink.Link,
+	endpt Endpoint,
+) func(ns.NetNS) error {
 	return func(_ ns.NetNS) error {
+		// l was resolved in the namespace that created the link. Moving it to
+		// another namespace keeps its name but changes its ifindex when that
+		// index is taken there, and netlink addresses links by ifindex.
+		// Resolve it again here so an unrelated interface is never changed.
+		name := l.Attrs().Name
+		link, err := netlink.LinkByName(name)
+		if err != nil {
+			return fmt.Errorf("endpoint %s: failed to find link %q: %w", endpt, name, err)
+		}
+		l = link
+
 		// rename the link created with random name if its length is acceptable by linux
 		if IsValidInterfaceName(endpt.GetIfaceName()) {
 			err := netlink.LinkSetName(l, endpt.GetIfaceName())
@@ -606,7 +626,7 @@ func SetNameMACAndUpInterface(l netlink.Link, endpt Endpoint) func(ns.NetNS) err
 			}
 		}
 
-		if err := addOwnershipAltName(l, endpt); err != nil {
+		if err := addOwnershipAltName(ctx, l, endpt); err != nil {
 			return err
 		}
 
@@ -621,7 +641,18 @@ func SetNameMACAndUpInterface(l netlink.Link, endpt Endpoint) func(ns.NetNS) err
 }
 
 func ownershipAltName(endpt Endpoint) string {
-	return ownershipAltNameFor(endpt.GetNode().GetShortName(), endpt.GetIfaceName())
+	return ownershipAltNameFor(ownershipName(endpt.GetNode()), endpt.GetIfaceName())
+}
+
+// ownershipName returns the logical owner name recorded in the ownership marker
+// of node's interfaces. mgmt-net link nodes use a stable name rather than the
+// bridge they resolve to, so the marker of a mgmt-net endpoint does not depend
+// on the management network it attaches to.
+func ownershipName(node Node) string {
+	if _, ok := node.(*mgmtBridgeLinkNode); ok {
+		return mgmtNetOwnerName
+	}
+	return node.GetShortName()
 }
 
 func ownershipAltNameFor(nodeName, ifaceName string) string {
@@ -661,7 +692,7 @@ func HasOwnershipAltNameFor(link netlink.Link, nodeName, ifaceName string) bool 
 	return false
 }
 
-func addOwnershipAltName(link netlink.Link, endpt Endpoint) error {
+func addOwnershipAltName(ctx context.Context, link netlink.Link, endpt Endpoint) error {
 	if hasOwnershipAltName(link) {
 		return nil
 	}
@@ -669,7 +700,7 @@ func addOwnershipAltName(link netlink.Link, endpt Endpoint) error {
 	altName := ownershipAltName(endpt)
 	if err := linkAddAltName(link, altName); err != nil {
 		if isAltNameNotSupportedErr(err) {
-			log.Warnf(
+			log.FromContext(ctx).Warnf(
 				"kernel does not support interface altname capability; consider upgrading the kernel for full containerlab compatibility. Continuing without containerlab ownership marker %q for %s",
 				altName,
 				endpt,
@@ -713,7 +744,7 @@ func retryTransientNetlink(ctx context.Context, operationDesc string, fn func() 
 			return lastErr
 		}
 
-		log.Debugf("transient netlink error during %s (attempt %d/%d): %v",
+		log.FromContext(ctx).Debugf("transient netlink error during %s (attempt %d/%d): %v",
 			operationDesc, attempt+1, linkDeployRetries, lastErr)
 
 		select {
@@ -728,10 +759,12 @@ func retryTransientNetlink(ctx context.Context, operationDesc string, fn func() 
 
 // ResolveParams is a struct that is passed to the Resolve() function of a raw link
 // to resolve it to a concrete link type.
-// Parameters include all nodes of a topology and the name of the management bridge.
+// Parameters include all nodes of a topology and the name of the default management network.
 type ResolveParams struct {
-	Nodes          map[string]Node
-	MgmtBridgeName string
+	Nodes map[string]Node
+	// DefaultMgmtNetwork is the name of the default management network.
+	// mgmt-net links referencing it by name attach to the default mgmt-net link node.
+	DefaultMgmtNetwork string
 	// LabName is the name of the lab, used to scope generated host-global
 	// resources such as veth-stitch network namespaces.
 	LabName string

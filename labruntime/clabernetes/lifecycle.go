@@ -23,6 +23,11 @@ func (r *Runtime) Deploy(
 	ctx context.Context,
 	req clablabruntime.DeployRequest,
 ) (*clablabruntime.LabState, error) {
+	r, connErr := r.connect(ctx, req.Identity)
+	if connErr != nil {
+		return nil, connErr
+	}
+
 	ctx = withKubernetesClientDebugLogs(ctx)
 
 	if req.Name == "" {
@@ -37,7 +42,7 @@ func (r *Runtime) Deploy(
 	if err != nil {
 		return nil, err
 	}
-	log.Info("Preparing C9s lab", "name", req.Name, "namespace", namespace)
+	log.FromContext(ctx).Info("Preparing C9s lab", "name", req.Name, "namespace", namespace)
 	topologyResource := r.client.Resource(topologyGVR).Namespace(namespace)
 
 	existingTopology, err := topologyResource.Get(ctx, req.Name, metav1.GetOptions{})
@@ -70,7 +75,7 @@ func (r *Runtime) Deploy(
 	}
 	stagedConfigMaps := prepared.configMaps
 	primitives := prepared.primitives
-	log.Info(
+	log.FromContext(ctx).Info(
 		"Staging C9s lab artifacts",
 		"name", req.Name,
 		"namespace", namespace,
@@ -91,6 +96,13 @@ func (r *Runtime) Deploy(
 	}
 	if !req.NoTopologyCR {
 		return r.deployTopology(ctx, req, namespace, prepared, primitiveExists)
+	}
+
+	// The Links are written as compiled here, and an older release would drop their netem.
+	if linksDeclareNetem(primitives.links) {
+		if err = r.ensureLinkNetemSupport(ctx); err != nil {
+			return nil, err
+		}
 	}
 
 	managedNamespace := req.Namespace == "" && r.labNamespaceOverride == ""
@@ -124,7 +136,7 @@ func (r *Runtime) Deploy(
 	if primitiveExists {
 		operation = "Reconciling"
 	}
-	log.Info(
+	log.FromContext(ctx).Info(
 		operation+" C9s lab resources",
 		"name", req.Name,
 		"namespace", namespace,
@@ -202,6 +214,11 @@ func (r *Runtime) Deploy(
 }
 
 func (r *Runtime) Destroy(ctx context.Context, req clablabruntime.DestroyRequest) error {
+	r, connErr := r.connect(ctx, req.Identity)
+	if connErr != nil {
+		return connErr
+	}
+
 	ctx = withKubernetesClientDebugLogs(ctx)
 
 	if req.Name == "" {
@@ -214,7 +231,13 @@ func (r *Runtime) Destroy(ctx context.Context, req clablabruntime.DestroyRequest
 	}
 	selector := labels.Set{labelTopologyOwner: req.Name}.String()
 
-	log.Info("Deleting C9s lab resources", "name", req.Name, "namespace", namespace)
+	log.FromContext(ctx).Info(
+		"Deleting C9s lab resources",
+		"name",
+		req.Name,
+		"namespace",
+		namespace,
+	)
 
 	var deleteErrors []error
 	workers, clientBurst := r.kubernetesWorkers(req.MaxWorkers)
@@ -261,7 +284,7 @@ func (r *Runtime) Destroy(ctx context.Context, req clablabruntime.DestroyRequest
 		}
 		if !warnedWorkerBurst {
 			warnedWorkerBurst = warnWorkersExceedBurst(
-				"Delete", req.MaxWorkers, clientBurst, len(names))
+				ctx, "Delete", req.MaxWorkers, clientBurst, len(names))
 		}
 		if deleteErr := runWithWorkers(names, workers, func(name string) error {
 			err := resource.Delete(ctx, name, metav1.DeleteOptions{})
@@ -304,7 +327,7 @@ func (r *Runtime) Destroy(ctx context.Context, req clablabruntime.DestroyRequest
 			names[idx] = configMaps.Items[idx].Name
 		}
 		if !warnedWorkerBurst {
-			warnWorkersExceedBurst("Delete", req.MaxWorkers, clientBurst, len(names))
+			warnWorkersExceedBurst(ctx, "Delete", req.MaxWorkers, clientBurst, len(names))
 		}
 		if deleteErr := runWithWorkers(names, workers, func(name string) error {
 			err := configMapResource.Delete(ctx, name, metav1.DeleteOptions{})
@@ -331,6 +354,15 @@ func (r *Runtime) Destroy(ctx context.Context, req clablabruntime.DestroyRequest
 		}
 	}
 
+	retainedClaims, err := r.handlePersistentClaims(ctx, req, namespace)
+	if err != nil {
+		return err
+	}
+	if retainedClaims != 0 {
+		// The namespace holds the retained storage; deleting it would delete the claims.
+		return nil
+	}
+
 	namespaceDeleted, err := r.deleteManagedLabNamespace(ctx, req.Name, namespace)
 	if err != nil {
 		return err
@@ -342,10 +374,96 @@ func (r *Runtime) Destroy(ctx context.Context, req clablabruntime.DestroyRequest
 	return r.waitNamespaceDeleted(ctx, namespace, req.Timeout)
 }
 
+// handlePersistentClaims deletes the lab's persistent node storage on a destroy with Cleanup.
+// Without Cleanup it keeps the claims the lab retained and returns their number.
+func (r *Runtime) handlePersistentClaims(
+	ctx context.Context,
+	req clablabruntime.DestroyRequest,
+	namespace string,
+) (int, error) {
+	claims := r.kubeClient.CoreV1().PersistentVolumeClaims(namespace)
+	selector := labels.Set{labelTopologyOwner: req.Name}.String()
+
+	list, err := claims.List(ctx, metav1.ListOptions{LabelSelector: selector})
+	if err != nil {
+		return 0, fmt.Errorf("failed to list persistent claims of c9s lab %s/%s: %w",
+			namespace, req.Name, err)
+	}
+
+	if !req.Cleanup {
+		retained := 0
+		for idx := range list.Items {
+			// Claims owned by a Node are garbage-collected with it.
+			if len(list.Items[idx].OwnerReferences) == 0 {
+				retained++
+			}
+		}
+		if retained != 0 {
+			log.FromContext(ctx).Info(
+				"Keeping persistent node storage of C9s lab; destroy with --cleanup to delete it",
+				"name", req.Name,
+				"namespace", namespace,
+				"claims", retained,
+			)
+		}
+
+		return retained, nil
+	}
+
+	if len(list.Items) == 0 {
+		return 0, nil
+	}
+
+	log.FromContext(ctx).Info("Deleting persistent node storage of C9s lab",
+		"name", req.Name,
+		"namespace", namespace,
+		"claims", len(list.Items),
+	)
+
+	for idx := range list.Items {
+		err := claims.Delete(ctx, list.Items[idx].Name, metav1.DeleteOptions{})
+		if err != nil && !apierrors.IsNotFound(err) {
+			return 0, fmt.Errorf("failed to delete persistent claim %s/%s: %w",
+				namespace, list.Items[idx].Name, err)
+		}
+	}
+
+	if !req.Wait {
+		return 0, nil
+	}
+
+	// A claim is only removed once no pod uses it any more. A redeploy right after the
+	// destroy must not adopt a claim that is still terminating.
+	waitCtx, cancel := context.WithTimeout(ctx, r.timeoutFor(req.Timeout))
+	defer cancel()
+
+	err = wait.PollUntilContextCancel(waitCtx, pollInterval, true,
+		func(ctx context.Context) (bool, error) {
+			remaining, err := claims.List(ctx, metav1.ListOptions{LabelSelector: selector})
+			if err != nil {
+				return false, fmt.Errorf("failed to list persistent claims of c9s lab %s/%s: %w",
+					namespace, req.Name, err)
+			}
+
+			return len(remaining.Items) == 0, nil
+		})
+	if err != nil {
+		return 0, fmt.Errorf("waiting for the persistent claims of c9s lab %s/%s to be deleted: %w",
+			namespace, req.Name, err)
+	}
+
+	return 0, nil
+}
+
 func (r *Runtime) Inspect(
 	ctx context.Context,
 	req clablabruntime.InspectRequest,
 ) (*clablabruntime.LabState, error) {
+	r, connErr := r.connect(ctx, req.Identity)
+	if connErr != nil {
+		return nil, connErr
+	}
+
 	if req.Name == "" {
 		return nil, fmt.Errorf("topology name is required")
 	}
@@ -370,22 +488,37 @@ func (r *Runtime) Inspect(
 			return nil, listErr
 		}
 		if len(nodes.Items) == 0 {
-			return nil, fmt.Errorf("c9s lab %s/%s was not found", namespace, req.Name)
+			return nil, &labNotFoundError{namespace: namespace, name: req.Name}
 		}
 		state = stateFromNodeResources(req.Name, namespace, nodes.Items)
 	}
 
 	if err := r.enrichState(ctx, state); err != nil {
-		log.Debug("failed to enrich C9s lab state", "error", err)
+		log.FromContext(ctx).Debug("failed to enrich C9s lab state", "error", err)
 	}
 
 	return state, nil
+}
+
+// labNotFoundError reports a lab without a Topology or Node resource.
+type labNotFoundError struct {
+	namespace string
+	name      string
+}
+
+func (e *labNotFoundError) Error() string {
+	return fmt.Sprintf("c9s lab %s/%s was not found", e.namespace, e.name)
 }
 
 func (r *Runtime) LabExists(
 	ctx context.Context,
 	req clablabruntime.InspectRequest,
 ) (bool, error) {
+	r, connErr := r.connect(ctx, req.Identity)
+	if connErr != nil {
+		return false, connErr
+	}
+
 	if req.Name == "" {
 		return false, fmt.Errorf("topology name is required")
 	}
@@ -411,10 +544,12 @@ func (r *Runtime) List(
 	ctx context.Context,
 	req clablabruntime.ListRequest,
 ) ([]*clablabruntime.LabState, error) {
-	namespace := r.namespaceFor(req.Namespace)
-	if req.AllNamespaces {
-		namespace = metav1.NamespaceAll
+	r, connErr := r.connect(ctx, req.Identity)
+	if connErr != nil {
+		return nil, connErr
 	}
+
+	namespace := r.listNamespace(req.Namespace, req.AllNamespaces)
 
 	topologyList, err := r.client.Resource(topologyGVR).Namespace(namespace).
 		List(ctx, metav1.ListOptions{})
@@ -459,7 +594,7 @@ func (r *Runtime) List(
 	states := make([]*clablabruntime.LabState, 0, len(statesByLab))
 	for _, state := range statesByLab {
 		if err := r.enrichState(ctx, state); err != nil {
-			log.Debug("failed to enrich C9s lab state",
+			log.FromContext(ctx).Debug("failed to enrich C9s lab state",
 				"name", state.Name,
 				"namespace", state.Namespace,
 				"error", err,
@@ -488,10 +623,17 @@ func (r *Runtime) waitReady(
 	defer cancel()
 
 	var lastState *clablabruntime.LabState
+	settledWithStopped := false
 	readinessProgress := nodeReadinessProgress{}
 	imageProgress := imagePullProgress{}
 	phaseProgress := nodePhaseProgress{}
-	log.Info("Waiting for C9s lab to become ready", "name", name, "namespace", namespace)
+	log.FromContext(ctx).Info(
+		"Waiting for C9s lab to become ready",
+		"name",
+		name,
+		"namespace",
+		namespace,
+	)
 
 	err := wait.PollUntilContextCancel(waitCtx, pollInterval, true,
 		func(ctx context.Context) (bool, error) {
@@ -513,9 +655,15 @@ func (r *Runtime) waitReady(
 			lastState = state
 			imageProgress.observe(ctx, r, namespace, state)
 			phaseProgress.observe(ctx, r, name, namespace)
-			readinessProgress.report(state)
+			readinessProgress.report(ctx, state)
 
 			if state.Ready {
+				return true, nil
+			}
+			if settled, err := r.labSettledWithStoppedNodes(ctx, state); err != nil {
+				return false, err
+			} else if settled {
+				settledWithStopped = true
 				return true, nil
 			}
 			if failure := phaseProgress.terminalFailure(); failure != "" {
@@ -528,7 +676,7 @@ func (r *Runtime) waitReady(
 					namespace, name)
 			}
 
-			log.Debug("Waiting for C9s lab",
+			log.FromContext(ctx).Debug("Waiting for C9s lab",
 				"name", name,
 				"namespace", namespace,
 				"state", state.State,
@@ -537,7 +685,9 @@ func (r *Runtime) waitReady(
 			return false, nil
 		})
 	if err == nil {
-		log.Info("C9s lab is ready", "name", name, "namespace", namespace)
+		if !settledWithStopped {
+			log.FromContext(ctx).Info("C9s lab is ready", "name", name, "namespace", namespace)
+		}
 
 		return nil
 	}
@@ -578,6 +728,50 @@ func (r *Runtime) waitReady(
 	)
 }
 
+// labSettledWithStoppedNodes reports whether a lab with stopped nodes reached the state an
+// apply can reach: every node is ready, stopped on purpose, or up and only waiting for stopped
+// link peers. A lab without stopped nodes is settled only when it is ready.
+func (r *Runtime) labSettledWithStoppedNodes(
+	ctx context.Context,
+	state *clablabruntime.LabState,
+) (bool, error) {
+	hasStopped := false
+	for _, node := range state.Nodes {
+		if node.State == "stopped" || node.State == "stopping" {
+			hasStopped = true
+		}
+	}
+	if !hasStopped {
+		return false, nil
+	}
+
+	states, err := r.labRunStates(ctx, state.Name, state.Namespace)
+	if err != nil {
+		if ctx.Err() != nil || contextDeadlineIsImminent(ctx) {
+			return false, nil
+		}
+
+		return false, err
+	}
+
+	notes := make([]string, 0)
+	for _, node := range state.Nodes {
+		if node.Ready {
+			continue
+		}
+		settled, reason := states.settledNode(node.Name)
+		if !settled {
+			return false, nil
+		}
+		notes = append(notes, fmt.Sprintf("%s (%s)", node.Name, reason))
+	}
+
+	log.FromContext(ctx).Info("C9s lab is ready apart from stopped nodes", "name", state.Name,
+		"namespace", state.Namespace, "nodes", strings.Join(notes, ", "))
+
+	return true, nil
+}
+
 type trackedNodeReadiness struct {
 	state string
 	ready bool
@@ -587,7 +781,7 @@ type nodeReadinessProgress struct {
 	nodes map[string]trackedNodeReadiness
 }
 
-func (p *nodeReadinessProgress) report(state *clablabruntime.LabState) {
+func (p *nodeReadinessProgress) report(ctx context.Context, state *clablabruntime.LabState) {
 	if state == nil {
 		return
 	}
@@ -615,7 +809,7 @@ func (p *nodeReadinessProgress) report(state *clablabruntime.LabState) {
 		}
 
 		if node.Ready {
-			log.Info(
+			log.FromContext(ctx).Info(
 				"C9s node is ready",
 				"node", node.Name,
 				"ready", readyCount,
@@ -628,7 +822,7 @@ func (p *nodeReadinessProgress) report(state *clablabruntime.LabState) {
 		if nodeState == "" {
 			nodeState = "unknown"
 		}
-		log.Info(
+		log.FromContext(ctx).Info(
 			"C9s node is not ready",
 			"node", node.Name,
 			"state", nodeState,

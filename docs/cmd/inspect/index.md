@@ -10,7 +10,7 @@ tags:
 The `inspect` command provides the information about the deployed labs.
 
 /// note | Clabernetes runtime
-With `--runtime c9s`, `inspect` reads Clabernetes `Topology` resources and their related kubernetes objects instead of local Docker containers. `inspect --all` lists c9s topologies across all namespaces. See [Containerlab runtime](../../manual/clabernetes/runtime.md#inspect) for details.
+With `--runtime c9s`, `inspect` reads Clabernetes `Topology` resources and their related kubernetes objects instead of local Docker containers. `inspect --all` lists c9s topologies across all namespaces, or in the `--namespace` override. The JSON output uses `<namespace>/<lab>/<node>` as `container_id` and adds the `namespace`, `pod`, `container`, `node_uid`, `exposed_ports` and `load_balancer_address` fields. See [Containerlab runtime](../../manual/clabernetes/runtime.md#inspect) for details.
 ///
 
 ### Usage
@@ -66,6 +66,16 @@ The data is provided in the context of a container that belongs to a containerla
 The `inspect` command produces a brief summary about the running lab components. It is also possible to get a full view on the running containers by adding `--details` flag.
 
 With this flag inspect command will output every bit of information about the running containers. This is what `docker inspect` command provides.
+
+#### containers
+
+By default `inspect` shows one entry per topology node.
+
+Nodes that consist of several containers (ie. distributed SR-SIM) are represented by a single node that carries the management addresses of the node.
+
+The local flag `--containers` will list every container of a lab rather than just the logical nodes.
+
+When the lab is selected with the `--topo` flag, only the containers of the nodes defined in that topology file are listed.
 
 #### wide
 

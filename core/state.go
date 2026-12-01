@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,7 +15,7 @@ import (
 )
 
 type LabState struct {
-	Topology *clabtypes.Topology                `yaml:"topology"`
+	Topology *clabtypes.Topology                `yaml:"topology,omitempty"`
 	IPAM     map[string]clabtypes.NodeAddresses `yaml:"ipam,omitempty"`
 	// MgmtNetworks records every management network name the lab ever defined,
 	// so destroy can remove networks that the current topology no longer lists.
@@ -22,14 +23,37 @@ type LabState struct {
 }
 
 // WriteState saves the topology to the state file.
-func (c *CLab) WriteState() error {
+func (c *CLab) WriteState(ctx context.Context) error {
 	state := &LabState{
 		Topology: c.Config.Topology,
 	}
 
-	c.writeIPAMState(state)
-	c.writeMgmtNetworksState(state)
+	c.writeIPAMState(ctx, state)
+	c.writeMgmtNetworksState(ctx, state)
 
+	return c.writeStateFile(state)
+}
+
+// clearDeployedTopology removes the topology baseline from the state file after
+// a successful full destroy, retaining IPAM preferences and recorded management
+// networks. Without it, the next deploy would reconcile the destroyed lab
+// instead of deploying it fresh, skipping node exec commands.
+func (c *CLab) clearDeployedTopology() error {
+	state, err := c.LoadState()
+	if err != nil {
+		return err
+	}
+	if state == nil {
+		return nil
+	}
+
+	state.Topology = nil
+
+	return c.writeStateFile(state)
+}
+
+// writeStateFile atomically writes the given state to the state file.
+func (c *CLab) writeStateFile(state *LabState) error {
 	data, err := yaml.Marshal(state)
 	if err != nil {
 		return fmt.Errorf("failed to marshal state: %w", err)
@@ -66,11 +90,15 @@ func (c *CLab) WriteState() error {
 	return nil
 }
 
-func (c *CLab) writeIPAMState(state *LabState) {
+func (c *CLab) writeIPAMState(ctx context.Context, state *LabState) {
 	state.IPAM = make(map[string]clabtypes.NodeAddresses)
 	previous, err := c.LoadState()
 	if err != nil {
-		log.Warn("Unable to preserve previous allocation preferences", "error", err)
+		log.FromContext(ctx).Warn(
+			"Unable to preserve previous allocation preferences",
+			"error",
+			err,
+		)
 	}
 	for name, node := range c.Nodes {
 		cfg := node.Config()
@@ -92,7 +120,7 @@ func (c *CLab) writeIPAMState(state *LabState) {
 // networks and the ones recorded by previous deployments. Keeping dropped
 // networks recorded lets destroy remove them even though they are no longer
 // part of the topology.
-func (c *CLab) writeMgmtNetworksState(state *LabState) {
+func (c *CLab) writeMgmtNetworksState(ctx context.Context, state *LabState) {
 	seen := make(map[string]bool)
 	for _, m := range c.allMgmtNetworks() {
 		if m == nil || m.Network == "" || seen[m.Network] {
@@ -104,7 +132,11 @@ func (c *CLab) writeMgmtNetworksState(state *LabState) {
 
 	previous, err := c.LoadState()
 	if err != nil {
-		log.Warn("Unable to preserve previously defined management networks", "error", err)
+		log.FromContext(ctx).Warn(
+			"Unable to preserve previously defined management networks",
+			"error",
+			err,
+		)
 		return
 	}
 	if previous == nil {
