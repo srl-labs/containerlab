@@ -16,6 +16,7 @@ import (
 	clabcore "github.com/srl-labs/containerlab/core"
 	clabruntime "github.com/srl-labs/containerlab/runtime"
 	clabtypes "github.com/srl-labs/containerlab/types"
+	clabutils "github.com/srl-labs/containerlab/utils"
 )
 
 func graphCmd(o *Options) (*cobra.Command, error) {
@@ -24,6 +25,9 @@ func graphCmd(o *Options) (*cobra.Command, error) {
 		Short: "generate a topology graph",
 		Long: "generate topology graph based on the topology definition file and " +
 			"running containers\nreference: https://containerlab.dev/cmd/graph/",
+		PreRun: func(_ *cobra.Command, _ []string) {
+			graphObtainRootPrivs(o)
+		},
 		RunE: func(cobraCmd *cobra.Command, _ []string) error {
 			return graphFn(cobraCmd.Context(), o)
 		},
@@ -108,6 +112,20 @@ func graphCmd(o *Options) (*cobra.Command, error) {
 	c.MarkFlagsMutuallyExclusive("dot", "mermaid", "drawio")
 
 	return c, nil
+}
+
+// graphObtainRootPrivs tries to get root privileges for the page that shows the state of the
+// deployed lab: the state of the interfaces is read from the network namespaces of the nodes.
+// Without them the page is served all the same, with the state of the nodes alone.
+func graphObtainRootPrivs(o *Options) {
+	if o.Graph.Offline || o.Graph.GenerateDotFile || o.Graph.GenerateMermaid ||
+		o.Graph.GenerateDrawIO || commandSkipsRoot(o.Global.Runtime) {
+		return
+	}
+
+	if err := clabutils.CheckAndGetRootPrivs(); err != nil {
+		log.Info("Serving the topology graph without the state of the links", "reason", err)
+	}
 }
 
 func graphFn(ctx context.Context, o *Options) error {
@@ -214,5 +232,11 @@ func graphFn(ctx context.Context, o *Options) error {
 			"it shows the whole topology")
 	}
 
-	return c.ServeTopoGraph(o.Graph.Template, o.Graph.StaticDirectory, o.Graph.Server, topoD)
+	return c.ServeTopoGraph(
+		o.Graph.Template,
+		o.Graph.StaticDirectory,
+		o.Graph.Server,
+		topoD,
+		o.Graph.Offline,
+	)
 }

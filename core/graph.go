@@ -74,6 +74,9 @@ type TopoData struct {
 	Annotations string
 	// Filename is the file name the topology definition is offered for download with.
 	Filename string
+	// StateURL is the URL the state of the deployed lab is served under, empty when the graph is
+	// drawn from the topology file alone.
+	StateURL string
 }
 
 // noListFs embeds the http.Dir to override the Open method of a filesystem to prevent listing of
@@ -389,8 +392,13 @@ var defaultTemplate string
 //go:embed all:graph_templates/viewer/static
 var defaultStatic embed.FS
 
-// graphHandler returns the handler serving the topology graph page and its static files.
-func graphHandler(tmpl, staticDir string, topoD TopoData) (http.Handler, error) {
+// graphHandler returns the handler serving the topology graph page, its static files and the
+// state of the lab. Without a state function the lab is served as not deployed.
+func graphHandler(
+	tmpl, staticDir string,
+	topoD TopoData,
+	state graphStateFunc,
+) (http.Handler, error) {
 	var t *template.Template
 
 	switch {
@@ -422,10 +430,15 @@ func graphHandler(tmpl, staticDir string, topoD TopoData) (http.Handler, error) 
 		staticFS = http.Dir(staticDir)
 	}
 
+	if state != nil {
+		topoD.StateURL = graphStatePath
+	}
+
 	mux := http.NewServeMux()
 
 	svr := http.FileServer(noListFs{staticFS})
 	mux.Handle("/static/", http.StripPrefix("/static/", svr))
+	mux.Handle(graphStatePath, &graphStateHandler{read: state})
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		_ = t.Execute(w, topoD)
@@ -434,8 +447,15 @@ func graphHandler(tmpl, staticDir string, topoD TopoData) (http.Handler, error) 
 	return mux, nil
 }
 
-func (c *CLab) ServeTopoGraph(tmpl, staticDir, srv string, topoD TopoData) error {
-	handler, err := graphHandler(tmpl, staticDir, topoD)
+// ServeTopoGraph serves the topology graph page. Unless offline is set, the page is given the
+// state of the deployed lab as well, read anew while the page is open.
+func (c *CLab) ServeTopoGraph(tmpl, staticDir, srv string, topoD TopoData, offline bool) error {
+	var state graphStateFunc
+	if !offline {
+		state = c.GraphState
+	}
+
+	handler, err := graphHandler(tmpl, staticDir, topoD, state)
 	if err != nil {
 		return err
 	}

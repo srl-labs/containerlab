@@ -124,6 +124,10 @@
       {{- if .Annotations }}
       annotations="{{ .Annotations }}"
       {{- end }}
+      {{- if .StateURL }}
+      runtime-src="{{ .StateURL }}"
+      {{- end }}
+      layout="auto"
       loading="eager"
       heading="false"
       inspector

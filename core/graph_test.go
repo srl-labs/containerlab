@@ -275,7 +275,7 @@ func TestGraphHandlerDefaultPage(t *testing.T) {
 		Filename:    "graphtest.clab.yml",
 	}
 
-	handler, err := graphHandler("", "", topoD)
+	handler, err := graphHandler("", "", topoD, nil)
 	if err != nil {
 		t.Fatalf("graphHandler() error = %v", err)
 	}
@@ -314,7 +314,12 @@ func TestGraphHandlerDefaultPage(t *testing.T) {
 // TestGraphHandlerDefaultPageWithoutAnnotations verifies that a topology without an
 // annotations file is not given an empty layout, which the viewer would reject.
 func TestGraphHandlerDefaultPageWithoutAnnotations(t *testing.T) {
-	handler, err := graphHandler("", "", TopoData{Name: "graphtest", Topology: "name: graphtest\n"})
+	handler, err := graphHandler(
+		"",
+		"",
+		TopoData{Name: "graphtest", Topology: "name: graphtest\n"},
+		nil,
+	)
 	if err != nil {
 		t.Fatalf("graphHandler() error = %v", err)
 	}
@@ -327,7 +332,7 @@ func TestGraphHandlerDefaultPageWithoutAnnotations(t *testing.T) {
 // TestGraphHandlerServesViewer verifies that every file the default page and the viewer
 // frame load is embedded, which a partial update of the vendored viewer would break.
 func TestGraphHandlerServesViewer(t *testing.T) {
-	handler, err := graphHandler("", "", TopoData{})
+	handler, err := graphHandler("", "", TopoData{}, nil)
 	if err != nil {
 		t.Fatalf("graphHandler() error = %v", err)
 	}
@@ -376,7 +381,7 @@ func TestGraphHandlerServesViewer(t *testing.T) {
 }
 
 func TestGraphHandlerStaticDirNeedsTemplate(t *testing.T) {
-	if _, err := graphHandler("", t.TempDir(), TopoData{}); err == nil {
+	if _, err := graphHandler("", t.TempDir(), TopoData{}, nil); err == nil {
 		t.Fatal("graphHandler() with a static dir and no template succeeded, want an error")
 	}
 }

@@ -25,7 +25,11 @@ The HTML-based graph representation is the default graphing option. The topology
 containerlab graph -t <path/to/topo.clab.yml>
 ```
 
+![Deployed lab in the containerlab topology viewer, with a stopped node and a link that is down](../images/cmd/graph.png)
+
 The page shows the topology and its definition. You can pan and zoom the canvas, switch between the topology, the YAML and a split view, select a node to see its kind and image and to highlight its lines in the YAML, and copy or download the topology definition. The page follows the light or dark color scheme of your system.
+
+When the lab is deployed, the page also shows [its state](#online-vs-offline-graphing).
 
 The viewer draws the topology definition as containerlab renders it, so [templated topologies](../manual/topo-def-file.md#generated-topologies) and environment variables are expanded.
 
@@ -33,7 +37,7 @@ The viewer draws the topology definition as containerlab renders it, so [templat
 
 The viewer uses the same layout as the [Containerlab GUI](../manual/gui/index.md). When you arrange a topology there, the positions, icons, groups and text notes are saved in a `<topology file>.annotations.json` file next to the topology file, and `graph` draws the topology exactly as you arranged it.
 
-Without an annotations file the viewer places the nodes automatically.
+Without an annotations file the viewer arranges the nodes in layers, following the links of the topology.
 
 ### Drawio
 
@@ -57,11 +61,19 @@ The dot file can be used to view the graphical representation of the topology ei
 
 ## Online vs offline graphing
 
-The built-in topology viewer draws the topology definition and does not show the state of a running lab, so its page looks the same with and without the `--offline` flag.
+The built-in topology viewer draws the topology definition. If the lab is deployed, containerlab inspects the containers which are part of the lab and the viewer shows their state on top of it:
 
-Custom [templates](#template) also get the nodes and links as data. If the lab is running containerlab builds that data by inspecting the running containers which are part of the lab. This method provides additional details (like IP addresses). It is possible to opt out of this behavior by using the `--offline` flag.
+* a node that is stopped or paused is dimmed and gets a badge, a node that is starting pulses and an unhealthy one gets an orange outline;
+* a link is green when the interfaces on both of its ends are up, and red when one of them is not;
+* the footer counts the running nodes, and the node inspector shows the state and the management addresses of the selected node.
 
-If `--offline` flag was not provided and no containers were found matching the lab name, containerlab will use the topo file only (as if offline mode was set).
+The page reads the state anew every few seconds, so it follows a lab that is deployed, changed or destroyed while the page is open. As long as no containers are found matching the lab name, the page shows the topology definition only.
+
+The state of the links is read from the network namespaces of the nodes, which takes root privileges. `graph` obtains them the way the other commands do, see [sudo-less operation](../install.md#sudo-less-operation). When it cannot, the page shows the state of the nodes without the state of the links.
+
+With the `--offline` flag containerlab does not look for the containers of the lab, and the page shows the topology definition only.
+
+Custom [templates](#template) also get the nodes and links as data. If the lab is deployed when `graph` starts, that data has additional details of the running containers (like IP addresses), unless the `--offline` flag is set.
 
 With `--offline` and a topology file, `graph` does not use the container runtime and does not need root privileges.
 
@@ -85,7 +97,13 @@ If more than one file is found for directory-based path or when the flag is omit
 
 The `--srv` flag allows a user to customize the HTTP address and port for the web server. Default value is `:50080`.
 
-A single path `/` is served, where the graph is generated based on either a default template or on the template supplied using `--template`.
+The server has the following paths:
+
+| Path       | Content                                                                                                        |
+| ---------- | -------------------------------------------------------------------------------------------------------------- |
+| `/`        | the graph, generated based on either a default template or on the template supplied using `--template`         |
+| `/static/` | static files of the built-in topology viewer, or the files of the directory set with `--static-dir`            |
+| `/state`   | state of the deployed lab as JSON; `null` when no containers of the lab are found or with the `--offline` flag |
 
 ### template
 
@@ -100,6 +118,7 @@ The template is rendered with the following fields:
 | `.Topology`    | topology definition as containerlab renders it                                                          |
 | `.Annotations` | content of the `<topology file>.annotations.json` file, empty when there is none                        |
 | `.Filename`    | file name of the topology definition                                                                    |
+| `.StateURL`    | URL the state of the deployed lab is served under, empty when the `--offline` flag is set               |
 
 Without the `--static-dir` flag, the files of the built-in topology viewer stay available to a custom template under `/static/viewer/`.
 
