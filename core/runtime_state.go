@@ -3,12 +3,11 @@ package core
 import (
 	"context"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	clabconstants "github.com/srl-labs/containerlab/constants"
 	clablabruntime "github.com/srl-labs/containerlab/labruntime"
@@ -151,11 +150,19 @@ func (c *CLab) needsInitialDeploy(currentNodes map[string]*runtimeNodeGroup) (bo
 
 // checkRuntimeLabDir returns an error when running containers of the lab were deployed
 // with another lab directory, i.e. from a different topology file that uses the same lab
-// name. Reconciling them would delete that lab's nodes.
+// name. Reconciling them would delete that lab's nodes. A lab whose lab directory was
+// moved along with its topology file still carries the old path in its labels, so it is
+// accepted when the old directory is gone and the current one holds the deployed state.
 func (c *CLab) checkRuntimeLabDir(currentNodes map[string]*runtimeNodeGroup) error {
 	labDir := c.TopoPaths.TopologyLabDir()
 
-	for _, name := range slices.Sorted(maps.Keys(currentNodes)) {
+	deployedHere := sync.OnceValues(func() (bool, error) {
+		state, err := c.LoadState()
+
+		return state != nil && state.Topology != nil, err
+	})
+
+	for _, name := range sortedRuntimeNodeGroupNames(currentNodes) {
 		for _, ctr := range currentNodes[name].containers {
 			nodeDir := ctr.Labels[clabconstants.NodeLabDir]
 			if nodeDir == "" {
@@ -167,11 +174,26 @@ func (c *CLab) checkRuntimeLabDir(currentNodes map[string]*runtimeNodeGroup) err
 				continue
 			}
 
+			if _, err := os.Stat(runtimeLabDir); os.IsNotExist(err) {
+				moved, err := deployedHere()
+				if err != nil {
+					return err
+				}
+				if moved {
+					continue
+				}
+			}
+
+			from := ""
+			if topoFile := ctr.Labels[clabconstants.TopoFile]; topoFile != "" {
+				from = " from " + topoFile
+			}
+
 			return fmt.Errorf(
-				"lab %q is already deployed from %s with lab directory %s; "+
+				"lab %q is already deployed%s with lab directory %s; "+
 					"destroy it first or use a different lab name",
 				c.Config.Name,
-				ctr.Labels[clabconstants.TopoFile],
+				from,
 				runtimeLabDir,
 			)
 		}

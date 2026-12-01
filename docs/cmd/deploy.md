@@ -134,6 +134,10 @@ Only a subset of topology changes can be reconciled:
 - existing node definition reconciliation is limited to fields captured in the state file
 - existing link parameter/type changes with the same runtime interface names are not applied in
   place; use `redeploy` for those changes
+- a running lab is identified by its name, so deploy refuses to reconcile a lab whose nodes were
+  deployed with another lab directory, e.g. from a different topology file that uses the same
+  `name`; destroy that lab first or use a different lab name. A lab moved to another directory
+  together with its lab directory is still reconciled from the new location.
 
 Containerlab discovers existing links from live interfaces that carry its ownership marker and
 persists a `.state.clab.yaml` file under the lab directory after deployment or reconciliation. The

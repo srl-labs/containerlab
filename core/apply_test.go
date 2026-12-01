@@ -1471,57 +1471,129 @@ func TestNeedsInitialDeployIgnoresRootNamespaceResources(t *testing.T) {
 func TestCheckRuntimeLabDir(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
+	// newLab returns a lab named "lab" with its lab directory, and a deployed topology
+	// in its state file when deployed is set.
+	newLab := func(t *testing.T, deployed bool) *CLab {
+		t.Helper()
 
-	topoFile := filepath.Join(dir, "lab.clab.yml")
-	if err := os.WriteFile(topoFile, []byte("name: lab\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	topoPaths, err := clabtypes.NewTopoPaths(topoFile, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := topoPaths.SetLabDirByPrefix("lab"); err != nil {
-		t.Fatal(err)
-	}
-	labDir := topoPaths.TopologyLabDir()
-	if err := os.MkdirAll(labDir, 0o755); err != nil {
-		t.Fatal(err)
+		dir := t.TempDir()
+
+		topoFile := filepath.Join(dir, "lab.clab.yml")
+		if err := os.WriteFile(topoFile, []byte("name: lab\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		topoPaths, err := clabtypes.NewTopoPaths(topoFile, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := topoPaths.SetLabDirByPrefix("lab"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(topoPaths.TopologyLabDir(), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if deployed {
+			if err := os.WriteFile(
+				topoPaths.StateFile(),
+				[]byte("topology:\n  nodes:\n    n1:\n      kind: linux\n"),
+				0o600,
+			); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		return &CLab{Config: &Config{Name: "lab"}, TopoPaths: topoPaths}
 	}
 
-	linkedLabDir := filepath.Join(dir, "linked")
-	if err := os.Symlink(labDir, linkedLabDir); err != nil {
-		t.Fatal(err)
-	}
+	// otherLab returns the lab directory and topology file of another lab named "lab".
+	otherLab := func(t *testing.T, exists bool) (string, string) {
+		t.Helper()
 
-	c := &CLab{Config: &Config{Name: "lab"}, TopoPaths: topoPaths}
+		dir := filepath.Join(t.TempDir(), "other")
+		labDir := filepath.Join(dir, "clab-lab")
+		if exists {
+			if err := os.MkdirAll(labDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		return labDir, filepath.Join(dir, "lab.clab.yml")
+	}
 
 	tests := []struct {
-		name    string
-		labels  map[string]string
-		wantErr bool
+		name     string
+		deployed bool
+		labels   func(t *testing.T, labDir string) map[string]string
+		wantErr  string
 	}{
 		{
-			name:   "same lab directory",
-			labels: map[string]string{clabconstants.NodeLabDir: filepath.Join(labDir, "n1")},
+			name: "same lab directory",
+			labels: func(_ *testing.T, labDir string) map[string]string {
+				return map[string]string{clabconstants.NodeLabDir: filepath.Join(labDir, "n1")}
+			},
 		},
 		{
 			name: "same lab directory through a symlink",
-			labels: map[string]string{
-				clabconstants.NodeLabDir: filepath.Join(linkedLabDir, "n1"),
+			labels: func(t *testing.T, labDir string) map[string]string {
+				link := filepath.Join(t.TempDir(), "linked")
+				if err := os.Symlink(labDir, link); err != nil {
+					t.Fatal(err)
+				}
+
+				return map[string]string{clabconstants.NodeLabDir: filepath.Join(link, "n1")}
 			},
 		},
 		{
-			name:   "no lab directory label",
-			labels: map[string]string{},
+			name: "no lab directory label",
+			labels: func(*testing.T, string) map[string]string {
+				return map[string]string{}
+			},
 		},
 		{
-			name: "lab directory of another topology file",
-			labels: map[string]string{
-				clabconstants.NodeLabDir: filepath.Join(dir, "other", "clab-lab", "n1"),
-				clabconstants.TopoFile:   filepath.Join(dir, "other", "lab.clab.yml"),
+			name:     "lab directory moved here",
+			deployed: true,
+			labels: func(t *testing.T, _ string) map[string]string {
+				otherDir, otherTopo := otherLab(t, false)
+
+				return map[string]string{
+					clabconstants.NodeLabDir: filepath.Join(otherDir, "n1"),
+					clabconstants.TopoFile:   otherTopo,
+				}
 			},
-			wantErr: true,
+		},
+		{
+			name: "lab directory gone and nothing deployed here",
+			labels: func(t *testing.T, _ string) map[string]string {
+				otherDir, otherTopo := otherLab(t, false)
+
+				return map[string]string{
+					clabconstants.NodeLabDir: filepath.Join(otherDir, "n1"),
+					clabconstants.TopoFile:   otherTopo,
+				}
+			},
+			wantErr: `lab "lab" is already deployed from `,
+		},
+		{
+			name:     "lab directory of another topology file",
+			deployed: true,
+			labels: func(t *testing.T, _ string) map[string]string {
+				otherDir, otherTopo := otherLab(t, true)
+
+				return map[string]string{
+					clabconstants.NodeLabDir: filepath.Join(otherDir, "n1"),
+					clabconstants.TopoFile:   otherTopo,
+				}
+			},
+			wantErr: `lab "lab" is already deployed from `,
+		},
+		{
+			name: "lab directory of another lab without a topology file label",
+			labels: func(t *testing.T, _ string) map[string]string {
+				otherDir, _ := otherLab(t, true)
+
+				return map[string]string{clabconstants.NodeLabDir: filepath.Join(otherDir, "n1")}
+			},
+			wantErr: `lab "lab" is already deployed with lab directory `,
 		},
 	}
 
@@ -1529,14 +1601,25 @@ func TestCheckRuntimeLabDir(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
+			c := newLab(t, tt.deployed)
+
 			err := c.checkRuntimeLabDir(map[string]*runtimeNodeGroup{
 				"n1": {
-					name:       "n1",
-					containers: []clabruntime.GenericContainer{{Labels: tt.labels}},
+					name: "n1",
+					containers: []clabruntime.GenericContainer{
+						{Labels: tt.labels(t, c.TopoPaths.TopologyLabDir())},
+					},
 				},
 			})
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("checkRuntimeLabDir() error = %v, wantErr %v", err, tt.wantErr)
+
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("checkRuntimeLabDir() unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.HasPrefix(err.Error(), tt.wantErr) {
+				t.Fatalf("checkRuntimeLabDir() error = %v, want prefix %q", err, tt.wantErr)
 			}
 		})
 	}
