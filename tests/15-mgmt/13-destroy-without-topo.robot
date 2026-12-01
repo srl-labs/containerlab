@@ -25,6 +25,9 @@ Netns symlinks are created for both nodes
     Command Should Succeed    test -L /run/netns/clab-mgmt13-n1
     Command Should Succeed    test -L /run/netns/clab-mgmt13-n2
 
+SSH config is created for the lab
+    Command Should Succeed    test -f /etc/ssh/ssh_config.d/clab-${lab-name}.conf
+
 Forwarding rules are installed for both bridges
     ${main-br} =    Network Bridge    clab-mgmt13-main
     ${oob-br} =    Network Bridge    clab-mgmt13-oob
@@ -46,6 +49,9 @@ All management networks are removed
 Netns symlinks are removed for both nodes
     Command Should Fail    test -L /run/netns/clab-mgmt13-n1
     Command Should Fail    test -L /run/netns/clab-mgmt13-n2
+
+SSH config is removed for the lab
+    Command Should Fail    test -e /etc/ssh/ssh_config.d/clab-${lab-name}.conf
 
 Forwarding rules are removed for both bridges
     ${count} =    Containerlab Firewall Rule Count    ${main-br}

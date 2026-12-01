@@ -401,6 +401,8 @@ func WithLabNameOnly(labName string) ClabOption {
 		}
 
 		c.Config.Name = labName
+		// paths built from the lab name, such as the ssh config file, are still valid
+		c.TopoPaths.SetTopologyName(labName)
 
 		log.Debugf("set lab name to %s (without topology file)", labName)
 
