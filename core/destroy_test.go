@@ -85,6 +85,11 @@ func TestWithLabNameOnly_setsNameWithoutTopologyFile(t *testing.T) {
 	if c.TopoPaths.TopologyFileIsSet() {
 		t.Fatal("topology file should not be set for lab-name-only init")
 	}
+
+	// the ssh config of the lab is found by the lab name, so that destroy can remove it
+	if got, want := c.TopoPaths.SSHConfigPath(), "/etc/ssh/ssh_config.d/clab-my-lab.conf"; got != want {
+		t.Fatalf("SSHConfigPath = %q, want %q", got, want)
+	}
 }
 
 type noopLabRuntime struct {

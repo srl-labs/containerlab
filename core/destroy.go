@@ -680,8 +680,6 @@ func (c *CLab) deleteApplyNodes(ctx context.Context, plan *applyPlan) error {
 			if err := runtime.DeleteContainer(ctx, ctr.Names[0]); err != nil {
 				return fmt.Errorf("failed deleting node %q: %w", nodeName, err)
 			}
-
-			_ = clabutils.DeleteNetnsSymlink(ctx, ctr.Names[0])
 		}
 	}
 

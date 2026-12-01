@@ -1815,12 +1815,25 @@ func (d *DockerRuntime) DeleteContainer(ctx context.Context, cID string) error {
 		cID,
 		container.RemoveOptions{Force: force, RemoveVolumes: true},
 	)
+	// The netns symlink created on start goes away with the container. A container that could
+	// not be removed keeps it.
+	if containerIsGone(err) {
+		_ = clabutils.DeleteNetnsSymlink(ctx, cID)
+	}
 	if err != nil {
 		return err
 	}
 	log.FromContext(ctx).Info("Removed container", "name", cID)
 
 	return nil
+}
+
+// containerIsGone reports whether a container removal that returned err leaves no container
+// behind: it succeeded, the container did not exist, or the daemon is already removing it, as it
+// does for an auto-remove container that has just been stopped.
+func containerIsGone(err error) bool {
+	return err == nil || cerrdefs.IsNotFound(err) ||
+		(cerrdefs.IsConflict(err) && strings.Contains(err.Error(), "is already in progress"))
 }
 
 // setSysctl writes sysctl data by writing to a specific file.
