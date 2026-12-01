@@ -114,18 +114,26 @@ func graphCmd(o *Options) (*cobra.Command, error) {
 	return c, nil
 }
 
-// graphObtainRootPrivs tries to get root privileges for the page that shows the state of the
-// deployed lab: the state of the interfaces is read from the network namespaces of the nodes.
-// Without them the page is served all the same, with the state of the nodes alone.
+// graphObtainRootPrivs tries to get root privileges for the built-in page that shows the state
+// of the deployed lab: the state of the interfaces is read from the network namespaces of the
+// nodes. Without them the page is served all the same, with the state of the nodes alone.
+//
+// A custom template and its static files are read as the invoking user, so that the web server
+// does not serve files this user cannot read.
 func graphObtainRootPrivs(o *Options) {
-	if o.Graph.Offline || o.Graph.GenerateDotFile || o.Graph.GenerateMermaid ||
-		o.Graph.GenerateDrawIO || commandSkipsRoot(o.Global.Runtime) {
+	if !graphWantsRootPrivs(o) {
 		return
 	}
 
 	if err := clabutils.CheckAndGetRootPrivs(); err != nil {
 		log.Info("Serving the topology graph without the state of the links", "reason", err)
 	}
+}
+
+// graphWantsRootPrivs tells whether graph serves the built-in page for a lab it looks at.
+func graphWantsRootPrivs(o *Options) bool {
+	return !o.Graph.Offline && !o.Graph.GenerateDotFile && !o.Graph.GenerateMermaid &&
+		!o.Graph.GenerateDrawIO && o.Graph.Template == "" && !commandSkipsRoot(o.Global.Runtime)
 }
 
 func graphFn(ctx context.Context, o *Options) error {

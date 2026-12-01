@@ -69,7 +69,9 @@ The built-in topology viewer draws the topology definition. If the lab is deploy
 
 The page reads the state anew every few seconds, so it follows a lab that is deployed, changed or destroyed while the page is open. As long as no containers are found matching the lab name, the page shows the topology definition only.
 
-The state of the links is read from the network namespaces of the nodes, which takes root privileges. `graph` obtains them the way the other commands do, see [sudo-less operation](../install.md#sudo-less-operation). When it cannot, the page shows the state of the nodes without the state of the links.
+The state of the links is read from the network namespaces of the nodes, which takes root privileges. For the built-in topology viewer `graph` obtains them the way the other commands do, see [sudo-less operation](../install.md#sudo-less-operation), and its web server then runs as root. When it cannot obtain them, the page shows the state of the nodes without the state of the links.
+
+With a custom [template](#template) `graph` does not ask for root privileges, so that the template and the files of the [static directory](#static-dir) are read as the user who runs the command.
 
 With the `--offline` flag containerlab does not look for the containers of the lab, and the page shows the topology definition only.
 
@@ -97,6 +99,8 @@ If more than one file is found for directory-based path or when the flag is omit
 
 The `--srv` flag allows a user to customize the HTTP address and port for the web server. Default value is `:50080`.
 
+The default address listens on all interfaces of the host, and the web server has no authentication: everyone who can reach the port can read the topology definition and the state of the lab. To serve the page to the local host only, use `--srv 127.0.0.1:50080`.
+
 The server has the following paths:
 
 | Path       | Content                                                                                                        |
@@ -104,6 +108,8 @@ The server has the following paths:
 | `/`        | the graph, generated based on either a default template or on the template supplied using `--template`         |
 | `/static/` | static files of the built-in topology viewer, or the files of the directory set with `--static-dir`            |
 | `/state`   | state of the deployed lab as JSON; `null` when no containers of the lab are found or with the `--offline` flag |
+
+The state lists the nodes of the lab with their container state, their management addresses and, when `graph` runs as root, the state of the interfaces their links end on.
 
 ### template
 

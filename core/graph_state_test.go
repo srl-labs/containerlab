@@ -11,10 +11,14 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	clabconstants "github.com/srl-labs/containerlab/constants"
+	clablinks "github.com/srl-labs/containerlab/links"
 	clabruntime "github.com/srl-labs/containerlab/runtime"
+	clabtypes "github.com/srl-labs/containerlab/types"
 )
 
 // TestLabeledGraphStateNodes verifies which containers of a lab make it into the lab state,
@@ -84,7 +88,7 @@ func TestLabeledGraphStateNodes(t *testing.T) {
 		{State: "running", Labels: map[string]string{}},
 	}
 
-	nodes, listed := (&CLab{}).labeledGraphStateNodes(context.Background(), containers)
+	nodes, listed := (&CLab{}).labeledGraphStateNodes(context.Background(), containers, nil)
 
 	wantNodes := []GraphStateNode{
 		{
@@ -111,6 +115,70 @@ func TestLabeledGraphStateNodes(t *testing.T) {
 	wantListed := map[string]struct{}{"client": {}, "server": {}, "srl": {}, "sr": {}}
 	if !reflect.DeepEqual(listed, wantListed) {
 		t.Errorf("listed nodes = %v, want %v", listed, wantListed)
+	}
+}
+
+// TestGraphStateEndpoints verifies that the interfaces the links end on are known by node,
+// under their name and their alias.
+func TestGraphStateEndpoints(t *testing.T) {
+	aliased := clablinks.NewLinkVEth()
+	leaf := clablinks.NewEndpointVeth(
+		clablinks.NewEndpointGeneric(&graphTestNode{name: "leaf"}, "e1-1", aliased),
+	)
+	leaf.SetIfaceAlias("ethernet-1/1")
+
+	aliased.Endpoints = []clablinks.Endpoint{
+		leaf,
+		clablinks.NewEndpointVeth(
+			clablinks.NewEndpointGeneric(&graphTestNode{name: "client"}, "eth2", aliased),
+		),
+	}
+
+	c := &CLab{Links: map[int]clablinks.Link{
+		0: newVethLink("client", "server"),
+		1: newDummyLink("server"),
+		2: aliased,
+		3: newZeroEndpointLink(),
+	}}
+
+	want := map[string]map[string]struct{}{
+		"client": {"eth1": {}, "eth2": {}},
+		"server": {"eth1": {}},
+		"leaf":   {"e1-1": {}, "ethernet-1/1": {}},
+	}
+
+	if got := c.graphStateEndpoints(); !reflect.DeepEqual(got, want) {
+		t.Errorf("graphStateEndpoints() = %v, want %v", got, want)
+	}
+}
+
+// TestGraphStateInterfaces verifies that of the interfaces in a network namespace only the
+// ones the links end on are listed, whether a link names them by their name or their alias.
+func TestGraphStateInterfaces(t *testing.T) {
+	interfaces := []*clabtypes.ContainerInterfaceDetails{
+		{InterfaceName: "lo", InterfaceState: "unknown"},
+		{InterfaceName: "mgmt0", InterfaceState: "up"},
+		{InterfaceName: "eth0", InterfaceState: "up"},
+		{InterfaceName: "e1-2", InterfaceState: "down"},
+		{InterfaceName: "e1-1", InterfaceAlias: "ethernet-1/1", InterfaceState: "up"},
+		{InterfaceName: "e1-3", InterfaceAlias: "ethernet-1/3", InterfaceState: "up"},
+		// an interface of the host, seen by a node in the host network mode
+		{InterfaceName: "docker0", InterfaceState: "up"},
+	}
+
+	endpoints := map[string]struct{}{"e1-2": {}, "ethernet-1/1": {}, "e1-9": {}}
+
+	want := []GraphStateInterface{
+		{Name: "e1-1", Alias: "ethernet-1/1", State: "up"},
+		{Name: "e1-2", State: "down"},
+	}
+
+	if got := graphStateInterfaces(interfaces, endpoints); !reflect.DeepEqual(got, want) {
+		t.Errorf("graphStateInterfaces() = %+v, want %+v", got, want)
+	}
+
+	if got := graphStateInterfaces(interfaces, nil); got != nil {
+		t.Errorf("graphStateInterfaces() without endpoints = %+v, want none", got)
 	}
 }
 
@@ -226,5 +294,122 @@ func TestGraphHandlerStateIsReadOnce(t *testing.T) {
 
 	if reads != 2 {
 		t.Errorf("the state was read %d times, want 2", reads)
+	}
+}
+
+// blockingGraphState returns a state function that tells when it is called and returns the
+// given state once released, and the number of times it was called.
+func blockingGraphState(
+	state *GraphState,
+) (read graphStateFunc, started <-chan struct{}, release chan<- struct{}, reads *atomic.Int32) {
+	startedCh := make(chan struct{}, 1)
+	releaseCh := make(chan struct{})
+	reads = new(atomic.Int32)
+
+	read = func(context.Context) (*GraphState, error) {
+		reads.Add(1)
+
+		startedCh <- struct{}{}
+
+		<-releaseCh
+
+		return state, nil
+	}
+
+	return read, startedCh, releaseCh, reads
+}
+
+// TestGraphStateHandlerServesLastStateWhileReading verifies that a request is not held up by
+// the read another request started, as long as there is a state to serve.
+func TestGraphStateHandlerServesLastStateWhileReading(t *testing.T) {
+	read, started, release, reads := blockingGraphState(
+		&GraphState{Nodes: []GraphStateNode{{Name: "client", State: "running"}}},
+	)
+
+	const (
+		lastBody = `{"nodes":[{"name":"client","state":"exited"}]}`
+		newBody  = `{"nodes":[{"name":"client","state":"running"}]}`
+	)
+
+	h := &graphStateHandler{
+		read:   read,
+		body:   []byte(lastBody),
+		readAt: time.Now().Add(-time.Minute),
+	}
+
+	refreshed := make(chan string, 1)
+
+	go func() {
+		body, _ := h.state(context.Background())
+		refreshed <- string(body)
+	}()
+
+	<-started
+
+	body, err := h.state(context.Background())
+	if err != nil || string(body) != lastBody {
+		t.Fatalf("state() while reading = %s, %v, want the last state", body, err)
+	}
+
+	close(release)
+
+	if got := <-refreshed; got != newBody {
+		t.Errorf("state() of the reading request = %s, want %s", got, newBody)
+	}
+
+	body, err = h.state(context.Background())
+	if err != nil || string(body) != newBody {
+		t.Errorf("state() after the read = %s, %v, want %s", body, err, newBody)
+	}
+
+	if got := reads.Load(); got != 1 {
+		t.Errorf("the state was read %d times, want 1", got)
+	}
+}
+
+// TestGraphStateHandlerWaitsForFirstState verifies that requests without a state to serve wait
+// for the one read under way, and give up when their client does.
+func TestGraphStateHandlerWaitsForFirstState(t *testing.T) {
+	read, started, release, reads := blockingGraphState(
+		&GraphState{Nodes: []GraphStateNode{{Name: "client", State: "running"}}},
+	)
+
+	h := &graphStateHandler{read: read}
+	bodies := make(chan string, 2)
+
+	for range 2 {
+		go func() {
+			body, _ := h.state(context.Background())
+			bodies <- string(body)
+		}()
+	}
+
+	<-started
+
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if _, err := h.state(gone); !errors.Is(err, context.Canceled) {
+		t.Errorf("state() of a client that is gone = %v, want %v", err, context.Canceled)
+	}
+
+	select {
+	case body := <-bodies:
+		t.Fatalf("state() = %s before the read ended", body)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(release)
+
+	const want = `{"nodes":[{"name":"client","state":"running"}]}`
+
+	for range 2 {
+		if got := <-bodies; got != want {
+			t.Errorf("state() = %s, want %s", got, want)
+		}
+	}
+
+	if got := reads.Load(); got != 1 {
+		t.Errorf("the state was read %d times, want 1", got)
 	}
 }

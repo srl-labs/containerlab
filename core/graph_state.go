@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/log"
 	clabconstants "github.com/srl-labs/containerlab/constants"
 	clabruntime "github.com/srl-labs/containerlab/runtime"
+	clabtypes "github.com/srl-labs/containerlab/types"
 )
 
 const (
@@ -24,6 +25,10 @@ const (
 
 	// graphStateMaxAge is how long a lab state is served before it is read again.
 	graphStateMaxAge = 2 * time.Second
+
+	// graphStateTimeout is how long reading the lab state may take. The topology viewer gives
+	// up on a request after the same time.
+	graphStateTimeout = 10 * time.Second
 
 	containerStateRunning = "running"
 )
@@ -44,7 +49,8 @@ type GraphStateNode struct {
 	Status      string `json:"status,omitempty"`
 	IPv4Address string `json:"ipv4Address,omitempty"`
 	IPv6Address string `json:"ipv6Address,omitempty"`
-	// Interfaces are the interfaces of a running container.
+	// Interfaces are the interfaces of a running container that the links of the topology end
+	// on.
 	Interfaces []GraphStateInterface `json:"interfaces,omitempty"`
 }
 
@@ -57,8 +63,8 @@ type GraphStateInterface struct {
 }
 
 // GraphState returns the state of the deployed lab: its containers with their management
-// addresses and, when running as root, their interfaces. It returns nil when no containers of
-// the lab are found.
+// addresses and, when running as root, the interfaces their links end on. It returns nil when
+// no containers of the lab are found.
 func (c *CLab) GraphState(ctx context.Context) (*GraphState, error) {
 	containers, err := c.ListContainers(ctx, WithListLabName(c.Config.Name))
 	if err != nil {
@@ -69,7 +75,8 @@ func (c *CLab) GraphState(ctx context.Context) (*GraphState, error) {
 		return nil, nil
 	}
 
-	nodes, listed := c.labeledGraphStateNodes(ctx, containers)
+	endpoints := c.graphStateEndpoints()
+	nodes, listed := c.labeledGraphStateNodes(ctx, containers, endpoints)
 
 	// containers that containerlab did not create (ie. ext-container) have no lab labels
 	for name, node := range c.Nodes {
@@ -84,7 +91,7 @@ func (c *CLab) GraphState(ctx context.Context) (*GraphState, error) {
 
 		for idx := range nodeContainers {
 			ctr := &nodeContainers[idx]
-			nodes = append(nodes, c.graphStateNode(ctx, name, ctr, ctr))
+			nodes = append(nodes, c.graphStateNode(ctx, name, ctr, ctr, endpoints[name]))
 		}
 	}
 
@@ -95,11 +102,35 @@ func (c *CLab) GraphState(ctx context.Context) (*GraphState, error) {
 	return &GraphState{Nodes: nodes}, nil
 }
 
+// graphStateEndpoints returns the interfaces the links of the topology end on, by node. An
+// interface is listed under its name and its alias.
+func (c *CLab) graphStateEndpoints() map[string]map[string]struct{} {
+	endpoints := make(map[string]map[string]struct{})
+
+	for _, link := range c.Links {
+		for _, ep := range link.GetEndpoints() {
+			node := ep.GetNode().GetShortName()
+			if endpoints[node] == nil {
+				endpoints[node] = make(map[string]struct{})
+			}
+
+			for _, name := range []string{ep.GetIfaceName(), ep.GetIfaceAlias()} {
+				if name != "" {
+					endpoints[node][name] = struct{}{}
+				}
+			}
+		}
+	}
+
+	return endpoints
+}
+
 // labeledGraphStateNodes returns the state of the containers that carry the labels of a lab
 // node, and the names of the topology nodes these containers belong to.
 func (c *CLab) labeledGraphStateNodes(
 	ctx context.Context,
 	containers []clabruntime.GenericContainer,
+	endpoints map[string]map[string]struct{},
 ) (nodes []GraphStateNode, listed map[string]struct{}) {
 	// A node may leave its network namespace to an internal container. That container has the
 	// management addresses of the node, and of each of its components.
@@ -136,18 +167,20 @@ func (c *CLab) labeledGraphStateNodes(
 			addressed = holder
 		}
 
-		nodes = append(nodes, c.graphStateNode(ctx, name, ctr, addressed))
+		nodes = append(nodes, c.graphStateNode(ctx, name, ctr, addressed, endpoints[root]))
 	}
 
 	return nodes, listed
 }
 
 // graphStateNode returns the state of the container of a node. The management addresses are
-// taken from addressed, the container that holds the network namespace of the node.
+// taken from addressed, the container that holds the network namespace of the node. Of its
+// interfaces only those in endpoints are listed.
 func (c *CLab) graphStateNode(
 	ctx context.Context,
 	name string,
 	ctr, addressed *clabruntime.GenericContainer,
+	endpoints map[string]struct{},
 ) GraphStateNode {
 	node := GraphStateNode{
 		Name:        name,
@@ -159,7 +192,8 @@ func (c *CLab) graphStateNode(
 
 	// Only a running container has a network namespace to look into, which takes root
 	// privileges. A host node is not a container and has no runtime.
-	if ctr.Runtime == nil || ctr.State != containerStateRunning || os.Geteuid() != 0 {
+	if len(endpoints) == 0 || ctr.Runtime == nil || ctr.State != containerStateRunning ||
+		os.Geteuid() != 0 {
 		return node
 	}
 
@@ -171,21 +205,40 @@ func (c *CLab) graphStateNode(
 		return node
 	}
 
-	node.Interfaces = make([]GraphStateInterface, 0, len(interfaces.Interfaces))
+	node.Interfaces = graphStateInterfaces(interfaces.Interfaces, endpoints)
 
-	for _, iface := range interfaces.Interfaces {
-		node.Interfaces = append(node.Interfaces, GraphStateInterface{
+	return node
+}
+
+// graphStateInterfaces returns the state of the interfaces that are in endpoints by their
+// name or their alias. A network namespace has more interfaces than the links of the lab end
+// on, and that of a node in the host network mode has those of the host: they are left out.
+func graphStateInterfaces(
+	interfaces []*clabtypes.ContainerInterfaceDetails,
+	endpoints map[string]struct{},
+) []GraphStateInterface {
+	var state []GraphStateInterface
+
+	for _, iface := range interfaces {
+		_, named := endpoints[iface.InterfaceName]
+		_, aliased := endpoints[iface.InterfaceAlias]
+
+		if !named && !aliased {
+			continue
+		}
+
+		state = append(state, GraphStateInterface{
 			Name:  iface.InterfaceName,
 			Alias: iface.InterfaceAlias,
 			State: iface.InterfaceState,
 		})
 	}
 
-	sort.Slice(node.Interfaces, func(i, j int) bool {
-		return node.Interfaces[i].Name < node.Interfaces[j].Name
+	sort.Slice(state, func(i, j int) bool {
+		return state[i].Name < state[j].Name
 	})
 
-	return node
+	return state
 }
 
 // graphStateFunc returns the state of the deployed lab, nil for a lab that is not deployed.
@@ -198,10 +251,13 @@ type graphStateHandler struct {
 	// read is nil when the graph is drawn from the topology file alone.
 	read graphStateFunc
 
-	mu     sync.Mutex
+	mu sync.Mutex
+	// body is the last state read, nil when there is none or the last read failed.
 	body   []byte
 	readAt time.Time
-	failed bool
+	// reading is closed when the read under way ends, nil when there is none.
+	reading chan struct{}
+	failed  bool
 }
 
 func (h *graphStateHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -217,37 +273,83 @@ func (h *graphStateHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(body)
 }
 
-// state returns the JSON encoded state of the lab, reading it when the last one is too old.
+// state returns the JSON encoded state of the lab. A state that is too old is read anew by one
+// request. The requests that come in the meantime are served the state there is, and wait for
+// the read only when there is none.
 func (h *graphStateHandler) state(ctx context.Context) ([]byte, error) {
 	if h.read == nil {
 		return []byte("null"), nil
 	}
 
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	for {
+		h.mu.Lock()
 
-	if h.body != nil && time.Since(h.readAt) < graphStateMaxAge {
-		return h.body, nil
-	}
+		if h.body != nil && (h.reading != nil || time.Since(h.readAt) < graphStateMaxAge) {
+			body := h.body
+			h.mu.Unlock()
 
-	state, err := h.read(ctx)
-	if err != nil {
-		// a state that cannot be read fails on every request, one warning is enough
-		if !h.failed && ctx.Err() == nil {
-			log.Warn("Failed to read the state of the lab", "err", err)
-
-			h.failed = true
+			return body, nil
 		}
 
-		return nil, err
-	}
+		if h.reading == nil {
+			reading := make(chan struct{})
+			h.reading = reading
+			h.mu.Unlock()
 
-	body, err := json.Marshal(state)
+			return h.refresh(ctx, reading)
+		}
+
+		reading := h.reading
+		h.mu.Unlock()
+
+		select {
+		case <-reading:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+// refresh reads the state of the lab and keeps it for the requests to come. It ends the read
+// that reading stands for.
+func (h *graphStateHandler) refresh(ctx context.Context, reading chan struct{}) ([]byte, error) {
+	var (
+		body []byte
+		err  error
+	)
+
+	defer func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+
+		h.reading = nil
+		close(reading)
+
+		if body == nil {
+			// a state that cannot be read fails on every request, one warning is enough
+			if !h.failed && err != nil && ctx.Err() == nil {
+				log.Warn("Failed to read the state of the lab", "err", err)
+
+				h.failed = true
+			}
+
+			h.body = nil
+
+			return
+		}
+
+		h.body, h.readAt, h.failed = body, time.Now(), false
+	}()
+
+	readCtx, cancel := context.WithTimeout(ctx, graphStateTimeout)
+	defer cancel()
+
+	state, err := h.read(readCtx)
 	if err != nil {
 		return nil, err
 	}
 
-	h.body, h.readAt, h.failed = body, time.Now(), false
+	body, err = json.Marshal(state)
 
-	return body, nil
+	return body, err
 }
