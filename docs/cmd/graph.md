@@ -160,7 +160,7 @@ The local `--node-filter` flag allows users to specify a subset of topology node
 
 When a subset of nodes is specified, containerlab will only graph selected nodes and their links.
 
-The built-in topology viewer draws the whole topology definition, the node filter does not apply to it.
+The built-in topology viewer draws the whole topology definition and shows the state of the whole lab, the node filter does not apply to it.
 
 ## Examples
 

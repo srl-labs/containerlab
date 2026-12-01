@@ -130,13 +130,33 @@ func graphObtainRootPrivs(o *Options) {
 	}
 }
 
+// graphServesBuiltinPage tells whether graph serves the page of the built-in topology viewer.
+func graphServesBuiltinPage(o *Options) bool {
+	return !o.Graph.GenerateDotFile && !o.Graph.GenerateMermaid && !o.Graph.GenerateDrawIO &&
+		o.Graph.Template == ""
+}
+
 // graphWantsRootPrivs tells whether graph serves the built-in page for a lab it looks at.
 func graphWantsRootPrivs(o *Options) bool {
-	return !o.Graph.Offline && !o.Graph.GenerateDotFile && !o.Graph.GenerateMermaid &&
-		!o.Graph.GenerateDrawIO && o.Graph.Template == "" && !commandSkipsRoot(o.Global.Runtime)
+	return graphServesBuiltinPage(o) && !o.Graph.Offline && !commandSkipsRoot(o.Global.Runtime)
+}
+
+// graphDropNodeFilter drops the node filter for the built-in page. That page draws the whole
+// topology definition, so it takes the whole lab to show the state of all its nodes and links.
+func graphDropNodeFilter(o *Options) {
+	if !graphServesBuiltinPage(o) || len(o.Filter.NodeFilter) == 0 {
+		return
+	}
+
+	log.Warn("The node filter is not applied to the default topology view, " +
+		"it shows the whole topology")
+
+	o.Filter.NodeFilter = nil
 }
 
 func graphFn(ctx context.Context, o *Options) error {
+	graphDropNodeFilter(o)
+
 	c, err := clabcore.NewContainerLab(o.ToClabOptions()...)
 	if err != nil {
 		return err
@@ -232,12 +252,6 @@ func graphFn(ctx context.Context, o *Options) error {
 		Topology:    c.RenderedTopology(),
 		Annotations: c.TopologyAnnotations(),
 		Filename:    c.GraphFilename(),
-	}
-
-	// the default page draws the topology definition itself, not the filtered nodes in Data
-	if o.Graph.Template == "" && len(o.Filter.NodeFilter) != 0 {
-		log.Warn("The node filter is not applied to the default topology view, " +
-			"it shows the whole topology")
 	}
 
 	return c.ServeTopoGraph(

@@ -18,6 +18,7 @@ ${n2-ipv4}                  172.20.20.100/24
 ${n2-ipv6}                  3fff:172:20:20::100/64
 ${table-delimit}            │
 ${graph-server}             127.0.0.1:50180
+${graph-filtered-server}    127.0.0.1:50181
 ${l1-uname-exec-output}     SEPARATOR=\n
 ...                         Executed command node=clab-2-linux-nodes-l1 command="uname -n"
 ...                         ${SPACE}${SPACE}stdout=
@@ -457,7 +458,24 @@ Verify graph serves the topology viewer with the state of the lab
     Should Be Equal    ${nodes}[l2][ipv6Address]    3fff:172:20:20::100
     ${l1-interfaces} =    Evaluate    {iface["name"]: iface["state"] for iface in $nodes["l1"]["interfaces"]}
     Should Be Equal    ${l1-interfaces}[eth1]    up
+    # only the interfaces the links end on are listed, a node in the host network mode has none
+    Should Not Contain    ${l1-interfaces}    lo
+    Should Not Contain    ${nodes}[l3]    interfaces
     [Teardown]    Terminate Process    graph    kill=True
+
+Verify graph serves the state of the whole lab with a node filter
+    [Documentation]    The default page of the graph command draws the whole topology definition,
+    ...    so a node filter does not limit the state the page is given.
+    Start Process
+    ...    ${CLAB_BIN} --runtime ${runtime} graph -t ${CURDIR}/${lab-file} --srv ${graph-filtered-server} --node-filter l1
+    ...    shell=True
+    ...    alias=graph-filtered
+    ${state} =    Wait Until Keyword Succeeds    20s    1s
+    ...    Get From Graph Server    /state    ${graph-filtered-server}
+    ${nodes} =    Evaluate    {node["name"]: node for node in json.loads($state)["nodes"]}    modules=json
+    ${l2-interfaces} =    Evaluate    {iface["name"]: iface["state"] for iface in $nodes["l2"]["interfaces"]}
+    Should Be Equal    ${l2-interfaces}[some1]    up
+    [Teardown]    Terminate Process    graph-filtered    kill=True
 
 Verify bind mount in l1 node
     ${rc}    ${output} =    Run And Return Rc And Output
@@ -727,9 +745,9 @@ Verify containerlab version check
 
 *** Keywords ***
 Get From Graph Server
-    [Arguments]    ${path}
+    [Arguments]    ${path}    ${server}=${graph-server}
     ${rc}    ${output} =    Run And Return Rc And Output
-    ...    curl -sf -m 5 http://${graph-server}${path}
+    ...    curl -sf -m 5 http://${server}${path}
     Should Be Equal As Integers    ${rc}    0
     RETURN    ${output}
 
