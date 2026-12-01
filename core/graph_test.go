@@ -6,9 +6,13 @@ package core
 
 import (
 	"context"
+	"html"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 
 	clablinks "github.com/srl-labs/containerlab/links"
@@ -245,6 +249,190 @@ func TestDrawioBindMount(t *testing.T) {
 		t.Run(tt.runtimeName, func(t *testing.T) {
 			if got := drawioBindMount("/tmp/topology", tt.runtimeName); got != tt.want {
 				t.Fatalf("drawioBindMount() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// graphGet returns the response the graph handler gives for a path.
+func graphGet(t *testing.T, handler http.Handler, path string) *httptest.ResponseRecorder {
+	t.Helper()
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody)
+	handler.ServeHTTP(rec, req)
+
+	return rec
+}
+
+// TestGraphHandlerDefaultPage verifies that the default page hands the topology and the
+// annotations to the viewer unchanged, however hostile their content is to HTML.
+func TestGraphHandlerDefaultPage(t *testing.T) {
+	topoD := TopoData{
+		Name:        "graphtest",
+		Topology:    "name: graphtest # </pre><script>alert(1)</script> & \"quotes\"\n",
+		Annotations: `{"freeTextAnnotations":[{"text":"a \"<b>\" & c"}]}`,
+		Filename:    "graphtest.clab.yml",
+	}
+
+	handler, err := graphHandler("", "", topoD)
+	if err != nil {
+		t.Fatalf("graphHandler() error = %v", err)
+	}
+
+	rec := graphGet(t, handler, "/")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET / = %d, want %d", rec.Code, http.StatusOK)
+	}
+
+	page := rec.Body.String()
+
+	for _, tt := range []struct {
+		name string
+		re   string
+		want string
+	}{
+		{name: "topology", re: `(?s)<pre>(.*?)</pre>`, want: topoD.Topology},
+		{name: "annotations", re: `annotations="([^"]*)"`, want: topoD.Annotations},
+		{name: "filename", re: `filename="([^"]*)"`, want: topoD.Filename},
+	} {
+		m := regexp.MustCompile(tt.re).FindStringSubmatch(page)
+		if m == nil {
+			t.Fatalf("no %s in the page:\n%s", tt.name, page)
+		}
+
+		if got := html.UnescapeString(m[1]); got != tt.want {
+			t.Errorf("%s read back from the page = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+
+	if strings.Contains(page, "<script>alert(1)</script>") {
+		t.Errorf("topology content is not escaped in the page:\n%s", page)
+	}
+}
+
+// TestGraphHandlerDefaultPageWithoutAnnotations verifies that a topology without an
+// annotations file is not given an empty layout, which the viewer would reject.
+func TestGraphHandlerDefaultPageWithoutAnnotations(t *testing.T) {
+	handler, err := graphHandler("", "", TopoData{Name: "graphtest", Topology: "name: graphtest\n"})
+	if err != nil {
+		t.Fatalf("graphHandler() error = %v", err)
+	}
+
+	if page := graphGet(t, handler, "/").Body.String(); strings.Contains(page, "annotations=") {
+		t.Errorf("page has an annotations attribute without annotations:\n%s", page)
+	}
+}
+
+// TestGraphHandlerServesViewer verifies that every file the default page and the viewer
+// frame load is embedded, which a partial update of the vendored viewer would break.
+func TestGraphHandlerServesViewer(t *testing.T) {
+	handler, err := graphHandler("", "", TopoData{})
+	if err != nil {
+		t.Fatalf("graphHandler() error = %v", err)
+	}
+
+	const viewerDir = "/static/viewer/"
+
+	refRe := regexp.MustCompile(`(?:src|href|url)[=(]"?(\.?/[^")]+)`)
+	paths := map[string]string{viewerDir + "viewer.html": "text/html"}
+
+	for _, m := range refRe.FindAllStringSubmatch(graphGet(t, handler, "/").Body.String(), -1) {
+		paths[m[1]] = ""
+	}
+
+	frame := graphGet(t, handler, viewerDir+"viewer.html").Body.String()
+	for _, m := range refRe.FindAllStringSubmatch(frame, -1) {
+		paths[viewerDir+strings.TrimPrefix(m[1], "./")] = ""
+	}
+
+	// browsers refuse to run a module that is not served as JavaScript
+	paths[viewerDir+"component.mjs"] = "text/javascript"
+
+	for _, path := range []string{"/static/brand/logo.svg", "/static/brand/wordmark.svg"} {
+		if _, ok := paths[path]; !ok {
+			t.Errorf("the page does not load %s", path)
+		}
+	}
+
+	if len(paths) < 8 {
+		t.Fatalf("found only %d viewer files to check: %v", len(paths), paths)
+	}
+
+	for path, contentType := range paths {
+		rec := graphGet(t, handler, path)
+		if rec.Code != http.StatusOK {
+			t.Errorf("GET %s = %d, want %d", path, rec.Code, http.StatusOK)
+		}
+
+		if got := rec.Header().Get("Content-Type"); !strings.HasPrefix(got, contentType) {
+			t.Errorf("GET %s has content type %q, want %q", path, got, contentType)
+		}
+	}
+
+	if rec := graphGet(t, handler, viewerDir+"assets/"); rec.Code != http.StatusNotFound {
+		t.Errorf("GET %sassets/ = %d, want %d", viewerDir, rec.Code, http.StatusNotFound)
+	}
+}
+
+func TestGraphHandlerStaticDirNeedsTemplate(t *testing.T) {
+	if _, err := graphHandler("", t.TempDir(), TopoData{}); err == nil {
+		t.Fatal("graphHandler() with a static dir and no template succeeded, want an error")
+	}
+}
+
+func TestTopologyAnnotations(t *testing.T) {
+	tests := map[string]struct {
+		content *string
+		want    string
+	}{
+		"no annotations file": {},
+		"annotations": {
+			content: new(`{"nodeAnnotations":[]}`),
+			want:    `{"nodeAnnotations":[]}`,
+		},
+		"not JSON": {content: new(`{"nodeAnnotations":`)},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			c := newGraphTestCLab(t, nil)
+
+			if tt.content != nil {
+				annotationsFile := c.TopoPaths.TopologyFilenameAbsPath() + annotationsFileSuffix
+				if err := os.WriteFile(annotationsFile, []byte(*tt.content), 0o644); err != nil {
+					t.Fatalf("failed to write annotations file: %v", err)
+				}
+			}
+
+			if got := c.TopologyAnnotations(); got != tt.want {
+				t.Fatalf("TopologyAnnotations() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestGraphFilename(t *testing.T) {
+	tests := map[string]string{
+		"lab.clab.yml":    "lab.clab.yml",
+		"lab.clab.yaml":   "lab.clab.yaml",
+		"lab.clab.gotmpl": "lab.clab.yml",
+	}
+
+	for topoFile, want := range tests {
+		t.Run(topoFile, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), topoFile)
+			if err := os.WriteFile(path, []byte("name: graphtest\n"), 0o644); err != nil {
+				t.Fatalf("failed to write temp topology file: %v", err)
+			}
+
+			tp, err := clabtypes.NewTopoPaths(path, nil)
+			if err != nil {
+				t.Fatalf("failed to create TopoPaths: %v", err)
+			}
+
+			if got := (&CLab{TopoPaths: tp}).GraphFilename(); got != want {
+				t.Fatalf("GraphFilename() = %q, want %q", got, want)
 			}
 		})
 	}

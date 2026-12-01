@@ -6,7 +6,7 @@ The `graph` command generates a graphical representations of a topology.
 
 The following graphing options are available:
 
-1. an HTML page served by `containerlab` web-server based on a user-provided HTML template and static files.
+1. an interactive HTML page served by the `containerlab` web server, drawn by the built-in topology viewer or by a user-provided HTML template and static files.
 2. Drawio (diagrams.net) diagram
 3. Mermaid.js graph description file that can be rendered in Markdown
 4. a [graph description file in dot format](https://en.wikipedia.org/wiki/DOT_(graph_description_language)) that can be rendered using [Graphviz](https://graphviz.org/) or viewed [online](https://dreampuf.github.io/GraphvizOnline/).[^1]
@@ -19,52 +19,21 @@ With a lab runtime such as `--runtime c9s`, `graph` renders from the topology fi
 
 ### HTML
 
-The HTML-based graph representation is the default graphing option. The topology will be graphed and served online using the embedded web server.
-
-The default graph template is based on the NeXt UI framework[^2].
-
-![animation](https://user-images.githubusercontent.com/11521160/155654224-d46b346d-7051-49f8-ba93-6dee6d22a39f.gif)
-
-To render a topology using this default graph engine:
+The HTML-based graph representation is the default graphing option. The topology is drawn by the [containerlab topology viewer](https://github.com/srl-labs/containerlab-app/tree/main/packages/clab-viewer)[^2] and served by the embedded web server:
 
 ```
 containerlab graph -t <path/to/topo.clab.yml>
 ```
 
-#### Layout and sorting
+The page shows the topology and its definition. You can pan and zoom the canvas, switch between the topology, the YAML and a split view, select a node to see its kind and image and to highlight its lines in the YAML, and copy or download the topology definition. The page follows the light or dark color scheme of your system.
 
-Topology graph created with NeXt UI has some control elements that allow you to choose the color theme of the web view, scaling and panning. Besides these generic controls it is possible to enable auto-layout of the components using buttons at the top of the screen.
+The viewer draws the topology definition as containerlab renders it, so [templated topologies](../manual/topo-def-file.md#generated-topologies) and environment variables are expanded.
 
-The graph engine can automatically pan and sort elements in your topology based on their _role_. We encode the role via `group` property of a node.
+#### Layout
 
-Today we have the following sort orders available to users:
+The viewer uses the same layout as the [Containerlab GUI](../manual/gui/index.md). When you arrange a topology there, the positions, icons, groups and text notes are saved in a `<topology file>.annotations.json` file next to the topology file, and `graph` draws the topology exactly as you arranged it.
 
-```yaml
-sortOrder: ['10', '9', 'superspine', '8', 'dc-gw', '7', '6', 'spine', '5', '4', 'leaf', 'border-leaf', '3', 'server', '2', '1'],
-```
-
-The values are sorted so that `10` is placed higher in the hierarchy than `9` and so on.
-
-Consider the following snippet:
-
-```yaml
-topology:
-  nodes:
-    ### SPINES ###
-    spine1:
-      group: spine
-    
-    ### LEAFS ###
-    leaf1:
-      group: leaf
-
-    ### CLIENTS ###
-    client1:
-      kind: linux
-      group: server
-```
-
-The `group` property set to the predefined value will automatically auto-align the elements based on their role.
+Without an annotations file the viewer places the nodes automatically.
 
 ### Drawio
 
@@ -88,9 +57,13 @@ The dot file can be used to view the graphical representation of the topology ei
 
 ## Online vs offline graphing
 
-If the lab is running containerlab will try to build the graph by inspecting the running containers which are part of the lab. This method provides additional details (like IP addresses). It is possible to opt out of this behavior by using the --offline flag.
+The built-in topology viewer draws the topology definition and does not show the state of a running lab, so its page looks the same with and without the `--offline` flag.
 
-If --offline flag was not provided and no containers were found matching the lab name, containerlab will use the topo file only (as if offline mode was set).
+Custom [templates](#template) also get the nodes and links as data. If the lab is running containerlab builds that data by inspecting the running containers which are part of the lab. This method provides additional details (like IP addresses). It is possible to opt out of this behavior by using the `--offline` flag.
+
+If `--offline` flag was not provided and no containers were found matching the lab name, containerlab will use the topo file only (as if offline mode was set).
+
+With `--offline` and a topology file, `graph` does not use the container runtime and does not need root privileges.
 
 ## Usage
 
@@ -116,7 +89,19 @@ A single path `/` is served, where the graph is generated based on either a defa
 
 ### template
 
-The `--template` flag allows to customize the HTML-based graph by supplying a user-defined template that will be rendered and exposed on the address specified by the `--srv`.
+The `--template` flag allows to customize the HTML-based graph by supplying a user-defined [Go HTML template](https://pkg.go.dev/html/template) that will be rendered and exposed on the address specified by the `--srv`.
+
+The template is rendered with the following fields:
+
+| Field          | Content                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------------- |
+| `.Name`        | lab name                                                                                                |
+| `.Data`        | nodes and links as a JSON object, see [online vs offline graphing](#online-vs-offline-graphing)         |
+| `.Topology`    | topology definition as containerlab renders it                                                          |
+| `.Annotations` | content of the `<topology file>.annotations.json` file, empty when there is none                        |
+| `.Filename`    | file name of the topology definition                                                                    |
+
+Without the `--static-dir` flag, the files of the built-in topology viewer stay available to a custom template under `/static/viewer/`.
 
 ### static-dir
 
@@ -150,11 +135,13 @@ The local `--node-filter` flag allows users to specify a subset of topology node
 
 When a subset of nodes is specified, containerlab will only graph selected nodes and their links.
 
+The built-in topology viewer draws the whole topology definition, the node filter does not apply to it.
+
 ## Examples
 
 ### Render graph of topology on HTML server
 
-This will render the running lab if the lab is running and the topology file if it isn't. Default options will be used (HTML server running on port `50080`).
+This will render the topology with the built-in topology viewer. Default options will be used (HTML server running on port `50080`).
 
 ```bash
 containerlab graph -t /path/to/topo1.clab.yml
@@ -189,4 +176,4 @@ containerlab graph --drawio
 ```
 
 [^1]: This method is prone to errors when node names contain dashes and special symbols. Use with caution, and prefer the HTML server alternative.
-[^2]: NeXt UI css/js files can be found at `/etc/containerlab/templates/graph/nextui` directory
+[^2]: The viewer is the `@containerlab/clab-viewer` package, its files are embedded in the `containerlab` binary. The page works without internet access.

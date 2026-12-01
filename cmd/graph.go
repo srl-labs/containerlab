@@ -201,8 +201,17 @@ func graphFn(ctx context.Context, o *Options) error {
 
 	log.Debugf("generating graph using data: %s", string(b))
 	topoD := clabcore.TopoData{
-		Name: c.Config.Name,
-		Data: template.JS(string(b)), // skipcq: GSC-G203
+		Name:        c.Config.Name,
+		Data:        template.JS(string(b)), // skipcq: GSC-G203
+		Topology:    c.RenderedTopology(),
+		Annotations: c.TopologyAnnotations(),
+		Filename:    c.GraphFilename(),
+	}
+
+	// the default page draws the topology definition itself, not the filtered nodes in Data
+	if o.Graph.Template == "" && len(o.Filter.NodeFilter) != 0 {
+		log.Warn("The node filter is not applied to the default topology view, " +
+			"it shows the whole topology")
 	}
 
 	return c.ServeTopoGraph(o.Graph.Template, o.Graph.StaticDirectory, o.Graph.Server, topoD)

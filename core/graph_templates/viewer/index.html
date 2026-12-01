@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{ .Name }} - containerlab</title>
+    <link rel="icon" type="image/svg+xml" href="/static/brand/logo.svg" />
+    <link rel="stylesheet" href="/static/viewer/component.css" />
+    <script type="module" src="/static/viewer/component.mjs"></script>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --page-surface: #f7f9fc;
+        --page-border: #dce4ee;
+        --page-text: #24354a;
+        --page-muted: #5b6e85;
+        --page-brand: #0098c4;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page-surface: #101823;
+          --page-border: #293648;
+          --page-text: #e0e9f5;
+          --page-muted: #90a3ba;
+          --page-brand: #00c9ff;
+        }
+      }
+
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+
+      body {
+        display: flex;
+        flex-direction: column;
+        color: var(--page-text);
+        background: var(--page-surface);
+        font: 400 13px/1.6 system-ui, sans-serif;
+      }
+
+      .brand-bar {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-height: 52px;
+        padding: 0 20px;
+        border-bottom: 1px solid var(--page-border);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: inherit;
+      }
+
+      .brand img {
+        display: block;
+        width: 28px;
+        height: 28px;
+      }
+
+      .brand-wordmark {
+        width: 150px;
+        aspect-ratio: 2028.87 / 143.25;
+        background: currentColor;
+        mask: url(/static/brand/wordmark.svg) center / contain no-repeat;
+      }
+
+      .lab-name {
+        min-width: 0;
+        padding-left: 14px;
+        border-left: 1px solid var(--page-border);
+        overflow: hidden;
+        color: var(--page-muted);
+        font-size: 14px;
+        font-weight: 550;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      /* the viewer is built to sit inside a page; here it fills the page below the bar */
+      clab-topology {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-height: 0;
+        margin: 0;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+      }
+
+      html clab-topology[data-theme] {
+        --clab-accent: var(--page-brand);
+      }
+
+      html clab-topology[data-view] .clab-panels {
+        flex: 1;
+        height: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="brand-bar">
+      <a
+        class="brand"
+        href="https://containerlab.dev"
+        target="_blank"
+        rel="noopener"
+        aria-label="containerlab"
+      >
+        <img src="/static/brand/logo.svg" alt="" />
+        <span class="brand-wordmark"></span>
+      </a>
+      <span class="lab-name">{{ .Name }}</span>
+    </header>
+    <clab-topology
+      title="{{ .Name }}"
+      filename="{{ .Filename }}"
+      {{- if .Annotations }}
+      annotations="{{ .Annotations }}"
+      {{- end }}
+      loading="eager"
+      heading="false"
+      inspector
+      controls
+      link-hover
+    >
+      <pre>{{ .Topology }}</pre>
+    </clab-topology>
+  </body>
+</html>

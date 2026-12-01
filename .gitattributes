@@ -2,8 +2,8 @@
 templates/** -linguist-detectable
 docs/** -linguist-detectable
 lab-examples/** -linguist-detectable
-# nextui is vendored
-core/graph_templates/nextui/** linguist-vendored
+# the topology viewer is vendored, see the update-graph-viewer make target
+core/graph_templates/viewer/static/viewer/** linguist-vendored linguist-generated
 
 # Store docs raster images with Git LFS
 docs/images/**/*.png filter=lfs diff=lfs merge=lfs -text
