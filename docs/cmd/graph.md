@@ -25,9 +25,9 @@ The HTML-based graph representation is the default graphing option. The topology
 containerlab graph -t <path/to/topo.clab.yml>
 ```
 
-![Deployed lab in the containerlab topology viewer, with a stopped node and a link that is down](../images/cmd/graph.png)
+![Deployed lab in the containerlab topology viewer, with a link that is down and the card of a stopped node](../images/cmd/graph.png)
 
-The page shows the topology and its definition. You can pan and zoom the canvas, switch between the topology, the YAML and a split view, select a node to see its kind and image and to highlight its lines in the YAML, and copy or download the topology definition. The page follows the light or dark color scheme of your system.
+The page shows the topology and its definition. You can pan and zoom the canvas, switch between the topology, the YAML and a split view, select a node to see its kind and image and to highlight its lines in the YAML, and copy or download the topology definition. Rest the pointer on a node or a link to get a card with its details. The page follows the light or dark color scheme of your system.
 
 When the lab is deployed, the page also shows [its state](#online-vs-offline-graphing).
 
@@ -38,6 +38,8 @@ The viewer draws the topology definition as containerlab renders it, so [templat
 The viewer uses the same layout as the [Containerlab GUI](../manual/gui/index.md). When you arrange a topology there, the positions, icons, groups and text notes are saved in a `<topology file>.annotations.json` file next to the topology file, and `graph` draws the topology exactly as you arranged it.
 
 Without an annotations file the viewer arranges the nodes in layers, following the links of the topology.
+
+You can drag the nodes on the page to arrange them differently; a node that is dropped snaps to a grid. The page does not save the positions: when it is loaded again, the nodes are back where they were. To keep an arrangement, make it in the Containerlab GUI.
 
 ### Drawio
 
@@ -65,9 +67,10 @@ The built-in topology viewer draws the topology definition. If the lab is deploy
 
 * a node that is stopped or paused is dimmed and gets a badge, a node that is starting pulses and an unhealthy one gets an orange outline;
 * a link is green when the interfaces on both of its ends are up, and red when one of them is not;
-* the footer counts the running nodes, and the node inspector shows the state and the management addresses of the selected node.
+* the footer counts the running nodes, and the node inspector shows the state and the management addresses of the selected node;
+* the card of a node shows its state and its management addresses, and the card of a link the state of the interfaces on its ends.
 
-The page reads the state anew every few seconds, so it follows a lab that is deployed, changed or destroyed while the page is open. As long as no containers are found matching the lab name, the page shows the topology definition only.
+The page reads the state anew every few seconds, so it follows a lab that is deployed, changed or destroyed while the page is open. As long as no containers are found matching the lab name, every node gets a grey badge and the footer says that the lab is not deployed.
 
 The state of the links is read from the network namespaces of the nodes, which takes root privileges. For the built-in topology viewer `graph` obtains them the way the other commands do, see [sudo-less operation](../install.md#sudo-less-operation), and its web server then runs as root. When it cannot obtain them, the page shows the state of the nodes without the state of the links.
 
