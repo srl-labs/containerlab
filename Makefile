@@ -137,7 +137,7 @@ lint:
 
 # The topology viewer served by the graph command is the @containerlab/clab-viewer npm
 # package, vendored into GRAPH_VIEWER_DIR. Bump the version and run this target to update it.
-GRAPH_VIEWER_VERSION ?= 0.3.0
+GRAPH_VIEWER_VERSION ?= 0.4.0
 GRAPH_VIEWER_DIR := core/graph_templates/viewer/static/viewer
 GRAPH_VIEWER_URL := https://registry.npmjs.org/@containerlab/clab-viewer/-/clab-viewer-$(GRAPH_VIEWER_VERSION).tgz
 

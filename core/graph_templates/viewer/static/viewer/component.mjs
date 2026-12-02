@@ -134,6 +134,7 @@ export class ClabTopology extends HTMLElement {
       this.querySelector(selector).hidden = !booleanOption(this, option, option !== "inspector" && !this.borderless);
     }
     this.querySelector(".clab-hint").textContent = [
+      booleanOption(this, "node-drag", false) ? "Drag a node to move it" : "",
       booleanOption(this, "pan", true) ? "Drag to pan" : "",
       booleanOption(this, "zoom", true) ? "Scroll to zoom" : ""
     ].filter(Boolean).join(" · ");
@@ -151,15 +152,17 @@ export class ClabTopology extends HTMLElement {
   }
 
   renderMessage() {
-    return { type: "clab-viewer:render", yaml: this.yaml, annotations: this.getAttribute("annotations") ?? undefined, theme: theme(this), borderless: this.borderless, options: this.viewerOptions(), runtime: this.runtime ?? null };
+    return { type: "clab-viewer:render", yaml: this.yaml, annotations: this.getAttribute("annotations") ?? undefined, theme: theme(this), borderless: this.borderless, options: this.viewerOptions(), runtime: this.runtime };
   }
 
   /**
    * Show the state of the deployed lab: `{ nodes: [{ name, state, status, ipv4Address, ipv6Address,
-   * interfaces: [{ name, state }] }] }`. Pass null for a lab that is not deployed.
+   * interfaces: [{ name, state }] }] }`. Pass null for a lab that is not deployed: its nodes then
+   * show as not deployed. Pass nothing when the state of the lab is not known.
    */
   setRuntime(runtime) {
-    this.runtime = runtime ?? null;
+    this.runtime = runtime;
+    this.runtimeGiven = true;
     if (this.ready) this.send({ type: "clab-viewer:runtime", runtime: this.runtime });
   }
 
@@ -185,10 +188,11 @@ export class ClabTopology extends HTMLElement {
         const timeout = setTimeout(cancel, RUNTIME_TIMEOUT);
         try {
           const response = await fetch(new URL(source, document.baseURI), { cache: "no-store", signal: request.signal });
-          this.setRuntime(response.ok ? await response.json() : null);
+          // A source that answers null says the lab is not deployed; one that fails says nothing.
+          this.setRuntime(response.ok ? await response.json() : undefined);
         } catch {
           // A source that stopped answering says nothing about the lab: show no state rather than an old one.
-          if (!signal.aborted) this.setRuntime(null);
+          if (!signal.aborted) this.setRuntime(undefined);
         } finally {
           clearTimeout(timeout);
           signal.removeEventListener("abort", cancel);
@@ -273,7 +277,7 @@ export class ClabTopology extends HTMLElement {
   viewerOptions() {
     const styles = getComputedStyle(this);
     const options = { appearance: {} };
-    for (const [attribute, key] of Object.entries({ controls: "controls", transparent: "transparent", "node-labels": "nodeLabels", "link-hover": "linkHover", zoom: "zoomOnScroll", pan: "panOnDrag" })) {
+    for (const [attribute, key] of Object.entries({ controls: "controls", transparent: "transparent", "node-labels": "nodeLabels", "link-hover": "linkHover", "hover-cards": "hoverCards", "node-drag": "nodeDrag", zoom: "zoomOnScroll", pan: "panOnDrag" })) {
       if (this.hasAttribute(attribute)) options[key] = booleanOption(this, attribute, true);
     }
     if (["dots", "lines", "none"].includes(this.getAttribute("grid"))) options.background = this.getAttribute("grid");
@@ -304,10 +308,11 @@ export class ClabTopology extends HTMLElement {
       this.renderCounts();
       this.dataset.loaded = "true";
       // The state may have changed while the topology was being drawn.
-      if (this.runtime !== undefined) this.send({ type: "clab-viewer:runtime", runtime: this.runtime });
+      if (this.runtimeGiven) this.send({ type: "clab-viewer:runtime", runtime: this.runtime });
       this.dispatchEvent(new CustomEvent("clab:loaded", { bubbles: true, detail: { duration: performance.now() - this.loadStartedAt, nodes: this.nodes.length, links: message.links } }));
     } else if (message.type === "clab-viewer:state") {
       this.states = message.deployed === true && Array.isArray(message.nodes) ? new Map(message.nodes.map((node) => [node.id, node])) : null;
+      this.undeployed = message.deployment === "undeployed";
       this.toggleAttribute("data-live", this.states !== null);
       this.renderCounts();
       this.renderDetail();
@@ -331,7 +336,10 @@ export class ClabTopology extends HTMLElement {
     if (this.dataset.view !== "topology") this.revealSource();
   }
 
-  /** The selected node's kind and image, and for a deployed lab its state and management address. */
+  /**
+   * The selected node's kind and image, for a deployed lab its state and management address, and
+   * for a lab known not to be deployed that it is not.
+   */
   renderDetail() {
     const detail = this.querySelector(".clab-node-detail");
     if (!this.selected) {
@@ -343,6 +351,7 @@ export class ClabTopology extends HTMLElement {
     // The viewer lists the nodes that run as containers; a bridge is not one and has no state.
     const state = this.states?.get(this.selected.id);
     if (state) parts.push(state.state || "not running", state.ipv4Address || state.ipv6Address);
+    else if (this.undeployed) parts.push("not deployed");
     detail.textContent = parts.filter(Boolean).join(" · ");
     detail.title = [detail.textContent, state?.status].filter(Boolean).join(" · ");
   }
@@ -353,6 +362,8 @@ export class ClabTopology extends HTMLElement {
       // Count the nodes the viewer gives a state, so one that is no container is not counted as stopped.
       const states = [...this.states.values()];
       counts.push(`${states.filter((node) => /run/i.test(node.state ?? "")).length} of ${states.length} running`);
+    } else if (this.undeployed) {
+      counts.push("not deployed");
     }
     this.querySelector(".clab-counts").textContent = counts.join(" · ");
   }
