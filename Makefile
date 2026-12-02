@@ -135,6 +135,23 @@ mocks-rm: ## remove generated mocks
 lint:
 	golangci-lint run
 
+# The topology viewer served by the graph command is the @containerlab/clab-viewer npm
+# package, vendored into GRAPH_VIEWER_DIR. Bump the version and run this target to update it.
+GRAPH_VIEWER_VERSION ?= 0.4.0
+GRAPH_VIEWER_DIR := core/graph_templates/viewer/static/viewer
+GRAPH_VIEWER_URL := https://registry.npmjs.org/@containerlab/clab-viewer/-/clab-viewer-$(GRAPH_VIEWER_VERSION).tgz
+
+.PHONY: update-graph-viewer
+update-graph-viewer: ## Vendor the topology viewer served by the graph command.
+	rm -rf $(GRAPH_VIEWER_DIR)
+	mkdir -p $(GRAPH_VIEWER_DIR)
+	curl -fsSL $(GRAPH_VIEWER_URL) -o $(GRAPH_VIEWER_DIR).tgz
+	tar -xzf $(GRAPH_VIEWER_DIR).tgz -C $(GRAPH_VIEWER_DIR) --strip-components=2 package/dist
+	tar -xzf $(GRAPH_VIEWER_DIR).tgz -C $(GRAPH_VIEWER_DIR) --strip-components=1 package/LICENSE
+	rm $(GRAPH_VIEWER_DIR).tgz
+# files of the package's JavaScript API, which the served page does not load
+	rm -f $(GRAPH_VIEWER_DIR)/index.js $(GRAPH_VIEWER_DIR)/*.d.ts $(GRAPH_VIEWER_DIR)/startup-budget.json
+
 
 
 # Download uv for the detected OS/arch into TOOLS_BIN_DIR.

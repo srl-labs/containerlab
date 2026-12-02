@@ -17,6 +17,8 @@ ${runtime-cli-exec-cmd}     sudo docker exec
 ${n2-ipv4}                  172.20.20.100/24
 ${n2-ipv6}                  3fff:172:20:20::100/64
 ${table-delimit}            │
+${graph-server}             127.0.0.1:50180
+${graph-filtered-server}    127.0.0.1:50181
 ${l1-uname-exec-output}     SEPARATOR=\n
 ...                         Executed command node=clab-2-linux-nodes-l1 command="uname -n"
 ...                         ${SPACE}${SPACE}stdout=
@@ -433,6 +435,48 @@ Verify "inspect interfaces" contains the expected output
     Should Contain    ${output}    veth
     Should Contain    ${output}    up
 
+Verify graph serves the topology viewer with the state of the lab
+    [Documentation]    The default page of the graph command draws the topology with the embedded
+    ...    viewer, which reads the state of the deployed lab from the same web server.
+    Start Process
+    ...    ${CLAB_BIN} --runtime ${runtime} graph -t ${CURDIR}/${lab-file} --srv ${graph-server}
+    ...    shell=True
+    ...    alias=graph
+    ${page} =    Wait Until Keyword Succeeds    20s    1s
+    ...    Get From Graph Server    /
+    Should Contain    ${page}    <clab-topology
+    Should Contain    ${page}    runtime-src="/state"
+    Should Contain    ${page}    name: ${lab-name}
+
+    Get From Graph Server    /static/viewer/viewer.html
+
+    ${state} =    Get From Graph Server    /state
+    ${nodes} =    Evaluate    {node["name"]: node for node in json.loads($state)["nodes"]}    modules=json
+    Should Be Equal    ${nodes}[l1][state]    running
+    Should Be Equal    ${nodes}[l2][state]    running
+    Should Be Equal    ${nodes}[l2][ipv4Address]    172.20.20.100
+    Should Be Equal    ${nodes}[l2][ipv6Address]    3fff:172:20:20::100
+    ${l1-interfaces} =    Evaluate    {iface["name"]: iface["state"] for iface in $nodes["l1"]["interfaces"]}
+    Should Be Equal    ${l1-interfaces}[eth1]    up
+    # only the interfaces the links end on are listed, a node in the host network mode has none
+    Should Not Contain    ${l1-interfaces}    lo
+    Should Not Contain    ${nodes}[l3]    interfaces
+    [Teardown]    Terminate Process    graph    kill=True
+
+Verify graph serves the state of the whole lab with a node filter
+    [Documentation]    The default page of the graph command draws the whole topology definition,
+    ...    so a node filter does not limit the state the page is given.
+    Start Process
+    ...    ${CLAB_BIN} --runtime ${runtime} graph -t ${CURDIR}/${lab-file} --srv ${graph-filtered-server} --node-filter l1
+    ...    shell=True
+    ...    alias=graph-filtered
+    ${state} =    Wait Until Keyword Succeeds    20s    1s
+    ...    Get From Graph Server    /state    ${graph-filtered-server}
+    ${nodes} =    Evaluate    {node["name"]: node for node in json.loads($state)["nodes"]}    modules=json
+    ${l2-interfaces} =    Evaluate    {iface["name"]: iface["state"] for iface in $nodes["l2"]["interfaces"]}
+    Should Be Equal    ${l2-interfaces}[some1]    up
+    [Teardown]    Terminate Process    graph-filtered    kill=True
+
 Verify bind mount in l1 node
     ${rc}    ${output} =    Run And Return Rc And Output
     ...    ${runtime-cli-exec-cmd} clab-2-linux-nodes-l1 cat 01-test.txt
@@ -700,6 +744,13 @@ Verify containerlab version check
 
 
 *** Keywords ***
+Get From Graph Server
+    [Arguments]    ${path}    ${server}=${graph-server}
+    ${rc}    ${output} =    Run And Return Rc And Output
+    ...    curl -sf -m 5 http://${server}${path}
+    Should Be Equal As Integers    ${rc}    0
+    RETURN    ${output}
+
 Match IPv6 Address
     [Arguments]
     ...    ${address}=${None}
