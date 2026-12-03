@@ -55,12 +55,17 @@ func withBridgesLock(fn func() error) error {
 		return fmt.Errorf("creating bridge lock directory: %w", err)
 	}
 
-	// 0o644 so a non-root caller can co-acquire the lock with a prior root caller.
-	f, err := os.OpenFile(bridgesLockPath, os.O_CREATE|os.O_RDWR, 0o644)
+	// The file is only flocked, never written, so it is opened read-only. 0o644 lets a
+	// non-root caller co-acquire the lock with a prior root caller.
+	f, err := os.OpenFile(bridgesLockPath, os.O_CREATE|os.O_RDONLY, 0o644)
 	if err != nil {
 		return fmt.Errorf("opening bridge lock %q: %w", bridgesLockPath, err)
 	}
-	defer f.Close()
+	defer func() {
+		if cerr := f.Close(); cerr != nil {
+			log.Warn("closing bridge lock", "error", cerr, "path", bridgesLockPath)
+		}
+	}()
 
 	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX); err != nil {
 		return fmt.Errorf("acquiring bridge lock: %w", err)
