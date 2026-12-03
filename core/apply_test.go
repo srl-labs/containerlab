@@ -1657,20 +1657,21 @@ func TestPlanDeletedEndpointsRemovesRecordedHostEndpoints(t *testing.T) {
 	c := &CLab{}
 	c.planDeletedEndpoints(context.Background(), plan)
 
-	// no host interface names are guessed for l1:eth9
 	want := []string{"host:ve-l3_eth1", "host:vx-l3_eth1", "l1:eth9"}
 	if got := applyDeletedEndpointNames(plan.staleEndpoints); !slices.Equal(got, want) {
 		t.Fatalf("deleted endpoints = %v, want %v", got, want)
 	}
-	if len(plan.staleEndpoints) != len(want) {
-		t.Fatalf("stale endpoints = %d, want %d", len(plan.staleEndpoints), len(want))
-	}
 }
 
-func TestPlanDeletedEndpointsGuessesHostEndpointsWithoutRecordedEndpoints(t *testing.T) {
+func TestPlanDeletedEndpointsGuessesUnrecordedHostEndpoints(t *testing.T) {
 	t.Parallel()
 
-	plan := newApplyPlan(nil, &LabState{})
+	// l1:eth9 and its ve- interface were left by a failed apply, so the state
+	// file records neither; vx-l1_eth9 is recorded and planned from discovery
+	plan := newApplyPlan(nil, &LabState{Endpoints: []StateEndpoint{
+		{Node: "l1", Interface: "eth1"},
+		{Node: "host", Interface: "vx-l1_eth9"},
+	}})
 	plan.liveEndpointSet = map[applyEndpointKey]struct{}{
 		{node: "l1", iface: "eth9"}: {},
 	}
@@ -1692,7 +1693,7 @@ func TestPlanDeletedEndpointsGuessesHostEndpointsWithoutRecordedEndpoints(t *tes
 			got = append(got, ref.key.String())
 		}
 	}
-	if want := []string{"host:ve-l1_eth9", "host:vx-l1_eth9"}; !slices.Equal(got, want) {
+	if want := []string{"host:ve-l1_eth9"}; !slices.Equal(got, want) {
 		t.Fatalf("guessed host endpoints = %v, want %v", got, want)
 	}
 }

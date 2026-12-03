@@ -456,13 +456,14 @@ func (c *CLab) addStaleApplyEndpoint(
 
 // addDerivedHostStaleEndpoints plans the removal of the host interfaces a
 // vxlan-stitch link of the stale endpoint key would have. The names are a guess
-// for labs deployed by releases that did not record the deployed endpoints.
+// covering interfaces the state file does not record: those of labs deployed by
+// releases without recorded endpoints, and those left by a failed apply.
 func (c *CLab) addDerivedHostStaleEndpoints(
 	plan *applyPlan,
 	plannedEndpointSet map[applyEndpointKey]struct{},
 	key applyEndpointKey,
 ) {
-	if key.node == "host" || len(plan.stateEndpointSet) > 0 {
+	if key.node == "host" {
 		return
 	}
 	if _, exists := c.Nodes[key.node]; !exists {
@@ -474,6 +475,8 @@ func (c *CLab) addDerivedHostStaleEndpoints(
 		return
 	}
 
+	// Recorded endpoints are planned from the live interfaces instead.
+	knownEndpointSet := plan.knownEndpointSet()
 	for _, iface := range []string{
 		fmt.Sprintf("ve-%s_%s", key.node, key.iface),
 		fmt.Sprintf("vx-%s_%s", key.node, key.iface),
@@ -482,7 +485,7 @@ func (c *CLab) addDerivedHostStaleEndpoints(
 		if _, planned := plannedEndpointSet[hostKey]; planned {
 			continue
 		}
-		if _, desired := plan.desiredEndpointSet[hostKey]; desired {
+		if _, known := knownEndpointSet[hostKey]; known {
 			continue
 		}
 
