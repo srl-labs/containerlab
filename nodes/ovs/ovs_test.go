@@ -213,3 +213,106 @@ func TestL2TransparencyKindSpecificConfig(t *testing.T) {
 		t.Fatal("l2-transparency false was not applied")
 	}
 }
+
+func TestOVSBridgeLifecycle(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("requires root")
+	}
+	if _, err := exec.LookPath("ovs-vsctl"); err != nil {
+		t.Skip("ovs-vsctl not found")
+	}
+	if _, err := ovsBridgeNames(); err != nil {
+		t.Skipf("ovsdb is not available: %v", err)
+	}
+
+	ctx := context.Background()
+	const name = "br-ovs-life"
+	_, _ = ovsVsctl("--if-exists", "del-br", name)
+	t.Cleanup(func() { _, _ = ovsVsctl("--if-exists", "del-br", name) })
+
+	requireExists := func(want bool) {
+		t.Helper()
+		got, err := ovsBridgeExists(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("bridge exists %v, want %v", got, want)
+		}
+	}
+	externalIDs := func() string {
+		t.Helper()
+		ids, err := ovsBridgeExternalIDs(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return ids
+	}
+
+	// two labs share a bridge containerlab creates; it is deleted once both released it
+	if err := ensureBridge(ctx, name, "lab1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureBridge(ctx, name, "lab2"); err != nil {
+		t.Fatal(err)
+	}
+	ids := externalIDs()
+	if !strings.Contains(ids, createdBridgeKey+`="true"`) {
+		t.Fatalf("bridge created by containerlab is not marked: %s", ids)
+	}
+	if n := len(ovsUserKeyRe.FindAllString(ids, -1)); n != 2 {
+		t.Fatalf("got %d labs using the bridge, want 2: %s", n, ids)
+	}
+	if err := ReleaseBridge(ctx, name, "lab1"); err != nil {
+		t.Fatal(err)
+	}
+	requireExists(true)
+	if err := ReleaseBridge(ctx, name, "lab2"); err != nil {
+		t.Fatal(err)
+	}
+	requireExists(false)
+
+	// a bridge created outside of containerlab is used but never deleted
+	if out, err := ovsVsctl("add-br", name); err != nil {
+		t.Fatalf("add-br: %v (%s)", err, out)
+	}
+	if err := ensureBridge(ctx, name, "lab1"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(externalIDs(), createdBridgeKey) {
+		t.Fatal("a bridge created outside of containerlab was marked as created by it")
+	}
+	if err := ReleaseBridge(ctx, name, "lab1"); err != nil {
+		t.Fatal(err)
+	}
+	requireExists(true)
+
+	// a bridge containerlab created is kept while a port is attached to it
+	if out, err := ovsVsctl("--if-exists", "del-br", name); err != nil {
+		t.Fatalf("del-br: %v (%s)", err, out)
+	}
+	if err := ensureBridge(ctx, name, "lab1"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := ovsVsctl("add-port", name, "pint",
+		"--", "set", "Interface", "pint", "type=internal"); err != nil {
+		t.Fatalf("add-port: %v (%s)", err, out)
+	}
+	if err := ReleaseBridge(ctx, name, "lab1"); err != nil {
+		t.Fatal(err)
+	}
+	requireExists(true)
+}
+
+func TestOVSUserKey(t *testing.T) {
+	t.Parallel()
+
+	key := ovsUserKey("lab:with spaces", "br-clab")
+	if !ovsUserKeyRe.MatchString(key + "=") {
+		t.Fatalf("key %q is not a valid lab key", key)
+	}
+	if key == ovsUserKey("lab", "br-clab") {
+		t.Fatal("different labs share a key")
+	}
+}

@@ -48,7 +48,9 @@ func BridgeName(nodeName string) string {
 	return name
 }
 
-func withBridgesLock(fn func() error) error {
+// WithBridgesLock runs fn while holding the lock that serializes host bridge creation and deletion
+// across containerlab processes, including the ovs-bridge kind.
+func WithBridgesLock(fn func() error) error {
 	bridgesMu.Lock()
 	defer bridgesMu.Unlock()
 
@@ -126,7 +128,7 @@ func lookupBridge(name string) (netlink.Link, error) {
 // is down and records lab as a user of the host bridges containerlab created. Bridges created
 // outside of containerlab are otherwise left as they are.
 func ensureHostBridge(ctx context.Context, name, lab string) error {
-	return withBridgesLock(func() error {
+	return WithBridgesLock(func() error {
 		link, err := lookupBridge(name)
 		if err != nil {
 			return err
@@ -173,7 +175,7 @@ func ensureHostBridge(ctx context.Context, name, lab string) error {
 // created is deleted together with its forwarding rules once no other lab uses it and no
 // interface is attached to it.
 func ReleaseHostBridge(ctx context.Context, name, lab string) error {
-	return withBridgesLock(func() error {
+	return WithBridgesLock(func() error {
 		link, err := lookupBridge(name)
 		if err != nil || link == nil || link.Attrs().Alias != createdAlias {
 			return err
