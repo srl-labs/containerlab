@@ -206,7 +206,7 @@ func (b *bridge) attachRestoredPorts(ctx context.Context) error {
 				continue
 			}
 
-			if err := netlink.LinkSetMaster(port, br); err != nil {
+			if err := attachPort(ctx, port, br); err != nil {
 				return fmt.Errorf("failed to attach %q to bridge %q: %w",
 					ep.GetIfaceName(), b.nameWithoutSeparatorSuffix(), err)
 			}
@@ -315,7 +315,7 @@ func (b *bridge) addLinkToContainerNamespace(
 		}
 
 		// assign the bridge to the link as master
-		err = netlink.LinkSetMaster(movedLink, br)
+		err = attachPort(ctx, movedLink, br)
 		if err != nil {
 			return err
 		}
@@ -327,7 +327,7 @@ func (b *bridge) addLinkToContainerNamespace(
 }
 
 func (b *bridge) addLinkToContainerHost(
-	_ context.Context,
+	ctx context.Context,
 	link netlink.Link,
 	f func(ns.NetNS) error,
 ) error {
@@ -344,7 +344,7 @@ func (b *bridge) addLinkToContainerHost(
 	}
 
 	// assign the bridge to the link as master
-	err = netlink.LinkSetMaster(link, br)
+	err = attachPort(ctx, link, br)
 	if err != nil {
 		return err
 	}

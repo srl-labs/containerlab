@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -303,5 +304,57 @@ func TestBridgeName(t *testing.T) {
 		if got := BridgeName(node); got != want {
 			t.Fatalf("BridgeName(%q) = %q, want %q", node, got, want)
 		}
+	}
+}
+
+// portGroupFwdMask returns the group_fwd_mask of the bridge port name in the current namespace.
+func portGroupFwdMask(t *testing.T, name string) string {
+	t.Helper()
+	out, err := exec.Command("ip", "-d", "link", "show", name).CombinedOutput()
+	if err != nil {
+		t.Fatalf("ip link show %s: %v: %s", name, err, out)
+	}
+	fields := strings.Fields(string(out))
+	i := slices.Index(fields, "group_fwd_mask")
+	if i < 0 || i+1 >= len(fields) {
+		t.Fatalf("no group_fwd_mask in %s", out)
+	}
+	return fields[i+1]
+}
+
+func TestAttachPortSetsGroupFwdMask(t *testing.T) {
+	enterTestNetNS(t)
+	ctx := context.Background()
+
+	// a bridge created outside of containerlab gets the mask on the attached ports only
+	if err := netlink.LinkAdd(
+		&netlink.Bridge{LinkAttrs: netlink.LinkAttrs{Name: "br-user"}},
+	); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"p1", "p2"} {
+		if err := netlink.LinkAdd(
+			&netlink.Dummy{LinkAttrs: netlink.LinkAttrs{Name: name}},
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := attachPort(ctx, mustLink(t, "p1"), mustLink(t, "br-user")); err != nil {
+		t.Fatal(err)
+	}
+	if got := portGroupFwdMask(t, "p1"); got != "0x400d" {
+		t.Fatalf("port group_fwd_mask %s, want 0x400d", got)
+	}
+
+	t.Setenv(groupFwdEnvVar, "disable")
+	if err := attachPort(ctx, mustLink(t, "p2"), mustLink(t, "br-user")); err != nil {
+		t.Fatal(err)
+	}
+	if got := portGroupFwdMask(t, "p2"); got != "0" {
+		t.Fatalf("port group_fwd_mask %s with %s=disable, want 0", got, groupFwdEnvVar)
+	}
+	if mask := mustLink(t, "br-user").(*netlink.Bridge).GroupFwdMask; mask != nil && *mask != 0 {
+		t.Fatalf("bridge group_fwd_mask %#x, want it untouched", *mask)
 	}
 }

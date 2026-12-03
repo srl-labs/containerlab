@@ -91,6 +91,30 @@ Containerlab deletes the rules of the bridges it created together with the bridg
 
 Check out ["External bridge"](../../lab-examples/ext-bridge.md) lab for a ready-made example on how to use bridges.
 
+## Layer 2 control frames
+
+A Linux bridge consumes frames sent to the link-local multicast addresses `01:80:c2:00:00:0X` instead of forwarding them, unless the kernel is told otherwise with `group_fwd_mask`. Without it, protocols that run between the nodes of a lab would not cross the bridge.
+
+Containerlab sets `group_fwd_mask 0x400d` on each port it attaches to a bridge, so these protocols pass between the nodes connected to the bridge:
+
+| Protocol (destination MAC)                           | Mask bit | Forwarded                                                                                  |
+| ---------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------ |
+| STP BPDU (`01:80:c2:00:00:00`)                       | `0x1`    | Yes. Bridges have STP disabled by default, in which case BPDUs pass regardless of the mask |
+| Slow protocols (`01:80:c2:00:00:02`): LACP, EFM-OAM, ESMC | `0x4`    | Yes                                                                                        |
+| LLDP (`01:80:c2:00:00:0e`)                           | `0x4000` | Yes                                                                                        |
+| 802.1X PAE (`01:80:c2:00:00:03`)                     | `0x8`    | Yes                                                                                        |
+| Pause (`01:80:c2:00:00:01`)                          | `0x2`    | Never, the kernel does not allow forwarding them                                           |
+
+The mask is set on the ports and not on the bridge, because the kernel rejects the STP and LACP bits on the bridge, and because the bridge, which may have been created outside of containerlab, is left as it is. A frame is forwarded only when the port it enters the bridge through has the bit set, so a port that containerlab did not attach keeps the bridge's default behavior. The mask applies to the ports of the lab on bridges in the host namespace and on bridges in container namespaces alike.
+
+To stop containerlab from forwarding any of these protocols, set `CLAB_BRIDGE_GROUP_FWD=disable` for the `deploy` command. The setting is all or nothing, there is no per-protocol switch:
+
+```bash
+CLAB_BRIDGE_GROUP_FWD=disable containerlab deploy -t topo.clab.yml
+```
+
+The mask is a property of the port, so it is gone with the port. Ports that are not attached by containerlab keep the mask you set on them.
+
 ## Bridge lifecycle
 
 When the bridge of a bridge node does not exist, `deploy` creates it, brings it up and sets its alias to `containerlab:bridge`. A bridge that already exists, for example one you created to connect the lab to a physical interface, is brought up when it is down and otherwise used as it is.

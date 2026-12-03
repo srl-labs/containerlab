@@ -520,6 +520,12 @@ To change the [lab directory](../manual/conf-artifacts.md#identifying-a-lab-dire
 
 The default behavior is to create the lab directory in the same directory as the topology file (`clab.yml` file).
 
+#### `CLAB_BRIDGE_GROUP_FWD`
+
+Set to `disable` to stop containerlab from setting `group_fwd_mask` on the ports it attaches to [bridges](../manual/kinds/bridge.md#layer-2-control-frames). By default the ports forward layer 2 control frames: STP, 802.1X PAE, LACP, EFM-OAM, ESMC and LLDP. The setting applies to all of them together.
+
+Example command-line usage: `CLAB_BRIDGE_GROUP_FWD=disable containerlab deploy`
+
 ### Examples
 
 #### Deploy a lab using the given topology file
