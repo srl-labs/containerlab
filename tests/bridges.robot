@@ -37,6 +37,14 @@ Bridge Should Be Created By Containerlab
     Should Contain    ${output}    alias containerlab:bridge
     Should Contain    ${output}    altname clab-u-
 
+Bridge Should Be Up
+    [Documentation]    The bridge exists and is administratively up.
+    [Arguments]    ${bridge}
+    ${rc}    ${output} =    Run And Return Rc And Output    ip -d link show ${bridge}
+    Log    ${output}
+    Should Be Equal As Integers    ${rc}    0
+    Should Contain    ${output}    ,UP
+
 Bridge Should Be Left Untouched
     [Documentation]    The bridge created outside containerlab exists and has no containerlab marks.
     [Arguments]    ${bridge}

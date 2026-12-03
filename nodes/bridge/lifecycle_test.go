@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -13,6 +14,7 @@ import (
 	clabmocksmocknodes "github.com/srl-labs/containerlab/mocks/mocknodes"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
 	clabruntime "github.com/srl-labs/containerlab/runtime"
+	clabtypes "github.com/srl-labs/containerlab/types"
 	"github.com/vishvananda/netlink"
 	"github.com/vishvananda/netns"
 	"go.uber.org/mock/gomock"
@@ -171,6 +173,29 @@ func TestHostBridgeCreatedOutsideContainerlabIsKept(t *testing.T) {
 	}
 }
 
+func TestHostBridgeCreatedOutsideContainerlabIsBroughtUp(t *testing.T) {
+	enterTestNetNS(t)
+	ctx := context.Background()
+
+	if err := netlink.LinkAdd(
+		&netlink.Bridge{LinkAttrs: netlink.LinkAttrs{Name: "br-user"}},
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := ensureHostBridge(ctx, "br-user", "lab1"); err != nil {
+		t.Fatal(err)
+	}
+
+	br := mustLink(t, "br-user")
+	if br.Attrs().Flags&net.FlagUp == 0 {
+		t.Fatal("expected the existing bridge to be brought up")
+	}
+	if br.Attrs().Alias != "" || len(br.Attrs().AltNames) != 0 {
+		t.Fatalf("bridge changed: alias %q, altnames %v", br.Attrs().Alias, br.Attrs().AltNames)
+	}
+}
+
 func TestHostBridgeNameTakenByAnotherInterface(t *testing.T) {
 	enterTestNetNS(t)
 
@@ -239,6 +264,35 @@ func TestBridgeInContainerNamespaceFollowsTheContainer(t *testing.T) {
 	exists, err := b.BridgeExists(ctx)
 	if err != nil || exists {
 		t.Fatalf("BridgeExists() = %t, %v, want false for a stopped container", exists, err)
+	}
+}
+
+func TestContainerBridgeRequiresContainerNameSuffix(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	for name, wantErr := range map[string]bool{
+		"br0":        true,
+		"br0|other":  true,
+		"br0|holder": false,
+	} {
+		b := new(bridge)
+		if err := b.Init(&clabtypes.NodeConfig{
+			ShortName: name, Kind: KindName, NetworkMode: "container:holder",
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		err := b.CheckDeploymentConditions(ctx)
+		if wantErr {
+			if err == nil || !strings.Contains(err.Error(), "requires container name as suffix") {
+				t.Fatalf("%s: got error %v, want the suffix requirement", name, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%s: unexpected error: %v", name, err)
+		}
 	}
 }
 

@@ -93,7 +93,7 @@ Check out ["External bridge"](../../lab-examples/ext-bridge.md) lab for a ready-
 
 ## Bridge lifecycle
 
-When the bridge of a bridge node does not exist, `deploy` creates it, brings it up and sets its alias to `containerlab:bridge`. A bridge that already exists, for example one you created to connect the lab to a physical interface, is used as it is.
+When the bridge of a bridge node does not exist, `deploy` creates it, brings it up and sets its alias to `containerlab:bridge`. A bridge that already exists, for example one you created to connect the lab to a physical interface, is brought up when it is down and otherwise used as it is.
 
 Several labs can use the same bridge. Each lab using a bridge containerlab created adds an altname starting with `clab-u-` to the bridge. With labs `br01` and `br02` deployed on bridge `br-clab`:
 

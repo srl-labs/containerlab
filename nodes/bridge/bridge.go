@@ -243,9 +243,10 @@ func (b *bridge) CheckDeploymentConditions(ctx context.Context) error {
 	}
 
 	if strings.HasPrefix(b.Cfg.NetworkMode, "container:") {
-		if b.Cfg.NetworkMode[10:] != b.GetShortName()[len(b.nameWithoutSeparatorSuffix())+1:] {
+		_, suffix, found := strings.Cut(b.GetShortName(), bridgeNodeSep)
+		if holder := b.Cfg.NetworkMode[len("container:"):]; !found || holder != suffix {
 			return fmt.Errorf("container based bridge requires container name as suffix %s != %s",
-				b.Cfg.NetworkMode[10:], b.GetShortName()[len(b.nameWithoutSeparatorSuffix())+1:])
+				holder, suffix)
 		}
 	}
 

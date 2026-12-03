@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -121,9 +122,9 @@ func lookupBridge(name string) (netlink.Link, error) {
 	return link, nil
 }
 
-// ensureHostBridge creates the host bridge name when it does not exist and records lab as a
-// user of the host bridges containerlab created. Bridges created outside of containerlab are
-// left as they are.
+// ensureHostBridge creates the host bridge name when it does not exist, brings it up when it
+// is down and records lab as a user of the host bridges containerlab created. Bridges created
+// outside of containerlab are otherwise left as they are.
 func ensureHostBridge(ctx context.Context, name, lab string) error {
 	return withBridgesLock(func() error {
 		link, err := lookupBridge(name)
@@ -136,6 +137,13 @@ func ensureHostBridge(ctx context.Context, name, lab string) error {
 				return err
 			}
 			log.FromContext(ctx).Info("Created bridge", "name", name)
+		} else if link.Attrs().Flags&net.FlagUp == 0 {
+			// a bridge created outside of containerlab may be down; a port attached to a bridge
+			// that is down does not pass traffic
+			if err := netlink.LinkSetUp(link); err != nil {
+				return fmt.Errorf("failed to bring up bridge %q: %w", name, err)
+			}
+			log.FromContext(ctx).Info("Bringing up existing bridge", "name", name)
 		}
 
 		if link.Attrs().Alias != createdAlias {

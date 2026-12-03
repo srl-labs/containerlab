@@ -92,6 +92,7 @@ Apply attaches to a bridge created outside containerlab
     Should Be Equal As Integers    ${rc}    0
     Host Interface Should Be Attached To Bridge    n1-e2    ${user-bridge-name}
     Bridge Should Be Left Untouched    ${user-bridge-name}
+    Bridge Should Be Up    ${user-bridge-name}
 
 Destroy deletes only the bridge containerlab created
     ${rc}    ${output} =    Run Clab Command
@@ -115,7 +116,7 @@ Setup
     Run    sudo ip link del ${bridge-name}
     Run    sudo ip link del ${user-bridge-name}
     ${rc}    ${output} =    Run And Return Rc And Output
-    ...    sudo ip link add name ${user-bridge-name} type bridge && sudo ip link set ${user-bridge-name} up
+    ...    sudo ip link add name ${user-bridge-name} type bridge
     Log    ${output}
     Should Be Equal As Integers    ${rc}    0
 
