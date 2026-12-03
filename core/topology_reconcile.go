@@ -537,6 +537,7 @@ func (c *CLab) discoverLiveApplyEndpoints(
 			n,
 			nodeName,
 			c.applyKnownEndpointNames(plan, nodeName),
+			plan.legacyEndpointNames(nodeName),
 		)
 		if err != nil {
 			return fmt.Errorf(
@@ -560,6 +561,7 @@ func (c *CLab) validateDesiredEndpointOwnership(
 	ctx context.Context,
 	plan *applyPlan,
 ) error {
+	legacyNames := map[string]map[string]struct{}{}
 	for _, key := range sortedEndpointKeys(plan.desiredEndpointSet) {
 		if _, added := plan.addedNodeSet[key.node]; added {
 			continue
@@ -573,11 +575,19 @@ func (c *CLab) validateDesiredEndpointOwnership(
 			continue
 		}
 
+		names, cached := legacyNames[key.node]
+		if !cached {
+			names = plan.legacyEndpointNames(key.node)
+			legacyNames[key.node] = names
+		}
+		_, allowLegacy := names[key.iface]
+
 		if err := clablinks.ValidateOwnedInterfaceFor(
 			ctx,
 			node,
 			key.node,
 			key.iface,
+			allowLegacy,
 		); err != nil {
 			return fmt.Errorf(
 				"desired endpoint %s cannot be reconciled: %w",
@@ -618,6 +628,37 @@ func (c *CLab) applyKnownEndpointNames(
 	for key := range plan.desiredEndpointSet {
 		if key.node == nodeName {
 			names[key.iface] = struct{}{}
+		}
+	}
+
+	return names
+}
+
+// legacyEndpointNames returns the interfaces of a host namespace node that may carry the
+// ownership marker without the lab name that earlier releases created. Only interfaces this
+// lab deployed qualify, so the marker of another lab's interface on a node of the same name,
+// such as a shared bridge, is not taken for this lab's. Without a deployed baseline the
+// desired interfaces qualify.
+func (p *applyPlan) legacyEndpointNames(nodeName string) map[string]struct{} {
+	if !p.isRootNamespaceNode(nodeName) {
+		return nil
+	}
+
+	names := map[string]struct{}{}
+	if p.state == nil || p.state.Topology == nil {
+		for key := range p.desiredEndpointSet {
+			if key.node == nodeName {
+				names[key.iface] = struct{}{}
+			}
+		}
+		return names
+	}
+
+	for _, linkDef := range p.state.Topology.Links {
+		for _, ep := range linkDef.RawEndpoints() {
+			if ep != nil && ep.Node == nodeName && ep.Iface != "" {
+				names[ep.Iface] = struct{}{}
+			}
 		}
 	}
 

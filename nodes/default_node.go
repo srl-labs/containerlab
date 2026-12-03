@@ -1155,6 +1155,15 @@ func (d *DefaultNode) GetShortName() string {
 	return d.Cfg.ShortName
 }
 
+// OwnershipLab returns the lab name of nodes in the host namespace. Other labs share that
+// namespace, so the ownership markers of these nodes' interfaces include the lab name.
+func (d *DefaultNode) OwnershipLab() string {
+	if d.Cfg == nil || !d.Cfg.IsRootNamespaceBased {
+		return ""
+	}
+	return d.Cfg.Labels[clabconstants.Containerlab]
+}
+
 // DeployEndpoints deploys endpoints associated with the node.
 // The deployment of endpoints is done by deploying a link with the endpoint triggering it.
 func (d *DefaultNode) DeployEndpoints(ctx context.Context) error {
