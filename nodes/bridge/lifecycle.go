@@ -1,0 +1,259 @@
+// Copyright 2026 Nokia
+// Licensed under the BSD 3-Clause License.
+// SPDX-License-Identifier: BSD-3-Clause
+
+package bridge
+
+import (
+	"context"
+	"crypto/sha1"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+
+	"github.com/charmbracelet/log"
+	"github.com/containernetworking/plugins/pkg/ns"
+	clabnodes "github.com/srl-labs/containerlab/nodes"
+	"github.com/vishvananda/netlink"
+	"golang.org/x/sys/unix"
+)
+
+const (
+	// createdAlias is the alias of the bridges containerlab creates. A host bridge without it was
+	// created outside of containerlab and is never deleted.
+	createdAlias = "containerlab:bridge"
+	// userAltNamePrefix starts the altname that each lab using a host bridge containerlab created
+	// puts on the bridge, so that the bridge stays until the last of these labs releases it.
+	userAltNamePrefix = "clab-u-"
+)
+
+var (
+	// bridgesLockPath serializes host bridge creation and deletion across containerlab processes.
+	bridgesLockPath = "/run/lock/clab-bridges.lock"
+	bridgesMu       sync.Mutex
+
+	deleteBridgeFwdRules = deleteIPTablesBridgeFwdRule
+)
+
+// BridgeName returns the name of the bridge device of the bridge node nodeName.
+func BridgeName(nodeName string) string {
+	name, _, _ := strings.Cut(nodeName, bridgeNodeSep)
+	return name
+}
+
+func withBridgesLock(fn func() error) error {
+	bridgesMu.Lock()
+	defer bridgesMu.Unlock()
+
+	if err := os.MkdirAll(filepath.Dir(bridgesLockPath), 0o755); err != nil {
+		return fmt.Errorf("creating bridge lock directory: %w", err)
+	}
+
+	// 0o644 so a non-root caller can co-acquire the lock with a prior root caller.
+	f, err := os.OpenFile(bridgesLockPath, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return fmt.Errorf("opening bridge lock %q: %w", bridgesLockPath, err)
+	}
+	defer f.Close()
+
+	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX); err != nil {
+		return fmt.Errorf("acquiring bridge lock: %w", err)
+	}
+
+	return fn()
+}
+
+func userAltName(lab, bridgeName string) string {
+	sum := sha1.Sum([]byte(lab + "\x00" + bridgeName))
+	return userAltNamePrefix + hex.EncodeToString(sum[:8])
+}
+
+// createBridge creates the bridge name in the current namespace, marks it as created by
+// containerlab and brings it up.
+func createBridge(name string) (netlink.Link, error) {
+	br := &netlink.Bridge{LinkAttrs: netlink.LinkAttrs{Name: name}}
+	if err := netlink.LinkAdd(br); err != nil {
+		return nil, fmt.Errorf("failed to create bridge %q: %w", name, err)
+	}
+
+	link, err := netlink.LinkByName(name)
+	if err != nil {
+		return nil, fmt.Errorf("failed to set up bridge %q: %w", name, err)
+	}
+
+	err = netlink.LinkSetAlias(link, createdAlias)
+	if err == nil {
+		err = netlink.LinkSetUp(link)
+	}
+	if err != nil {
+		_ = netlink.LinkDel(link)
+		return nil, fmt.Errorf("failed to set up bridge %q: %w", name, err)
+	}
+
+	// read the bridge again to see its alias
+	return netlink.LinkByName(name)
+}
+
+// lookupBridge returns the bridge name in the current namespace, or nil when it does not exist.
+func lookupBridge(name string) (netlink.Link, error) {
+	link, err := netlink.LinkByName(name)
+	if _, notfound := err.(netlink.LinkNotFoundError); notfound {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if link.Type() != "bridge" {
+		return nil, fmt.Errorf("interface %q exists and is not a bridge", name)
+	}
+
+	return link, nil
+}
+
+// ensureHostBridge creates the host bridge name when it does not exist and records lab as a
+// user of the host bridges containerlab created. Bridges created outside of containerlab are
+// left as they are.
+func ensureHostBridge(ctx context.Context, name, lab string) error {
+	return withBridgesLock(func() error {
+		link, err := lookupBridge(name)
+		if err != nil {
+			return err
+		}
+
+		if link == nil {
+			if link, err = createBridge(name); err != nil {
+				return err
+			}
+			log.FromContext(ctx).Info("Created bridge", "name", name)
+		}
+
+		if link.Attrs().Alias != createdAlias {
+			return nil
+		}
+
+		altName := userAltName(lab, name)
+		if slices.Contains(link.Attrs().AltNames, altName) {
+			return nil
+		}
+
+		err = netlink.LinkAddAltName(link, altName)
+		if errors.Is(err, syscall.EOPNOTSUPP) {
+			log.FromContext(ctx).Warn(
+				"kernel does not support interface altnames; a bridge containerlab created is "+
+					"deleted once no interfaces are attached, even if other labs still use it",
+				"bridge", name,
+			)
+			return nil
+		}
+
+		return err
+	})
+}
+
+// ReleaseHostBridge removes lab from the users of the host bridge name. A bridge containerlab
+// created is deleted together with its forwarding rules once no other lab uses it and no
+// interface is attached to it.
+func ReleaseHostBridge(ctx context.Context, name, lab string) error {
+	return withBridgesLock(func() error {
+		link, err := lookupBridge(name)
+		if err != nil || link == nil || link.Attrs().Alias != createdAlias {
+			return err
+		}
+
+		altName := userAltName(lab, name)
+		if slices.Contains(link.Attrs().AltNames, altName) {
+			if err := netlink.LinkDelAltName(link, altName); err != nil {
+				return fmt.Errorf("failed to remove lab %q from bridge %q: %w", lab, name, err)
+			}
+		}
+
+		if slices.ContainsFunc(link.Attrs().AltNames, func(alt string) bool {
+			return alt != altName && strings.HasPrefix(alt, userAltNamePrefix)
+		}) {
+			log.FromContext(ctx).Info("Keeping bridge, other labs use it", "name", name)
+			return nil
+		}
+
+		deleted, err := deleteUnusedBridge(ctx, link)
+		if err != nil || !deleted {
+			return err
+		}
+
+		// a rule left behind keeps forwarding for a bridge of the same name created later
+		if err := deleteBridgeFwdRules(ctx, name); err != nil {
+			log.FromContext(ctx).Warn(
+				"failed to delete the forwarding rules of bridge", "name", name, "error", err,
+			)
+		}
+
+		return nil
+	})
+}
+
+// ensureNamespacedBridge creates the bridge name in the namespace of the container hosting it
+// when it does not exist, and brings it up.
+func ensureNamespacedBridge(ctx context.Context, holder clabnodes.Node, name string) error {
+	return holder.ExecFunction(ctx, func(_ ns.NetNS) error {
+		link, err := lookupBridge(name)
+		if err != nil {
+			return err
+		}
+		if link == nil {
+			_, err = createBridge(name)
+			return err
+		}
+
+		return netlink.LinkSetUp(link)
+	})
+}
+
+// DeleteNamespacedBridge deletes the bridge of the bridge node nodeName from the namespace of
+// the container holder when no interface is attached to it.
+func DeleteNamespacedBridge(ctx context.Context, holder clabnodes.Node, nodeName string) error {
+	return holder.ExecFunction(ctx, func(_ ns.NetNS) error {
+		link, err := lookupBridge(BridgeName(nodeName))
+		if err != nil || link == nil {
+			return err
+		}
+
+		_, err = deleteUnusedBridge(ctx, link)
+		return err
+	})
+}
+
+// deleteUnusedBridge deletes the bridge br from the current namespace unless interfaces are
+// attached to it.
+func deleteUnusedBridge(ctx context.Context, br netlink.Link) (bool, error) {
+	links, err := netlink.LinkList()
+	if err != nil {
+		return false, err
+	}
+
+	var ports []string
+	for _, l := range links {
+		if l.Attrs().MasterIndex == br.Attrs().Index {
+			ports = append(ports, l.Attrs().Name)
+		}
+	}
+	if len(ports) > 0 {
+		log.FromContext(ctx).Info(
+			"Keeping bridge, interfaces are attached to it",
+			"name", br.Attrs().Name,
+			"interfaces", strings.Join(ports, ","),
+		)
+		return false, nil
+	}
+
+	if err := netlink.LinkDel(br); err != nil {
+		return false, fmt.Errorf("failed to delete bridge %q: %w", br.Attrs().Name, err)
+	}
+	log.FromContext(ctx).Info("Deleted bridge", "name", br.Attrs().Name)
+
+	return true, nil
+}

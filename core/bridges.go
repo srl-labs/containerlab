@@ -1,0 +1,122 @@
+package core
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/charmbracelet/log"
+	clabnodesbridge "github.com/srl-labs/containerlab/nodes/bridge"
+	clabruntime "github.com/srl-labs/containerlab/runtime"
+	clabtypes "github.com/srl-labs/containerlab/types"
+)
+
+var releaseHostBridge = clabnodesbridge.ReleaseHostBridge
+
+// bridgeDevice is implemented by bridge nodes, which create their bridge when they are deployed.
+type bridgeDevice interface {
+	BridgeExists(ctx context.Context) (bool, error)
+}
+
+func isBridgeNode(topo *clabtypes.Topology, nodeName string) bool {
+	return strings.ToLower(topo.GetNodeKind(nodeName)) == clabnodesbridge.KindName
+}
+
+// isHostBridge reports whether nodeName of topo is a bridge in the host namespace.
+func isHostBridge(topo *clabtypes.Topology, nodeName string) bool {
+	mode := topo.GetNodeNetworkMode(nodeName)
+	return isBridgeNode(topo, nodeName) && (mode == "" || mode == "host")
+}
+
+// releaseHostBridges releases the host bridges of the lab once its nodes are deleted: those of
+// the topology, and those of the deployed topology in the lab state, which may have left the
+// topology since. A destroy limited to some nodes keeps them.
+func (c *CLab) releaseHostBridges(ctx context.Context) {
+	if len(c.nodeFilter) > 0 {
+		return
+	}
+
+	names := map[string]struct{}{}
+	for _, node := range c.Nodes {
+		cfg := node.Config()
+		if cfg != nil && cfg.Kind == clabnodesbridge.KindName && cfg.IsRootNamespaceBased {
+			names[clabnodesbridge.BridgeName(cfg.ShortName)] = struct{}{}
+		}
+	}
+
+	state, err := c.LoadState()
+	if err != nil {
+		log.FromContext(ctx).
+			Warn("Unable to load the bridges recorded in the lab state", "error", err)
+	}
+	if state != nil && state.Topology != nil {
+		for nodeName := range state.Topology.Nodes {
+			if isHostBridge(state.Topology, nodeName) {
+				names[clabnodesbridge.BridgeName(nodeName)] = struct{}{}
+			}
+		}
+	}
+
+	for _, name := range sortedStringSet(names) {
+		if err := releaseHostBridge(ctx, name, c.Config.Name); err != nil {
+			log.FromContext(ctx).Error("Failed to release bridge", "name", name, "error", err)
+		}
+	}
+}
+
+// bridgeMissing reports whether nodeName is a bridge node whose bridge does not exist, e.g.
+// because it was deleted outside of containerlab, so that apply creates it again.
+func (c *CLab) bridgeMissing(ctx context.Context, nodeName string) (bool, error) {
+	br, ok := c.Nodes[nodeName].(bridgeDevice)
+	if !ok {
+		return false, nil
+	}
+
+	exists, err := br.BridgeExists(ctx)
+
+	return !exists, err
+}
+
+// planRemovedBridges records the bridge nodes of the deployed topology that the topology no
+// longer has, with their network mode.
+func (c *CLab) planRemovedBridges(plan *applyPlan) {
+	if plan.state == nil || plan.state.Topology == nil {
+		return
+	}
+
+	for nodeName := range plan.state.Topology.Nodes {
+		_, desired := c.Nodes[nodeName]
+		if desired || !isBridgeNode(plan.state.Topology, nodeName) {
+			continue
+		}
+		plan.removedBridges[nodeName] = plan.state.Topology.GetNodeNetworkMode(nodeName)
+	}
+}
+
+// releaseRemovedBridges releases the bridges of the bridge nodes that left the topology, once
+// the ports of these nodes are deleted.
+func (c *CLab) releaseRemovedBridges(ctx context.Context, plan *applyPlan) error {
+	for _, nodeName := range slices.Sorted(maps.Keys(plan.removedBridges)) {
+		holderName := networkModeContainerTarget(plan.removedBridges[nodeName])
+		if holderName == "" {
+			err := releaseHostBridge(ctx, clabnodesbridge.BridgeName(nodeName), c.Config.Name)
+			if err != nil {
+				return err
+			}
+			continue
+		}
+
+		// a deleted or recreated holder takes the bridge away with its namespace
+		holder, desired := c.Nodes[holderName]
+		if _, recreated := plan.recreatedNodeSet[holderName]; !desired || recreated ||
+			!clabruntime.ContainerHasJoinableNetns(holder.GetContainerStatus(ctx)) {
+			continue
+		}
+		if err := clabnodesbridge.DeleteNamespacedBridge(ctx, holder, nodeName); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}

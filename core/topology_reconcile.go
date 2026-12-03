@@ -50,6 +50,8 @@ type applyPlan struct {
 	state              *LabState
 	parkedNodeSet      map[string]struct{}
 	startNodeSet       map[string]struct{}
+	// removedBridges maps the bridge nodes that left the topology to their network mode.
+	removedBridges map[string]string
 	// nodeChangeReasons explains per node why apply restarts or recreates it,
 	// e.g. "added link" or "config drift: image".
 	nodeChangeReasons map[string]string
@@ -63,7 +65,8 @@ func (p *applyPlan) empty() bool {
 		len(p.restartNodeSet) == 0 &&
 		len(p.linkRestartNodeSet) == 0 &&
 		len(p.addedLinks) == 0 &&
-		len(p.staleEndpoints) == 0
+		len(p.staleEndpoints) == 0 &&
+		len(p.removedBridges) == 0
 }
 
 func newApplyPlan(currentNodes map[string]*runtimeNodeGroup, state *LabState) *applyPlan {
@@ -84,6 +87,7 @@ func newApplyPlan(currentNodes map[string]*runtimeNodeGroup, state *LabState) *a
 		endpointNodes:      map[string]clablinks.Node{},
 		state:              state,
 		nodeChangeReasons:  map[string]string{},
+		removedBridges:     map[string]string{},
 	}
 }
 
@@ -229,6 +233,15 @@ func (c *CLab) planApply(
 
 		if plan.isNewNonContainerNode(nodeName) {
 			plan.addedNodeSet[nodeName] = struct{}{}
+			continue
+		}
+
+		missing, err := c.bridgeMissing(ctx, nodeName)
+		if err != nil {
+			return nil, err
+		}
+		if missing {
+			plan.addedNodeSet[nodeName] = struct{}{}
 		}
 	}
 
@@ -237,6 +250,7 @@ func (c *CLab) planApply(
 			plan.deletedNodeSet[nodeName] = struct{}{}
 		}
 	}
+	c.planRemovedBridges(plan)
 
 	if err := c.checkApplyNetworkModeTargets(plan); err != nil {
 		return nil, err

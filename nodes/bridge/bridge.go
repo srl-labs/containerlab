@@ -11,6 +11,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/containernetworking/plugins/pkg/ns"
+	clabconstants "github.com/srl-labs/containerlab/constants"
 	clabexec "github.com/srl-labs/containerlab/exec"
 	clablinks "github.com/srl-labs/containerlab/links"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
@@ -23,7 +24,10 @@ import (
 	"github.com/vishvananda/netlink"
 )
 
-var kindNames = []string{"bridge"}
+// KindName is the name of the bridge kind.
+const KindName = "bridge"
+
+var kindNames = []string{KindName}
 
 // bridgeNodeSep is a separator used in the bridge name to distinguish
 // bridges attached to different namespaces in the topology.
@@ -85,46 +89,47 @@ func (n *bridge) Deploy(ctx context.Context, dp *clabnodes.DeployParams) error {
 	// store nodes map for later use
 	n.nodesMap = dp.Nodes
 
-	// if the NetworkMode is set, then the bridge is setup within a namespace, so it must be
-	// created.
-	if n.Config().NetworkMode != "" {
-		cntName, err := clabutils.ContainerNameFromNetworkMode(n.Config().NetworkMode)
-		if err != nil {
-			return err
+	var err error
+	if n.containerNs != "" {
+		holder, ok := dp.Nodes[n.containerNs]
+		if !ok {
+			return fmt.Errorf("unable to find node %s", n.containerNs)
 		}
-		err = dp.Nodes[cntName].ExecFunction(ctx, func(nn ns.NetNS) error {
-			// add the bridge
-			err := netlink.LinkAdd(&netlink.Bridge{
-				LinkAttrs: netlink.LinkAttrs{
-					Name: n.nameWithoutSeparatorSuffix(),
-				},
-			})
-			if err != nil {
-				return err
-			}
-			// retrieve link ref
-			netlinkLink, err := netlink.LinkByName(n.nameWithoutSeparatorSuffix())
-			if err != nil {
-				return err
-			}
-			// bring the link up
-			err = netlink.LinkSetUp(netlinkLink)
-			if err != nil {
-				return err
-			}
-			return nil
-		})
-		if err != nil {
-			return err
-		}
+		err = ensureNamespacedBridge(ctx, holder, n.nameWithoutSeparatorSuffix())
+	} else {
+		err = ensureHostBridge(
+			ctx,
+			n.nameWithoutSeparatorSuffix(),
+			n.Cfg.Labels[clabconstants.Containerlab],
+		)
 	}
+	if err != nil {
+		return err
+	}
+
 	n.SetState(clabnodesstate.Deployed)
 	return nil
 }
 
+// CreatesBridge reports that the node creates its bridge when it does not exist, so the bridge
+// does not have to exist when the links are verified.
+func (*bridge) CreatesBridge() bool { return true }
+
+// BridgeExists reports whether the bridge device of the node exists.
+func (n *bridge) BridgeExists(ctx context.Context) (bool, error) {
+	exists := false
+	err := n.ExecFunction(ctx, func(_ ns.NetNS) error {
+		link, err := lookupBridge(n.nameWithoutSeparatorSuffix())
+		exists = link != nil
+		return err
+	})
+
+	return exists, err
+}
+
 func (*bridge) Delete(_ context.Context) error {
-	// we are not deleting iptables rules set up in the post deploy stage
-	// because we can't guarantee that the bridge is not used by another topology.
+	// the host bridge and its forwarding rules are released once the nodes attached to it are
+	// deleted, see ReleaseHostBridge
 	return nil
 }
 
@@ -168,15 +173,11 @@ func (b *bridge) CheckDeploymentConditions(ctx context.Context) error {
 		}
 	}
 
-	// check bridge exists only if host ns
+	// a missing host bridge is created on deploy, an interface of another type is in the way
 	if b.containerNs == "" {
-		err = b.ExecFunction(ctx, func(nn ns.NetNS) error {
-			// check bridge exists
-			_, err = clabutils.BridgeByName(b.nameWithoutSeparatorSuffix())
-			if err != nil {
-				return err
-			}
-			return nil
+		err = b.ExecFunction(ctx, func(_ ns.NetNS) error {
+			_, err := lookupBridge(b.nameWithoutSeparatorSuffix())
+			return err
 		})
 	}
 
@@ -295,27 +296,44 @@ func (b *bridge) installIPTablesBridgeFwdRule(ctx context.Context) (err error) {
 		f.Name(),
 	)
 
-	r := definitions.FirewallRule{
-		Interface: b.nameWithoutSeparatorSuffix(),
-		Direction: definitions.InDirection,
-		Action:    definitions.AcceptAction,
-		Comment:   definitions.ContainerlabComment,
-		Table:     definitions.FilterTable,
-		Chain:     definitions.ForwardChain,
+	for _, r := range bridgeFwdRules(b.nameWithoutSeparatorSuffix()) {
+		if err := f.InstallForwardingRules(ctx, &r); err != nil {
+			return err
+		}
 	}
-	err = f.InstallForwardingRules(ctx, &r)
+
+	return nil
+}
+
+// deleteIPTablesBridgeFwdRule deletes the rules installIPTablesBridgeFwdRule installed for the
+// bridge name.
+func deleteIPTablesBridgeFwdRule(ctx context.Context, name string) error {
+	f, err := firewall.NewFirewallClient(ctx)
 	if err != nil {
 		return err
 	}
 
-	r = definitions.FirewallRule{
-		Interface: b.nameWithoutSeparatorSuffix(),
-		Direction: definitions.OutDirection,
-		Action:    definitions.AcceptAction,
-		Comment:   definitions.ContainerlabComment,
-		Table:     definitions.FilterTable,
-		Chain:     definitions.ForwardChain,
+	for _, r := range bridgeFwdRules(name) {
+		if err := f.DeleteForwardingRules(ctx, &r); err != nil {
+			return err
+		}
 	}
 
-	return f.InstallForwardingRules(ctx, &r)
+	return nil
+}
+
+func bridgeFwdRules(name string) []definitions.FirewallRule {
+	rules := make([]definitions.FirewallRule, 0, 2)
+	for _, direction := range []string{definitions.InDirection, definitions.OutDirection} {
+		rules = append(rules, definitions.FirewallRule{
+			Interface: name,
+			Direction: direction,
+			Action:    definitions.AcceptAction,
+			Comment:   definitions.ContainerlabComment,
+			Table:     definitions.FilterTable,
+			Chain:     definitions.ForwardChain,
+		})
+	}
+
+	return rules
 }
