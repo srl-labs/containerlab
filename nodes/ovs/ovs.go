@@ -516,7 +516,8 @@ func ReleaseBridge(ctx context.Context, name, lab string) error {
 			return fmt.Errorf("list ports of OVS bridge %q: %w (%s)", name, err, ports)
 		}
 		if strings.TrimSpace(string(ports)) != "" {
-			log.FromContext(ctx).Info("Keeping OVS bridge, interfaces are attached to it", "name", name)
+			log.FromContext(ctx).
+				Info("Keeping OVS bridge, interfaces are attached to it", "name", name)
 			return nil
 		}
 

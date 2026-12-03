@@ -382,8 +382,14 @@ func TestL2TransparencyKindSpecificConfig(t *testing.T) {
 	}
 
 	// the same key from defaults is an error for a kind that does not support it
-	_, err = clabnodes.DecodeKindSpecificConfig(r.Kind("other"), "n1", "other",
-		[]clabtypes.KindSpecificConfigEntry{{Key: "l2-transparency", Value: false, From: "defaults"}})
+	_, err = clabnodes.DecodeKindSpecificConfig(
+		r.Kind("other"),
+		"n1",
+		"other",
+		[]clabtypes.KindSpecificConfigEntry{
+			{Key: "l2-transparency", Value: false, From: "defaults"},
+		},
+	)
 	if err == nil || !strings.Contains(err.Error(), "does not support key") {
 		t.Fatalf("unexpected error for a defaults key on another kind: %v", err)
 	}
