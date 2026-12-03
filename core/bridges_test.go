@@ -12,6 +12,7 @@ import (
 	clabconstants "github.com/srl-labs/containerlab/constants"
 	clablinks "github.com/srl-labs/containerlab/links"
 	clabmocksmocknodes "github.com/srl-labs/containerlab/mocks/mocknodes"
+	clabmocksmockruntime "github.com/srl-labs/containerlab/mocks/mockruntime"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
 	clabruntime "github.com/srl-labs/containerlab/runtime"
 	clabtypes "github.com/srl-labs/containerlab/types"
@@ -194,6 +195,86 @@ func TestPlanApplyCreatesMissingBridge(t *testing.T) {
 	}
 	if _, added := plan.addedNodeSet["br1"]; !added {
 		t.Fatal("expected the bridge that does not exist to be created")
+	}
+}
+
+func TestRuntimeNodeGroupsTracksBridgesInContainerNamespaces(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	ctrl := gomock.NewController(t)
+	rt := clabmocksmockruntime.NewMockContainerRuntime(ctrl)
+	rt.EXPECT().ListContainers(gomock.Any(), gomock.Any()).Return(
+		[]clabruntime.GenericContainer{{
+			Names:  []string{"clab-lab-holder"},
+			Labels: map[string]string{clabconstants.NodeName: "holder"},
+		}},
+		nil,
+	)
+
+	nodeWithConfig := func(cfg *clabtypes.NodeConfig) *clabmocksmocknodes.MockNode {
+		node := clabmocksmocknodes.NewMockNode(ctrl)
+		node.EXPECT().Config().Return(cfg).AnyTimes()
+		return node
+	}
+	// an external container hosts a bridge too
+	external := nodeWithConfig(&clabtypes.NodeConfig{SkipUniquenessCheck: true})
+	external.EXPECT().GetContainerStatus(ctx).Return(clabruntime.Running).AnyTimes()
+	c := &CLab{
+		Config: &Config{Name: "lab"},
+		Nodes: map[string]clabnodes.Node{
+			"holder":   nodeWithConfig(&clabtypes.NodeConfig{ShortName: "holder"}),
+			"external": external,
+			"br|holder": nodeWithConfig(&clabtypes.NodeConfig{
+				Kind:        "bridge",
+				NetworkMode: "container:holder",
+			}),
+			"br|external": nodeWithConfig(&clabtypes.NodeConfig{
+				Kind:        "bridge",
+				NetworkMode: "container:external",
+			}),
+			"br|missing": nodeWithConfig(&clabtypes.NodeConfig{
+				Kind:        "bridge",
+				NetworkMode: "container:missing",
+			}),
+		},
+		Runtimes:          map[string]clabruntime.ContainerRuntime{"docker": rt},
+		globalRuntimeName: "docker",
+	}
+
+	groups, err := c.runtimeNodeGroups(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"br|holder", "br|external"} {
+		if group := groups[name]; group == nil || !group.namespaced {
+			t.Fatalf("%s: got group %#v, want a namespaced group", name, group)
+		}
+	}
+	if group := groups["br|missing"]; group != nil {
+		t.Fatalf("bridge in a missing container: got group %#v, want none", group)
+	}
+}
+
+type applyFakeBridgeNSLinkNode struct {
+	applyFakeLinkNode
+}
+
+func (*applyFakeBridgeNSLinkNode) GetLinkEndpointType() clablinks.LinkEndpointType {
+	return clablinks.LinkEndpointTypeBridgeNS
+}
+
+func TestBridgeMasterMismatchChecksBridgesInContainerNamespaces(t *testing.T) {
+	t.Parallel()
+
+	node := &applyFakeBridgeNSLinkNode{applyFakeLinkNode{name: "br01|bp1"}}
+	ep := clablinks.NewEndpointBridge(clablinks.NewEndpointGeneric(node, "c1eth1", nil), false)
+
+	if bridgeMasterMismatch(ep, clablinks.OwnedInterface{MasterName: "br01"}) {
+		t.Fatal("did not expect a port attached to its bridge to mismatch")
+	}
+	if !bridgeMasterMismatch(ep, clablinks.OwnedInterface{}) {
+		t.Fatal("expected a detached port to mismatch")
 	}
 }
 

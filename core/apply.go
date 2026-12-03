@@ -227,10 +227,6 @@ func (c *CLab) apply(
 		return nil, err
 	}
 
-	if err := c.releaseRemovedBridges(ctx, plan); err != nil {
-		return nil, err
-	}
-
 	if err := c.parkRecreatedNodes(ctx, plan); err != nil {
 		return nil, err
 	}
@@ -248,6 +244,12 @@ func (c *CLab) apply(
 	}
 
 	if err := c.removeApplyLinkEndpoints(ctx, plan.addedLinks); err != nil {
+		return nil, err
+	}
+
+	// the ports of removed bridges are gone with their stale endpoints, deleted nodes and the
+	// links moved to other nodes
+	if err := c.releaseRemovedBridges(ctx, plan); err != nil {
 		return nil, err
 	}
 

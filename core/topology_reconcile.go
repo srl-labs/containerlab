@@ -11,6 +11,7 @@ import (
 	clabconstants "github.com/srl-labs/containerlab/constants"
 	clablinks "github.com/srl-labs/containerlab/links"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
+	clabnodesbridge "github.com/srl-labs/containerlab/nodes/bridge"
 	clabnodestailscale "github.com/srl-labs/containerlab/nodes/tailscale"
 	clabruntime "github.com/srl-labs/containerlab/runtime"
 	clabtypes "github.com/srl-labs/containerlab/types"
@@ -107,8 +108,17 @@ func (p *applyPlan) isRootNamespaceNode(nodeName string) bool {
 	return node != nil && node.rootNamespaceBased
 }
 
+func (p *applyPlan) isNamespacedNode(nodeName string) bool {
+	if p == nil {
+		return false
+	}
+	node := p.currentNodes[nodeName]
+	return node != nil && node.namespaced
+}
+
 func (p *applyPlan) isNonContainerNode(nodeName string) bool {
-	return p.isExternallyManaged(nodeName) || p.isRootNamespaceNode(nodeName)
+	return p.isExternallyManaged(nodeName) || p.isRootNamespaceNode(nodeName) ||
+		p.isNamespacedNode(nodeName)
 }
 
 // isNewNonContainerNode reports whether a non-container node (bridge, host,
@@ -916,7 +926,7 @@ func (c *CLab) reconcileNodes(ctx context.Context, plan *applyPlan) error {
 		if _, added := plan.addedNodeSet[nodeName]; added {
 			continue
 		}
-		if plan.isRootNamespaceNode(nodeName) {
+		if plan.isRootNamespaceNode(nodeName) || plan.isNamespacedNode(nodeName) {
 			continue
 		}
 		// Recreated nodes are handled exclusively by the apply pipeline
@@ -991,12 +1001,17 @@ func (p *applyPlan) linkIntact(link clablinks.Link) bool {
 // management network bridge is not resolved are not checked.
 func bridgeMasterMismatch(ep clablinks.Endpoint, live clablinks.OwnedInterface) bool {
 	node := ep.GetNode()
-	if node.GetLinkEndpointType() != clablinks.LinkEndpointTypeBridge ||
-		clablinks.IsUnresolvedMgmtBridgeEndpoint(ep) {
-		return false
+	switch node.GetLinkEndpointType() {
+	case clablinks.LinkEndpointTypeBridgeNS:
+		return live.MasterName != clabnodesbridge.BridgeName(node.GetShortName())
+	case clablinks.LinkEndpointTypeBridge:
+		if clablinks.IsUnresolvedMgmtBridgeEndpoint(ep) {
+			return false
+		}
+		return live.MasterName != node.GetShortName()
 	}
 
-	return live.MasterName != node.GetShortName()
+	return false
 }
 
 func (p *applyPlan) deployNodeNames() []string {

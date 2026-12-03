@@ -111,12 +111,50 @@ func (n *bridge) Deploy(ctx context.Context, dp *clabnodes.DeployParams) error {
 	return nil
 }
 
+// SetTopologyNodes gives a bridge in the namespace of a container access to the container before
+// the bridge is deployed, e.g. when apply inspects a running lab.
+func (n *bridge) SetTopologyNodes(nodes map[string]clabnodes.Node) {
+	n.nodesMap = nodes
+}
+
+// GetContainerStatus returns the status of the container whose namespace has the bridge. A host
+// bridge has no container.
+func (n *bridge) GetContainerStatus(ctx context.Context) clabruntime.ContainerStatus {
+	if n.containerNs == "" {
+		return n.DefaultNode.GetContainerStatus(ctx)
+	}
+	holder, ok := n.nodesMap[n.containerNs]
+	if !ok {
+		return clabruntime.NotFound
+	}
+
+	return holder.GetContainerStatus(ctx)
+}
+
+// LinkApplyMode is live: ports are attached to and detached from a running bridge.
+func (*bridge) LinkApplyMode(context.Context) clabnodes.LinkApplyMode {
+	return clabnodes.LinkApplyModeLive
+}
+
+// ParkEndpoints is a noop: the ports of a bridge in the namespace of a container are parked
+// with the interfaces of the container when apply recreates it.
+func (*bridge) ParkEndpoints(context.Context) error { return nil }
+
+// RestoreEndpoints is a noop, the container restores the ports of the bridge with its
+// interfaces. PostDeploy attaches them to the bridge again.
+func (*bridge) RestoreEndpoints(context.Context) error { return nil }
+
 // CreatesBridge reports that the node creates its bridge when it does not exist, so the bridge
 // does not have to exist when the links are verified.
 func (*bridge) CreatesBridge() bool { return true }
 
-// BridgeExists reports whether the bridge device of the node exists.
+// BridgeExists reports whether the bridge device of the node exists. The bridge in the
+// namespace of a container that is not running is gone with the namespace.
 func (n *bridge) BridgeExists(ctx context.Context) (bool, error) {
+	if n.containerNs != "" && !clabruntime.ContainerHasJoinableNetns(n.GetContainerStatus(ctx)) {
+		return false, nil
+	}
+
 	exists := false
 	err := n.ExecFunction(ctx, func(_ ns.NetNS) error {
 		link, err := lookupBridge(n.nameWithoutSeparatorSuffix())
@@ -140,9 +178,47 @@ func (b *bridge) DeleteNetnsSymlink(context.Context) (err error) { return nil }
 
 func (b *bridge) PostDeploy(ctx context.Context, _ *clabnodes.PostDeployParams) error {
 	if b.containerNs != "" {
-		return nil
+		return b.attachRestoredPorts(ctx)
 	}
 	return b.installIPTablesBridgeFwdRule(ctx)
+}
+
+// attachRestoredPorts attaches the ports of a bridge in the namespace of a container that are
+// not attached to it, which is the case for the ports apply restores after recreating the
+// container.
+func (b *bridge) attachRestoredPorts(ctx context.Context) error {
+	return b.ExecFunction(ctx, func(_ ns.NetNS) error {
+		br, err := netlink.LinkByName(b.nameWithoutSeparatorSuffix())
+		if err != nil {
+			return err
+		}
+
+		for _, ep := range b.GetEndpoints() {
+			port, err := netlink.LinkByName(clabutils.SanitizeInterfaceName(ep.GetIfaceName()))
+			if _, notfound := err.(netlink.LinkNotFoundError); notfound {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if port.Attrs().MasterIndex == br.Attrs().Index ||
+				!clablinks.HasOwnershipAltNameFor(port, b.GetShortName(), ep.GetIfaceName()) {
+				continue
+			}
+
+			if err := netlink.LinkSetMaster(port, br); err != nil {
+				return fmt.Errorf("failed to attach %q to bridge %q: %w",
+					ep.GetIfaceName(), b.nameWithoutSeparatorSuffix(), err)
+			}
+			if err := netlink.LinkSetUp(port); err != nil {
+				return err
+			}
+			log.FromContext(ctx).Info("Attached restored port to bridge",
+				"node", b.GetShortName(), "port", ep.GetIfaceName())
+		}
+
+		return nil
+	})
 }
 
 func (b *bridge) GetNSPath(ctx context.Context) (string, error) {

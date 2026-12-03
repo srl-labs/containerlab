@@ -11,6 +11,8 @@ import (
 
 	"github.com/containernetworking/plugins/pkg/ns"
 	clabmocksmocknodes "github.com/srl-labs/containerlab/mocks/mocknodes"
+	clabnodes "github.com/srl-labs/containerlab/nodes"
+	clabruntime "github.com/srl-labs/containerlab/runtime"
 	"github.com/vishvananda/netlink"
 	"github.com/vishvananda/netns"
 	"go.uber.org/mock/gomock"
@@ -218,6 +220,25 @@ func TestNamespacedBridgeLifecycle(t *testing.T) {
 	}
 	if _, err := netlink.LinkByName("br-ns"); err == nil {
 		t.Fatal("expected the bridge without ports to be deleted")
+	}
+}
+
+func TestBridgeInContainerNamespaceFollowsTheContainer(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	holder := clabmocksmocknodes.NewMockNode(gomock.NewController(t))
+	holder.EXPECT().GetContainerStatus(ctx).Return(clabruntime.Stopped).AnyTimes()
+
+	b := &bridge{containerNs: "holder"}
+	b.SetTopologyNodes(map[string]clabnodes.Node{"holder": holder})
+
+	if got := b.GetContainerStatus(ctx); got != clabruntime.Stopped {
+		t.Fatalf("status = %s, want the status of the container", got)
+	}
+	exists, err := b.BridgeExists(ctx)
+	if err != nil || exists {
+		t.Fatalf("BridgeExists() = %t, %v, want false for a stopped container", exists, err)
 	}
 }
 

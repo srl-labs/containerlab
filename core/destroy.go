@@ -641,7 +641,7 @@ func (c *CLab) deleteApplyNodes(ctx context.Context, plan *applyPlan) error {
 		if runtimeNode == nil {
 			return fmt.Errorf("runtime node %q not found", nodeName)
 		}
-		if runtimeNode.external || runtimeNode.rootNamespaceBased {
+		if runtimeNode.external || runtimeNode.rootNamespaceBased || runtimeNode.namespaced {
 			continue
 		}
 		if len(runtimeNode.containers) > 0 &&
@@ -662,7 +662,7 @@ func (c *CLab) deleteApplyNodes(ctx context.Context, plan *applyPlan) error {
 
 	for _, nodeName := range nodeNames {
 		runtimeNode := plan.currentNodes[nodeName]
-		if runtimeNode.external || runtimeNode.rootNamespaceBased {
+		if runtimeNode.external || runtimeNode.rootNamespaceBased || runtimeNode.namespaced {
 			continue
 		}
 
