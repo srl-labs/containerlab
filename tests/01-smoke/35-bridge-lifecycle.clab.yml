@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=../../schemas/clab.schema.json
+# Copyright 2026 Nokia
+# Licensed under the BSD 3-Clause License.
+# SPDX-License-Identifier: BSD-3-Clause
+
+# Lifecycle of host bridges: br-35-life is created and deleted by containerlab,
+# br-35-user is created by the test and must be left alone.
+#
+# Template parameters (given via --vars):
+#   .noBridge   - drop br-35-life and its link
+#   .userBridge - add br-35-user and its link
+
+name: bridge-lifecycle
+
+topology:
+  nodes:
+    n1:
+      kind: linux
+      image: alpine:3
+      cmd: tail -f /dev/null
+{{- if not .noBridge }}
+    br-35-life:
+      kind: bridge
+{{- end }}
+{{- if .userBridge }}
+    br-35-user:
+      kind: bridge
+{{- end }}
+
+  links:
+{{- if not .noBridge }}
+    - endpoints: ["n1:eth1", "br-35-life:n1-e1"]
+{{- end }}
+{{- if .userBridge }}
+    - endpoints: ["n1:eth2", "br-35-user:n1-e2"]
+{{- end }}

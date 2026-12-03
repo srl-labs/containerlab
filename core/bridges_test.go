@@ -139,6 +139,45 @@ func TestDestroyLabWithoutContainersReleasesHostBridges(t *testing.T) {
 	}
 }
 
+func TestDestroyAllReleasesHostBridgesOfEveryLab(t *testing.T) {
+	registerDestroyTestRuntime()
+	withTestHostsFiles(t, t.TempDir())
+	released := captureReleasedBridges(t)
+
+	behavior := &destroyTestBehavior{listEmptyAfterFirst: true}
+	for _, lab := range []string{"alla", "allb"} {
+		topo, labDir := writeBridgeLab(t, lab)
+		behavior.containers = append(behavior.containers, clabruntime.GenericContainer{
+			Names: []string{"clab-" + lab + "-n1"},
+			Labels: map[string]string{
+				clabconstants.TopoFile:   topo,
+				clabconstants.NodeLabDir: filepath.Join(labDir, "n1"),
+			},
+		})
+	}
+	setDestroyTestBehavior(t, behavior)
+
+	c, err := NewContainerLab(
+		WithTimeout(time.Minute),
+		WithRuntime("destroytest", &clabruntime.RuntimeConfig{}),
+		WithSkippedBindsPathsCheck(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Destroy(
+		context.Background(), WithDestroyAll(), WithDestroyMaxWorkers(1),
+	); err != nil {
+		t.Fatalf("destroy failed: %v", err)
+	}
+
+	slices.Sort(*released)
+	want := []string{"alla/br-old", "alla/br-topo", "allb/br-old", "allb/br-topo"}
+	if !slices.Equal(*released, want) {
+		t.Fatalf("released bridges = %v, want %v", *released, want)
+	}
+}
+
 func TestFilteredDestroyKeepsHostBridges(t *testing.T) {
 	got := destroyBridgeLab(t, "brflt", true, WithDestroyNodeFilter([]string{"n1"}))
 	if len(got) != 0 {
