@@ -107,11 +107,16 @@ Containerlab sets `group_fwd_mask 0x400d` on each port it attaches to a bridge, 
 
 The mask is set on the ports and not on the bridge, because the kernel rejects the STP and LACP bits on the bridge, and because the bridge, which may have been created outside of containerlab, is left as it is. A frame is forwarded only when the port it enters the bridge through has the bit set, so a port that containerlab did not attach keeps the bridge's default behavior. The mask applies to the ports of the lab on bridges in the host namespace and on bridges in container namespaces alike.
 
-To stop containerlab from forwarding any of these protocols, set `CLAB_BRIDGE_GROUP_FWD=disable` for the `deploy` command. The setting is all or nothing, there is no per-protocol switch:
+The forwarding is set with the `l2-transparency` key, which defaults to `true`. It is all or nothing, there is no per-protocol switch. To turn it off for all bridge nodes of a topology, set it under `kinds`:
 
-```bash
-CLAB_BRIDGE_GROUP_FWD=disable containerlab deploy -t topo.clab.yml
+```yaml
+topology:
+  kinds:
+    bridge:
+      l2-transparency: false
 ```
+
+Set it under `nodes` to change one bridge node. The same key works for the [ovs-bridge](ovs-bridge.md#layer-2-control-frames) kind, and the [differences between the two kinds](ovs-bridge.md#differences-from-the-linux-bridge) are documented there. Setting it under `defaults` applies it to every node in the topology, which only works when all nodes are bridges, because a key the node's kind does not support is an error.
 
 The mask is a property of the port, so it is gone with the port. Ports that are not attached by containerlab keep the mask you set on them.
 

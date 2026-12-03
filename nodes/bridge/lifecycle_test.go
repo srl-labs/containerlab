@@ -340,21 +340,51 @@ func TestAttachPortSetsGroupFwdMask(t *testing.T) {
 		}
 	}
 
-	if err := attachPort(ctx, mustLink(t, "p1"), mustLink(t, "br-user")); err != nil {
+	if err := attachPort(ctx, mustLink(t, "p1"), mustLink(t, "br-user"), true); err != nil {
 		t.Fatal(err)
 	}
 	if got := portGroupFwdMask(t, "p1"); got != "0x400d" {
 		t.Fatalf("port group_fwd_mask %s, want 0x400d", got)
 	}
 
-	t.Setenv(groupFwdEnvVar, "disable")
-	if err := attachPort(ctx, mustLink(t, "p2"), mustLink(t, "br-user")); err != nil {
+	if err := attachPort(ctx, mustLink(t, "p2"), mustLink(t, "br-user"), false); err != nil {
 		t.Fatal(err)
 	}
 	if got := portGroupFwdMask(t, "p2"); got != "0" {
-		t.Fatalf("port group_fwd_mask %s with %s=disable, want 0", got, groupFwdEnvVar)
+		t.Fatalf("port group_fwd_mask %s with l2-transparency false, want 0", got)
 	}
 	if mask := mustLink(t, "br-user").(*netlink.Bridge).GroupFwdMask; mask != nil && *mask != 0 {
 		t.Fatalf("bridge group_fwd_mask %#x, want it untouched", *mask)
+	}
+}
+
+func TestL2TransparencyKindSpecificConfig(t *testing.T) {
+	if !kindSpecificConfig.Of(&clabtypes.NodeConfig{}).L2Transparency {
+		t.Fatal("l2-transparency is not on by default")
+	}
+
+	r := clabnodes.NewNodeRegistry()
+	Register(r)
+	if err := r.Register([]string{"other"}, func() clabnodes.Node { return nil }, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	// a key set under kinds.bridge turns the forwarding off for the bridge kind
+	got, err := clabnodes.DecodeKindSpecificConfig(r.Kind(KindName), "br1", KindName,
+		[]clabtypes.KindSpecificConfigEntry{
+			{Key: "l2-transparency", Value: false, From: "kinds.bridge"},
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.(*KindSpecificConfig).L2Transparency {
+		t.Fatal("l2-transparency false was not applied")
+	}
+
+	// the same key from defaults is an error for a kind that does not support it
+	_, err = clabnodes.DecodeKindSpecificConfig(r.Kind("other"), "n1", "other",
+		[]clabtypes.KindSpecificConfigEntry{{Key: "l2-transparency", Value: false, From: "defaults"}})
+	if err == nil || !strings.Contains(err.Error(), "does not support key") {
+		t.Fatalf("unexpected error for a defaults key on another kind: %v", err)
 	}
 }

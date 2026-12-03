@@ -585,6 +585,11 @@
                     "description": "Use the default mgmt gRPC server for EDA instead of a dedicated eda-mgmt server (nokia_srlinux kind).",
                     "markdownDescription": "Use the default `mgmt` gRPC server for EDA instead of a dedicated `eda-mgmt` server. A [kind-specific config](https://containerlab.dev/manual/nodes/#kind-specific-config) key of the `nokia_srlinux` kind"
                 },
+                "l2-transparency": {
+                    "type": "boolean",
+                    "description": "Forward layer 2 control frames (STP, 802.1X, LACP, EFM-OAM, ESMC, LLDP), defaults to true (bridge and ovs-bridge kinds).",
+                    "markdownDescription": "Forward layer 2 control frames (STP, 802.1X, LACP, EFM-OAM, ESMC, LLDP), defaults to `true`. A [kind-specific config](https://containerlab.dev/manual/nodes/#kind-specific-config) key of the `bridge` and `ovs-bridge` kinds"
+                },
                 "port-count": {
                     "type": "integer",
                     "minimum": 1,

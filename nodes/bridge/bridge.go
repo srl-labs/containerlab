@@ -41,12 +41,28 @@ const (
 // Register registers the node in the NodeRegistry.
 func Register(r *clabnodes.NodeRegistry) {
 	generateNodeAttributes := clabnodes.NewGenerateNodeAttributes(generateable, generateIfFormat)
-	nrea := clabnodes.NewNodeRegistryEntryAttributes(nil, generateNodeAttributes, nil)
+	nrea := clabnodes.NewNodeRegistryEntryAttributes(nil, generateNodeAttributes, nil).
+		WithKindSpecificConfig(kindSpecificConfig)
 
 	r.Register(kindNames, func() clabnodes.Node {
 		return new(bridge)
 	}, nrea)
 }
+
+// KindSpecificConfig is the bridge kind-specific config, set as keys on the node definition.
+type KindSpecificConfig struct {
+	// L2Transparency lets the bridge ports forward layer 2 control frames, such as STP, LACP,
+	// LLDP and 802.1X. Defaults to true.
+	L2Transparency bool `yaml:"l2-transparency" json:"l2-transparency"`
+}
+
+// SetDefaults implements clabnodes.KindSpecificConfigDefaulter.
+func (c *KindSpecificConfig) SetDefaults() { c.L2Transparency = true }
+
+var kindSpecificConfig clabnodes.KindSpecificConfigSpec[KindSpecificConfig]
+
+// kindSpecificCfg returns the kind-specific config of the bridge.
+func (b *bridge) kindSpecificCfg() *KindSpecificConfig { return kindSpecificConfig.Of(b.Cfg) }
 
 type bridge struct {
 	clabnodes.DefaultNode
@@ -206,7 +222,7 @@ func (b *bridge) attachRestoredPorts(ctx context.Context) error {
 				continue
 			}
 
-			if err := attachPort(ctx, port, br); err != nil {
+			if err := attachPort(ctx, port, br, b.kindSpecificCfg().L2Transparency); err != nil {
 				return fmt.Errorf("failed to attach %q to bridge %q: %w",
 					ep.GetIfaceName(), b.nameWithoutSeparatorSuffix(), err)
 			}
@@ -315,7 +331,7 @@ func (b *bridge) addLinkToContainerNamespace(
 		}
 
 		// assign the bridge to the link as master
-		err = attachPort(ctx, movedLink, br)
+		err = attachPort(ctx, movedLink, br, b.kindSpecificCfg().L2Transparency)
 		if err != nil {
 			return err
 		}
@@ -344,7 +360,7 @@ func (b *bridge) addLinkToContainerHost(
 	}
 
 	// assign the bridge to the link as master
-	err = attachPort(ctx, link, br)
+	err = attachPort(ctx, link, br, b.kindSpecificCfg().L2Transparency)
 	if err != nil {
 		return err
 	}

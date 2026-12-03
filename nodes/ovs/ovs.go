@@ -37,16 +37,35 @@ var clabAutoPort = regexp.MustCompile(`^clab-[0-9a-f]{8}$`)
 
 var kindNames = []string{"ovs-bridge"}
 
+// KindSpecificConfig is the ovs-bridge kind-specific config, set as keys on the node definition.
+type KindSpecificConfig struct {
+	// L2Transparency makes the bridge forward layer 2 control frames by setting
+	// other_config:forward-bpdu on the bridge at deploy. The setting is bridge-wide and stays after
+	// destroy. Defaults to true.
+	L2Transparency bool `yaml:"l2-transparency" json:"l2-transparency"`
+}
+
+// SetDefaults implements clabnodes.KindSpecificConfigDefaulter.
+func (c *KindSpecificConfig) SetDefaults() { c.L2Transparency = true }
+
+var kindSpecificConfig clabnodes.KindSpecificConfigSpec[KindSpecificConfig]
+
 // Register registers the node in the NodeRegistry.
 func Register(r *clabnodes.NodeRegistry) {
+	nrea := clabnodes.NewNodeRegistryEntryAttributes(nil, nil, nil).
+		WithKindSpecificConfig(kindSpecificConfig)
+
 	r.Register(kindNames, func() clabnodes.Node {
 		return new(ovs)
-	}, nil)
+	}, nrea)
 }
 
 type ovs struct {
 	clabnodes.DefaultNode
 }
+
+// kindSpecificCfg returns the kind-specific config of the ovs-bridge node.
+func (n *ovs) kindSpecificCfg() *KindSpecificConfig { return kindSpecificConfig.Of(n.Cfg) }
 
 func (n *ovs) Init(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption) error {
 	// Init DefaultNode
@@ -81,6 +100,14 @@ func (n *ovs) CheckDeploymentConditions(_ context.Context) error {
 }
 
 func (n *ovs) Deploy(_ context.Context, _ *clabnodes.DeployParams) error {
+	if n.kindSpecificCfg().L2Transparency {
+		out, err := ovsVsctl("set", "Bridge", n.Cfg.ShortName, "other_config:forward-bpdu=true")
+		if err != nil {
+			return fmt.Errorf("set forward-bpdu on OVS bridge %q: %w (%s)",
+				n.Cfg.ShortName, err, out)
+		}
+	}
+
 	n.SetState(clabnodesstate.Deployed)
 	return nil
 }

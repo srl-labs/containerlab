@@ -6,17 +6,12 @@ package bridge
 
 import (
 	"context"
-	"os"
 
 	"github.com/charmbracelet/log"
 	"github.com/vishvananda/netlink"
 )
 
 const (
-	// groupFwdEnvVar set to "disable" stops containerlab from setting the group_fwd_mask of the
-	// bridge ports it attaches.
-	groupFwdEnvVar = "CLAB_BRIDGE_GROUP_FWD"
-
 	// groupFwdMask has the bits of the link-local addresses 01:80:c2:00:00:0N that a Linux
 	// bridge consumes instead of forwarding, and that the kernel lets a bridge port forward:
 	// STP (N=0, bit 0x1), 802.1X PAE (N=3, bit 0x8), slow protocols such as LACP, EFM-OAM and
@@ -24,16 +19,16 @@ const (
 	groupFwdMask uint16 = 0x400d
 )
 
-// attachPort attaches port to the bridge br and lets the port forward the layer 2 control
-// frames of groupFwdMask, unless that is disabled by groupFwdEnvVar. The mask is set on the
-// ports rather than on the bridge, since the kernel only accepts the STP and LACP bits on
-// ports, and the bridge itself, which may exist outside of containerlab, stays as it is.
-func attachPort(ctx context.Context, port, br netlink.Link) error {
+// attachPort attaches port to the bridge br and, when l2Transparency is set, lets the port
+// forward the layer 2 control frames of groupFwdMask. The mask is set on the ports rather than on
+// the bridge, since the kernel only accepts the STP and LACP bits on ports, and the bridge itself,
+// which may exist outside of containerlab, stays as it is.
+func attachPort(ctx context.Context, port, br netlink.Link, l2Transparency bool) error {
 	if err := netlink.LinkSetMaster(port, br); err != nil {
 		return err
 	}
 
-	if os.Getenv(groupFwdEnvVar) == "disable" {
+	if !l2Transparency {
 		return nil
 	}
 

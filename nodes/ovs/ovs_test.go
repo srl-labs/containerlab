@@ -9,6 +9,7 @@ import (
 
 	goOvs "github.com/digitalocean/go-openvswitch/ovs"
 	clablinks "github.com/srl-labs/containerlab/links"
+	clabnodes "github.com/srl-labs/containerlab/nodes"
 	clabtypes "github.com/srl-labs/containerlab/types"
 	"github.com/vishvananda/netlink"
 )
@@ -189,4 +190,26 @@ func dataPorts(t *testing.T, bridge string) []string {
 	}
 
 	return data
+}
+
+func TestL2TransparencyKindSpecificConfig(t *testing.T) {
+	t.Parallel()
+
+	if !kindSpecificConfig.Of(&clabtypes.NodeConfig{}).L2Transparency {
+		t.Fatal("l2-transparency is not on by default")
+	}
+
+	r := clabnodes.NewNodeRegistry()
+	Register(r)
+
+	got, err := clabnodes.DecodeKindSpecificConfig(r.Kind("ovs-bridge"), "myovs", "ovs-bridge",
+		[]clabtypes.KindSpecificConfigEntry{
+			{Key: "l2-transparency", Value: false, From: "kinds.ovs-bridge"},
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.(*KindSpecificConfig).L2Transparency {
+		t.Fatal("l2-transparency false was not applied")
+	}
 }
