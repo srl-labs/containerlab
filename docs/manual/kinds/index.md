@@ -82,6 +82,7 @@ Within each predefined kind, we store the necessary information that is used to 
 | **Check Point Cloudguard** | [`checkpoint_cloudguard`](checkpoint_cloudguard.md) | supported |    VM     |
 | **Ciena SAOS 10**          | [`ciena_saos`](ciena_saos.md)                   | supported |    VM     |
 | **6WIND VSR**              | [`6wind_vsr`](6wind_vsr.md)                         | supported | container |
+| **Nokia cVSR**             | [`nokia_cvsr`](nokia_cvsr.md)                       | supported | container |
 | **Keysight ixia-c-one**    | [`keysight_ixia-c-one`](keysight_ixia-c-one.md)     | supported | container |
 | **Spirent TestCenter**     | [`spirent_stc`](spirent_stc.md)                     | supported | container |
 | **RtBrick BNG Blaster**    | [`rtbrick_bngblaster`](rtbrick_bngblaster.md)       | supported | container |

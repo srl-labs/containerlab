@@ -290,6 +290,7 @@
                         "veesix_osvbng",
                         "rtbrick_bngblaster",
                         "bngblaster",
+                        "nokia_cvsr",
                         "ostinato",
                         "plvision_sonic"
                     ]
@@ -4184,6 +4185,16 @@
                             ]
                         },
                         "rtbrick_bngblaster": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/node-config"
+                                },
+                                {
+                                    "$ref": "#/definitions/kind-specific-config-other"
+                                }
+                            ]
+                        },
+                        "nokia_cvsr": {
                             "allOf": [
                                 {
                                     "$ref": "#/definitions/node-config"

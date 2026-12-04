@@ -46,6 +46,7 @@ import (
 	clabnodessrl "github.com/srl-labs/containerlab/nodes/srl"
 	clabnodessros "github.com/srl-labs/containerlab/nodes/sros"
 	clabnodestailscale "github.com/srl-labs/containerlab/nodes/tailscale"
+	clabnodesnokia_cvsr "github.com/srl-labs/containerlab/nodes/nokia_cvsr"
 	clabnodesveesix_osvbng "github.com/srl-labs/containerlab/nodes/veesix_osvbng"
 	clabnodesvr_aoscx "github.com/srl-labs/containerlab/nodes/vr_aoscx"
 	clabnodesvr_c8000v "github.com/srl-labs/containerlab/nodes/vr_c8000v"
@@ -136,6 +137,7 @@ func (c *CLab) RegisterNodes() { //nolint:funlen
 	clabnodescjunosevolved.Register(c.Reg)
 	clabnodesarrcus_arcos.Register(c.Reg)
 	clabnodesveesix_osvbng.Register(c.Reg)
+	clabnodesnokia_cvsr.Register(c.Reg)
 	clabnodesspirent_stc.Register(c.Reg)
 	clabnodesrtbrick_bngblaster.Register(c.Reg)
 	clabnodesplvision_sonic.Register(c.Reg)

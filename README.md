@@ -34,6 +34,7 @@ Containerlab focuses on the containerized Network Operating Systems which are ty
 * [RtBrick BNG Blaster](https://containerlab.dev/manual/kinds/rtbrick_bngblaster/)
 * [veesix osvbng](https://containerlab.dev/manual/kinds/veesix_osvbng/)
 * [6WIND VSR](https://containerlab.dev/manual/kinds/6wind_vsr/)
+* [Nokia cVSR](https://containerlab.dev/manual/kinds/nokia_cvsr/)
 * [FD.io VPP](https://containerlab.dev/manual/kinds/fdio_vpp/)
 * [VyOS Networks VyOS](https://containerlab.dev/manual/kinds/vyosnetworks_vyos/)
 * [Arrcus ArcOS](https://containerlab.dev/manual/kinds/arrcus_arcos/)
