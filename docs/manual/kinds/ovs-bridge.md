@@ -12,22 +12,37 @@ Similar to [linux bridge](bridge.md) capability, containerlab allows to connect 
 
 ## Bridge lifecycle
 
-When the Ovs bridge of a node does not exist, `deploy` creates it and records the lab as a user of it. A bridge that already exists is used as it is, and containerlab never deletes it.
+When the Ovs bridge of a node does not exist, `deploy` creates it and marks it with the `external_ids` key `containerlab-bridge`. A bridge that already exists is used as it is: containerlab does not change it and never deletes it.
 
-Several labs can use the same bridge. Each lab adds an `external_ids` key `clab-u-<hash>` to the bridge, and `destroy` removes it. Containerlab deletes the bridge when it created the bridge, no other lab uses it and no port is attached to it. A bridge deleted this way takes its ports and its layer 2 setting with it. A destroy with `--node-filter` keeps the bridges.
+Several labs can use the same bridge. Each lab using a bridge containerlab created adds an `external_ids` key `clab-u-<hash>` to the bridge, and `destroy` removes it. Containerlab deletes the bridge when it created the bridge, no other lab uses it and no port with a network device is attached to it. A port whose device is gone, such as the port a removed link leaves in the database, does not keep the bridge. A bridge deleted this way takes its ports and its layer 2 setting with it. `apply` releases the bridge of a node removed from the topology in the same way. A destroy with `--node-filter` keeps the bridges.
+
+`deploy` needs a running Open vSwitch on the host, and fails before it creates any node when `ovs-vsctl` does not answer.
 
 ## Layer 2 control frames
 
-By default containerlab sets `other_config:forward-bpdu=true` on the Ovs bridge when it deploys a lab, so layer 2 control frames such as STP, LACP, LLDP and 802.1X pass between the nodes connected to the bridge. The setting is bridge-wide, so it also applies to ports not attached by containerlab.
+Containerlab sets `other_config:forward-bpdu=true` on the Ovs bridges it creates, so layer 2 control frames such as STP, LACP, LLDP and 802.1X pass between the nodes connected to the bridge.
 
-Set `l2-transparency: false` for the node to leave the bridge untouched:
+The setting is bridge-wide: it also applies to the ports containerlab does not attach, and it stays on the bridge after `destroy`. For this reason a bridge that already exists is left as it is, unless you ask for the setting with the `l2-transparency` key:
+
+| `l2-transparency` | Bridge containerlab creates | Bridge that already exists |
+|---|---|---|
+| not set | `forward-bpdu` is set | Left as it is |
+| `true` | `forward-bpdu` is set | `forward-bpdu` is set, and stays after `destroy` |
+| `false` | Left as it is | Left as it is |
+
+For example, to forward layer 2 control frames on a bridge you created:
 
 ```yaml
 topology:
-  kinds:
-    ovs-bridge:
-      l2-transparency: false
+  nodes:
+    myovs:
+      kind: ovs-bridge
+      l2-transparency: true
 ```
+
+Containerlab never unsets `forward-bpdu`: `l2-transparency: false` leaves a bridge that has the setting as it is.
+
+The key is read when the bridge node is deployed. `deploy` and `apply` reject a change of the key in a deployed lab, because a bridge node has no container to recreate. Run `containerlab deploy --reconfigure` to redeploy the lab with the new value.
 
 ### Differences from the Linux bridge
 
@@ -36,6 +51,7 @@ Both kinds forward layer 2 control frames when `l2-transparency` is on, but they
 | | [Linux bridge](bridge.md#layer-2-control-frames) | Ovs bridge |
 |---|---|---|
 | Bridge creation | Created by containerlab when missing | Created by containerlab when missing |
+| Without the `l2-transparency` key | On, for the ports containerlab attaches to any bridge | On for the bridges containerlab creates, a bridge that already exists is left as it is |
 | With `l2-transparency` on | Ports containerlab attaches get `group_fwd_mask 0x400d`, which forwards STP, 802.1X, LACP, EFM-OAM, ESMC and LLDP | Bridge gets `other_config:forward-bpdu=true`, which forwards every reserved address |
 | With `l2-transparency` off | STP BPDUs pass while STP is off on the bridge, LACP, LLDP and 802.1X are dropped | Every reserved address is dropped |
 | Pause frames (`01:80:c2:00:00:01`) | Never forwarded, the kernel refuses the mask bit | Forwarded |

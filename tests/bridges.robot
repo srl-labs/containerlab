@@ -69,6 +69,32 @@ Host Interface Should Be Attached To Bridge
     Should Contain    ${output}    master ${bridge}
     Should Contain    ${output}    state UP
 
+Bridge Port Group Forward Mask Should Be
+    [Documentation]    The group_fwd_mask of a port of a host bridge, which is 0x400d when the port
+    ...    forwards layer 2 control frames and 0x0 when it does not.
+    [Arguments]    ${interface}    ${mask}
+    ${rc}    ${output} =    Run And Return Rc And Output
+    ...    cat /sys/class/net/${interface}/brport/group_fwd_mask
+    Log    ${output}
+    Should Be Equal As Integers    ${rc}    0
+    Should Be Equal As Strings    ${output}    ${mask}
+
+Mark Host Interface As Deployed By An Earlier Release
+    [Documentation]    Replaces the ownership marker of a port of a host bridge node with the one
+    ...    earlier releases gave it. That marker has no lab name, so the labs with a bridge node
+    ...    of the same name share it. The names hashed into a marker are separated by a NUL byte.
+    [Arguments]    ${interface}    ${lab}    ${node}
+    ${scoped} =    Evaluate
+    ...    "clab-o-" + hashlib.sha1(bytes(1).join([b"${lab}", b"${node}", b"${interface}"])).hexdigest()[:16]
+    ...    modules=hashlib
+    ${unscoped} =    Evaluate
+    ...    "clab-o-" + hashlib.sha1(bytes(1).join([b"${node}", b"${interface}"])).hexdigest()[:16]
+    ...    modules=hashlib
+    ${rc}    ${output} =    Run And Return Rc And Output
+    ...    sudo ip link property del dev ${interface} altname ${scoped} && sudo ip link property add dev ${interface} altname ${unscoped}
+    Log    ${output}
+    Should Be Equal As Integers    ${rc}    0
+
 Host Interface Should Not Exist
     [Arguments]    ${interface}
     ${rc}    ${output} =    Run And Return Rc And Output    ip link show ${interface}

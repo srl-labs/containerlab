@@ -205,18 +205,24 @@ func ensureHostBridge(ctx context.Context, name, lab string) error {
 	})
 }
 
-// ReleaseHostBridge removes lab from the users of the host bridge name. The ports of the bridge
-// nodes nodeNames that lab deployed are deleted first: they outlive the nodes when the other end
-// of their link is not in a container namespace. A bridge containerlab created is deleted
-// together with its forwarding rules once no other lab uses it and no interface is attached to it.
-func ReleaseHostBridge(ctx context.Context, name, lab string, nodeNames []string) error {
+// ReleaseHostBridge removes lab from the users of the host bridge name. The ports that lab
+// deployed for its bridge nodes on this bridge are deleted first: they outlive the nodes when the
+// other end of their link is not in a container namespace. nodePorts maps these bridge nodes to
+// the port names lab recorded for them, see deleteLabPorts. A bridge containerlab created is
+// deleted together with its forwarding rules once no other lab uses it and no interface is
+// attached to it.
+func ReleaseHostBridge(
+	ctx context.Context,
+	name, lab string,
+	nodePorts map[string][]string,
+) error {
 	return WithBridgesLock(func() error {
 		link, err := lookupBridge(name)
 		if err != nil || link == nil {
 			return err
 		}
 
-		if err := deleteLabPorts(ctx, link, lab, nodeNames); err != nil {
+		if err := deleteLabPorts(ctx, link, lab, nodePorts); err != nil {
 			return err
 		}
 
@@ -255,10 +261,20 @@ func ReleaseHostBridge(ctx context.Context, name, lab string, nodeNames []string
 }
 
 // deleteLabPorts deletes the ports of the bridge br that carry the ownership marker lab gave them
-// as ports of the bridge nodes nodeNames. Deleting one end of a veth pair deletes the other end,
-// which is how the netdev left by an Open vSwitch port goes away. Ports without such a marker,
-// and those of other labs, are kept.
-func deleteLabPorts(ctx context.Context, br netlink.Link, lab string, nodeNames []string) error {
+// as ports of its bridge nodes, the keys of nodePorts. Deleting one end of a veth pair deletes the
+// other end, which is how the netdev left by an Open vSwitch port goes away. Ports without such a
+// marker, and those of other labs, are kept.
+//
+// Ports that earlier releases created carry a marker without the lab name, which every lab with a
+// bridge node of the same name shares. Such a port is deleted only when its name is among the
+// ports nodePorts records for the node, so the ports another lab deployed on the bridge with an
+// earlier release are kept.
+func deleteLabPorts(
+	ctx context.Context,
+	br netlink.Link,
+	lab string,
+	nodePorts map[string][]string,
+) error {
 	links, err := netlink.LinkList()
 	if err != nil {
 		return err
@@ -266,10 +282,7 @@ func deleteLabPorts(ctx context.Context, br netlink.Link, lab string, nodeNames 
 
 	for _, l := range links {
 		name := l.Attrs().Name
-		if l.Attrs().MasterIndex != br.Attrs().Index ||
-			!slices.ContainsFunc(nodeNames, func(node string) bool {
-				return clablinks.HasLabOwnershipAltNameFor(l, lab, node, name)
-			}) {
+		if l.Attrs().MasterIndex != br.Attrs().Index || !ownedByLab(l, lab, nodePorts) {
 			continue
 		}
 
@@ -282,6 +295,21 @@ func deleteLabPorts(ctx context.Context, br netlink.Link, lab string, nodeNames 
 	}
 
 	return nil
+}
+
+// ownedByLab reports whether port carries the ownership marker lab gave it as a port of one of
+// the bridge nodes in nodePorts.
+func ownedByLab(port netlink.Link, lab string, nodePorts map[string][]string) bool {
+	name := port.Attrs().Name
+	for node, recorded := range nodePorts {
+		if clablinks.HasLabOwnershipAltNameFor(
+			port, lab, node, name, slices.Contains(recorded, name),
+		) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // ensureNamespacedBridge creates the bridge name in the namespace of the container hosting it

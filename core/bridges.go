@@ -13,7 +13,10 @@ import (
 	clabtypes "github.com/srl-labs/containerlab/types"
 )
 
-var releaseHostBridge = clabnodesbridge.ReleaseHostBridge
+var (
+	releaseHostBridge = clabnodesbridge.ReleaseHostBridge
+	releaseOVSBridge  = clabnodesovs.ReleaseBridge
+)
 
 // bridgeDevice is implemented by bridge nodes, which create their bridge when they are deployed.
 type bridgeDevice interface {
@@ -33,6 +36,25 @@ func isHostBridge(topo *clabtypes.Topology, nodeName string) bool {
 // isOVSBridgeNode reports whether nodeName of topo is an Open vSwitch bridge.
 func isOVSBridgeNode(topo *clabtypes.Topology, nodeName string) bool {
 	return strings.ToLower(topo.GetNodeKind(nodeName)) == clabnodesovs.KindName
+}
+
+// topologyEndpointNames returns the interface names that the links of topo give the node
+// nodeName.
+func topologyEndpointNames(topo *clabtypes.Topology, nodeName string) map[string]struct{} {
+	names := map[string]struct{}{}
+	if topo == nil {
+		return names
+	}
+
+	for _, linkDef := range topo.Links {
+		for _, ep := range linkDef.RawEndpoints() {
+			if ep != nil && ep.Node == nodeName && ep.Iface != "" {
+				names[ep.Iface] = struct{}{}
+			}
+		}
+	}
+
+	return names
 }
 
 // labHasContainers reports whether the lab still has containers, which is assumed when they
@@ -57,17 +79,33 @@ func (c *CLab) releaseHostBridges(ctx context.Context) {
 		return
 	}
 
+	state, err := c.LoadState()
+	if err != nil {
+		log.FromContext(ctx).
+			Warn("Unable to load the bridges recorded in the lab state", "error", err)
+	}
+
+	// the ports the lab deployed are those of the deployed topology in the lab state; a lab
+	// without one deployed the ports of its topology
+	deployed := c.Config.Topology
+	if state != nil && state.Topology != nil {
+		deployed = state.Topology
+	}
+
 	// the bridge nodes of each host bridge, which share the bridge of the node name before the
-	// separator
-	names := map[string]map[string]struct{}{}
+	// separator, with the ports the lab deployed for them
+	names := map[string]map[string][]string{}
 	addBridgeNode := func(nodeName string) {
 		name := clabnodesbridge.BridgeName(nodeName)
 		if names[name] == nil {
-			names[name] = map[string]struct{}{}
+			names[name] = map[string][]string{}
 		}
-		names[name][nodeName] = struct{}{}
+		names[name][nodeName] = sortedStringSet(topologyEndpointNames(deployed, nodeName))
 	}
-	ovsNames := map[string]struct{}{}
+	ovsPorts := map[string][]string{}
+	addOVSNode := func(nodeName string) {
+		ovsPorts[nodeName] = sortedStringSet(topologyEndpointNames(deployed, nodeName))
+	}
 	for _, node := range c.Nodes {
 		cfg := node.Config()
 		switch {
@@ -75,34 +113,28 @@ func (c *CLab) releaseHostBridges(ctx context.Context) {
 		case cfg.Kind == clabnodesbridge.KindName && cfg.IsRootNamespaceBased:
 			addBridgeNode(cfg.ShortName)
 		case cfg.Kind == clabnodesovs.KindName:
-			ovsNames[cfg.ShortName] = struct{}{}
+			addOVSNode(cfg.ShortName)
 		}
 	}
 
-	state, err := c.LoadState()
-	if err != nil {
-		log.FromContext(ctx).
-			Warn("Unable to load the bridges recorded in the lab state", "error", err)
-	}
 	if state != nil && state.Topology != nil {
 		for nodeName := range state.Topology.Nodes {
 			if isHostBridge(state.Topology, nodeName) {
 				addBridgeNode(nodeName)
 			}
 			if isOVSBridgeNode(state.Topology, nodeName) {
-				ovsNames[nodeName] = struct{}{}
+				addOVSNode(nodeName)
 			}
 		}
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(names)) {
-		nodeNames := slices.Sorted(maps.Keys(names[name]))
-		if err := releaseHostBridge(ctx, name, c.Config.Name, nodeNames); err != nil {
+		if err := releaseHostBridge(ctx, name, c.Config.Name, names[name]); err != nil {
 			log.FromContext(ctx).Error("Failed to release bridge", "name", name, "error", err)
 		}
 	}
-	for _, name := range sortedStringSet(ovsNames) {
-		if err := clabnodesovs.ReleaseBridge(ctx, name, c.Config.Name); err != nil {
+	for _, name := range slices.Sorted(maps.Keys(ovsPorts)) {
+		if err := releaseOVSBridge(ctx, name, c.Config.Name, ovsPorts[name]); err != nil {
 			log.FromContext(ctx).Error("Failed to release OVS bridge", "name", name, "error", err)
 		}
 	}
@@ -143,7 +175,11 @@ func (c *CLab) planRemovedBridges(plan *applyPlan) {
 func (c *CLab) releaseRemovedBridges(ctx context.Context, plan *applyPlan) error {
 	for _, nodeName := range slices.Sorted(maps.Keys(plan.removedBridges)) {
 		if isOVSBridgeNode(plan.state.Topology, nodeName) {
-			if err := clabnodesovs.ReleaseBridge(ctx, nodeName, c.Config.Name); err != nil {
+			err := releaseOVSBridge(
+				ctx, nodeName, c.Config.Name,
+				sortedStringSet(topologyEndpointNames(plan.state.Topology, nodeName)),
+			)
+			if err != nil {
 				return err
 			}
 			continue
@@ -152,7 +188,12 @@ func (c *CLab) releaseRemovedBridges(ctx context.Context, plan *applyPlan) error
 		holderName := networkModeContainerTarget(plan.removedBridges[nodeName])
 		if holderName == "" {
 			err := releaseHostBridge(
-				ctx, clabnodesbridge.BridgeName(nodeName), c.Config.Name, []string{nodeName},
+				ctx, clabnodesbridge.BridgeName(nodeName), c.Config.Name,
+				map[string][]string{
+					nodeName: sortedStringSet(
+						topologyEndpointNames(plan.state.Topology, nodeName),
+					),
+				},
 			)
 			if err != nil {
 				return err

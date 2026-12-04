@@ -587,8 +587,8 @@
                 },
                 "l2-transparency": {
                     "type": "boolean",
-                    "description": "Forward layer 2 control frames (STP, 802.1X, LACP, EFM-OAM, ESMC, LLDP), defaults to true (bridge and ovs-bridge kinds).",
-                    "markdownDescription": "Forward layer 2 control frames (STP, 802.1X, LACP, EFM-OAM, ESMC, LLDP), defaults to `true`. A [kind-specific config](https://containerlab.dev/manual/nodes/#kind-specific-config) key of the `bridge` and `ovs-bridge` kinds"
+                    "description": "Forward layer 2 control frames (STP, 802.1X, LACP, EFM-OAM, ESMC, LLDP). Defaults to true for the bridge kind. Without the key, the ovs-bridge kind forwards them on the bridges containerlab creates and leaves existing bridges as they are (bridge and ovs-bridge kinds).",
+                    "markdownDescription": "Forward layer 2 control frames (STP, 802.1X, LACP, EFM-OAM, ESMC, LLDP). Defaults to `true` for the `bridge` kind. Without the key, the `ovs-bridge` kind forwards them on the bridges containerlab creates and leaves existing bridges as they are. A [kind-specific config](https://containerlab.dev/manual/nodes/#kind-specific-config) key of the `bridge` and `ovs-bridge` kinds"
                 },
                 "port-count": {
                     "type": "integer",

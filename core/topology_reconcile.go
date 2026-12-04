@@ -668,21 +668,14 @@ func (p *applyPlan) legacyEndpointNames(nodeName string) map[string]struct{} {
 		return nil
 	}
 
-	names := map[string]struct{}{}
-	if p.state == nil || p.state.Topology == nil {
-		for key := range p.desiredEndpointSet {
-			if key.node == nodeName {
-				names[key.iface] = struct{}{}
-			}
-		}
-		return names
+	if p.state != nil && p.state.Topology != nil {
+		return topologyEndpointNames(p.state.Topology, nodeName)
 	}
 
-	for _, linkDef := range p.state.Topology.Links {
-		for _, ep := range linkDef.RawEndpoints() {
-			if ep != nil && ep.Node == nodeName && ep.Iface != "" {
-				names[ep.Iface] = struct{}{}
-			}
+	names := map[string]struct{}{}
+	for key := range p.desiredEndpointSet {
+		if key.node == nodeName {
+			names[key.iface] = struct{}{}
 		}
 	}
 
@@ -884,6 +877,16 @@ func (c *CLab) planNodeReconciliation(ctx context.Context, plan *applyPlan) erro
 			return fmt.Errorf("reconcile planning failed for node %q: %w", nodeName, err)
 		}
 		if plan.isNonContainerNode(nodeName) && result.Action != clabtypes.TopologyDiffActionNone {
+			if !plan.isExternallyManaged(nodeName) {
+				// a bridge has no container to restart or recreate, and its settings are
+				// applied when it is deployed and when its ports are attached
+				return fmt.Errorf(
+					"node %q can't be changed in a deployed lab (%s); "+
+						"deploy the lab with --reconfigure to apply the change",
+					nodeName,
+					configDriftReason(diff),
+				)
+			}
 			return fmt.Errorf(
 				"node %q is externally managed and cannot be %s for %s",
 				nodeName,
@@ -995,6 +998,13 @@ func (p *applyPlan) linkIntact(link clablinks.Link) bool {
 		right.PeerIndex == left.Index
 }
 
+// bridgePortChecker is implemented by bridge nodes whose ports do not have the bridge device as
+// their master, such as Open vSwitch bridges: the kernel attaches the ports of all of them to the
+// datapath device.
+type bridgePortChecker interface {
+	HasBridgePort(ifaceName string) (bool, error)
+}
+
 // bridgeMasterMismatch reports whether the live interface of a bridge endpoint is
 // attached to a bridge other than the one the endpoint resolves to, e.g. after a
 // mgmt-net link moved to another management network. mgmt-net endpoints whose
@@ -1007,6 +1017,11 @@ func bridgeMasterMismatch(ep clablinks.Endpoint, live clablinks.OwnedInterface) 
 	case clablinks.LinkEndpointTypeBridge:
 		if clablinks.IsUnresolvedMgmtBridgeEndpoint(ep) {
 			return false
+		}
+		if checker, ok := node.(bridgePortChecker); ok {
+			// a port that can't be looked up is attached again
+			attached, err := checker.HasBridgePort(live.Name)
+			return err != nil || !attached
 		}
 		return live.MasterName != node.GetShortName()
 	}

@@ -107,6 +107,10 @@ Containerlab sets `group_fwd_mask 0x400d` on each port it attaches to a bridge, 
 
 The mask is set on the ports and not on the bridge, because the kernel rejects the STP and LACP bits on the bridge, and because the bridge, which may have been created outside of containerlab, is left as it is. A frame is forwarded only when the port it enters the bridge through has the bit set, so a port that containerlab did not attach keeps the bridge's default behavior. The mask applies to the ports of the lab on bridges in the host namespace and on bridges in container namespaces alike.
 
+/// warning
+The mask is also set on the ports containerlab attaches to a bridge you created yourself. A frame that enters the bridge through such a port leaves through every other port, including an interface that leads out of the host, such as a physical interface. The LACP, LLDP and 802.1X frames of the lab nodes then reach the network behind that interface. Set `l2-transparency: false` for the bridge node to keep them on the host.
+///
+
 The forwarding is set with the `l2-transparency` key, which defaults to `true`. It is all or nothing, there is no per-protocol switch. To turn it off for all bridge nodes of a topology, set it under `kinds`:
 
 ```yaml
@@ -120,9 +124,15 @@ Set it under `nodes` to change one bridge node. The same key works for the [ovs-
 
 The mask is a property of the port, so it is gone with the port. Ports that are not attached by containerlab keep the mask you set on them.
 
+The key is read when a port is attached to the bridge. A bridge node has no container to recreate, so `deploy` and `apply` reject a change of the key in a deployed lab. Run `containerlab deploy --reconfigure` to redeploy the lab with the new value.
+
 ## Bridge lifecycle
 
 When the bridge of a bridge node does not exist, `deploy` creates it, brings it up and sets its alias to `containerlab:bridge`. A bridge that already exists, for example one you created to connect the lab to a physical interface, is brought up when it is down and otherwise used as it is.
+
+/// note
+A bridge node whose name matches no existing bridge gets a new, empty bridge, and `deploy` logs `Created bridge`. When the lab is meant to use a bridge you created, a misspelled node name no longer fails the deployment. The name of a bridge containerlab creates has to be a valid interface name: at most 15 characters, without spaces and slashes.
+///
 
 Several labs can use the same bridge. Each lab using a bridge containerlab created adds an altname starting with `clab-u-` to the bridge. With labs `br01` and `br02` deployed on bridge `br-clab`:
 
@@ -139,6 +149,8 @@ Once the nodes of a lab are deleted by `destroy`, the lab removes its altname. C
 
 /// note
 Each port containerlab attaches to a bridge in the host namespace carries an ownership marker that includes the lab name. A lab reconciles and deletes only its own ports on a bridge it shares with other labs, and a lab can't use a port name that another lab already uses on the bridge.
+
+The marker of the ports that earlier releases created has no lab name. Such a port counts as a port of the lab only when the lab recorded it: in the deployed topology of its state file, or in its topology file when the lab has no such state.
 ///
 
 ## Bridges in container namespace

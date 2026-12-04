@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=../../schemas/clab.schema.json
+# Copyright 2026 Nokia
+# Licensed under the BSD 3-Clause License.
+# SPDX-License-Identifier: BSD-3-Clause
+
+# The name of the bridge is longer than the 15 characters of an interface name, so containerlab
+# can't create it and has to fail before it creates n1.
+
+name: bridge-long-name
+
+topology:
+  nodes:
+    n1:
+      kind: linux
+      image: alpine:3
+      cmd: tail -f /dev/null
+    br-35-name-is-too-long:
+      kind: bridge
+
+  links:
+    - endpoints: ["n1:eth1", "br-35-name-is-too-long:n1-e1"]

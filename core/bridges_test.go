@@ -2,7 +2,9 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,14 +22,21 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-// captureReleasedBridges records the host bridges released during the test as lab/bridge.
+// captureReleasedBridges records the host bridges released during the test as
+// lab/bridge:node=port+port, with the bridge nodes of the lab and the ports recorded for them.
 func captureReleasedBridges(t *testing.T) *[]string {
 	t.Helper()
 
 	orig := releaseHostBridge
 	var released []string
-	releaseHostBridge = func(_ context.Context, name, lab string, nodeNames []string) error {
-		released = append(released, lab+"/"+name+":"+strings.Join(nodeNames, ","))
+	releaseHostBridge = func(
+		_ context.Context, name, lab string, nodePorts map[string][]string,
+	) error {
+		nodes := make([]string, 0, len(nodePorts))
+		for _, node := range slices.Sorted(maps.Keys(nodePorts)) {
+			nodes = append(nodes, node+"="+strings.Join(nodePorts[node], "+"))
+		}
+		released = append(released, lab+"/"+name+":"+strings.Join(nodes, ","))
 		return nil
 	}
 	t.Cleanup(func() { releaseHostBridge = orig })
@@ -35,8 +44,25 @@ func captureReleasedBridges(t *testing.T) *[]string {
 	return &released
 }
 
+// captureReleasedOVSBridges records the Open vSwitch bridges that are released, each with the
+// ports of the lab.
+func captureReleasedOVSBridges(t *testing.T) *[]string {
+	t.Helper()
+
+	orig := releaseOVSBridge
+	var released []string
+	releaseOVSBridge = func(_ context.Context, name, lab string, ports []string) error {
+		released = append(released, lab+"/"+name+"="+strings.Join(ports, "+"))
+		return nil
+	}
+	t.Cleanup(func() { releaseOVSBridge = orig })
+
+	return &released
+}
+
 // writeBridgeLab writes the topology of lab with a host bridge and a bridge in the namespace of
-// n1, and a lab state whose deployed topology had another host bridge.
+// n1, and a lab state whose deployed topology had another host bridge and a link between the two
+// host bridges.
 func writeBridgeLab(t *testing.T, lab string) (topo, labDir string) {
 	t.Helper()
 
@@ -74,6 +100,8 @@ topology:
       kind: bridge
     br-topo:
       kind: bridge
+  links:
+    - endpoints: ["br-old:old-p", "br-topo:topo-p"]
 `
 	if err := os.WriteFile(
 		filepath.Join(labDir, ".state.clab.yaml"), []byte(state), 0o644,
@@ -104,11 +132,25 @@ func destroyBridgeLabContainers(
 	opts ...DestroyOption,
 ) []string {
 	t.Helper()
+
+	topo, labDir := writeBridgeLab(t, lab)
+
+	return destroyWrittenBridgeLab(t, lab, topo, labDir, withContainers, containersRemain, opts...)
+}
+
+// destroyWrittenBridgeLab destroys the lab that writeBridgeLab wrote to topo and labDir and
+// returns the bridges it released.
+func destroyWrittenBridgeLab(
+	t *testing.T,
+	lab, topo, labDir string,
+	withContainers, containersRemain bool,
+	opts ...DestroyOption,
+) []string {
+	t.Helper()
 	registerDestroyTestRuntime()
 	withTestHostsFiles(t, t.TempDir())
 	released := captureReleasedBridges(t)
 
-	topo, labDir := writeBridgeLab(t, lab)
 	behavior := &destroyTestBehavior{
 		listEmptyAfterFirst: true,
 		labContainersRemain: containersRemain,
@@ -144,16 +186,67 @@ func destroyBridgeLabContainers(
 
 func TestDestroyReleasesHostBridgesOfTopologyAndState(t *testing.T) {
 	got := destroyBridgeLab(t, "brdel", true)
-	if want := []string{"brdel/br-old:br-old", "brdel/br-topo:br-topo"}; !slices.Equal(got, want) {
+	if want := []string{
+		"brdel/br-old:br-old=old-p",
+		"brdel/br-topo:br-topo=topo-p",
+	}; !slices.Equal(
+		got,
+		want,
+	) {
 		t.Fatalf("released bridges = %v, want %v", got, want)
+	}
+}
+
+// A lab without a deployed topology in its state, such as one an earlier release deployed, has
+// deployed the ports of its topology.
+func TestDestroyLabWithoutStateReleasesThePortsOfItsTopology(t *testing.T) {
+	topo, labDir := writeBridgeLab(t, "brnostate")
+	if err := os.Remove(filepath.Join(labDir, ".state.clab.yaml")); err != nil {
+		t.Fatal(err)
+	}
+
+	got := destroyWrittenBridgeLab(t, "brnostate", topo, labDir, true, false)
+	if want := []string{"brnostate/br-topo:br-topo=p1"}; !slices.Equal(got, want) {
+		t.Fatalf("released bridges = %v, want %v", got, want)
+	}
+}
+
+// The Open vSwitch bridges of the deployed topology are released with the ports the lab deployed
+// for them, also when they left the topology since.
+func TestDestroyReleasesOVSBridgesOfTheDeployedTopology(t *testing.T) {
+	released := captureReleasedOVSBridges(t)
+
+	topo, labDir := writeBridgeLab(t, "brovs")
+	const state = `topology:
+  nodes:
+    n1:
+      kind: linux
+      image: alpine:3
+    ovs-old:
+      kind: ovs-bridge
+    br-topo:
+      kind: bridge
+  links:
+    - endpoints: ["n1:eth3", "ovs-old:ovs-p2"]
+    - endpoints: ["ovs-old:ovs-p1", "br-topo:topo-p"]
+`
+	if err := os.WriteFile(
+		filepath.Join(labDir, ".state.clab.yaml"), []byte(state), 0o644,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	destroyWrittenBridgeLab(t, "brovs", topo, labDir, true, false)
+	if want := []string{"brovs/ovs-old=ovs-p1+ovs-p2"}; !slices.Equal(*released, want) {
+		t.Fatalf("released OVS bridges = %v, want %v", *released, want)
 	}
 }
 
 func TestDestroyLabWithoutContainersReleasesHostBridges(t *testing.T) {
 	got := destroyBridgeLab(t, "brempty", false)
 	if want := []string{
-		"brempty/br-old:br-old",
-		"brempty/br-topo:br-topo",
+		"brempty/br-old:br-old=old-p",
+		"brempty/br-topo:br-topo=topo-p",
 	}; !slices.Equal(
 		got,
 		want,
@@ -196,10 +289,10 @@ func TestDestroyAllReleasesHostBridgesOfEveryLab(t *testing.T) {
 
 	slices.Sort(*released)
 	want := []string{
-		"alla/br-old:br-old",
-		"alla/br-topo:br-topo",
-		"allb/br-old:br-old",
-		"allb/br-topo:br-topo",
+		"alla/br-old:br-old=old-p",
+		"alla/br-topo:br-topo=topo-p",
+		"allb/br-old:br-old=old-p",
+		"allb/br-topo:br-topo=topo-p",
 	}
 	if !slices.Equal(*released, want) {
 		t.Fatalf("released bridges = %v, want %v", *released, want)
@@ -218,8 +311,8 @@ func TestFilteredDestroyKeepsHostBridges(t *testing.T) {
 func TestFilteredDestroyOfTheLastContainersReleasesHostBridges(t *testing.T) {
 	got := destroyBridgeLab(t, "brlast", true, WithDestroyNodeFilter([]string{"n1"}))
 	if want := []string{
-		"brlast/br-old:br-old",
-		"brlast/br-topo:br-topo",
+		"brlast/br-old:br-old=old-p",
+		"brlast/br-topo:br-topo=topo-p",
 	}; !slices.Equal(
 		got,
 		want,
@@ -357,6 +450,81 @@ func TestBridgeMasterMismatchChecksBridgesInContainerNamespaces(t *testing.T) {
 	}
 	if !bridgeMasterMismatch(ep, clablinks.OwnedInterface{}) {
 		t.Fatal("expected a detached port to mismatch")
+	}
+}
+
+// applyFakeOVSLinkNode is a bridge node that knows its ports, as an Open vSwitch bridge does.
+type applyFakeOVSLinkNode struct {
+	applyFakeLinkNode
+	ports []string
+	err   error
+}
+
+func (*applyFakeOVSLinkNode) GetLinkEndpointType() clablinks.LinkEndpointType {
+	return clablinks.LinkEndpointTypeBridge
+}
+
+func (n *applyFakeOVSLinkNode) HasBridgePort(ifaceName string) (bool, error) {
+	return slices.Contains(n.ports, ifaceName), n.err
+}
+
+// The master of a port of an Open vSwitch bridge is the datapath device of all of these bridges,
+// so the node is asked for its ports.
+func TestBridgeMasterMismatchAsksTheBridgesThatKnowTheirPorts(t *testing.T) {
+	t.Parallel()
+
+	node := &applyFakeOVSLinkNode{
+		applyFakeLinkNode: applyFakeLinkNode{name: "ovs1"},
+		ports:             []string{"p1"},
+	}
+	ep := clablinks.NewEndpointBridge(clablinks.NewEndpointGeneric(node, "p1", nil), false)
+	datapath := "ovs-system"
+
+	if bridgeMasterMismatch(ep, clablinks.OwnedInterface{Name: "p1", MasterName: datapath}) {
+		t.Fatal("did not expect a port of the bridge to mismatch")
+	}
+	if !bridgeMasterMismatch(ep, clablinks.OwnedInterface{Name: "p2", MasterName: datapath}) {
+		t.Fatal("expected an interface that is no port of the bridge to mismatch")
+	}
+
+	node.err = errors.New("no answer")
+	if !bridgeMasterMismatch(ep, clablinks.OwnedInterface{Name: "p1", MasterName: datapath}) {
+		t.Fatal("expected a port that can't be looked up to mismatch")
+	}
+}
+
+// Apply releases the bridges that left the topology with the ports the lab deployed for them.
+func TestReleaseRemovedBridgesPassesThePortsOfTheDeployedTopology(t *testing.T) {
+	hostBridges := captureReleasedBridges(t)
+	ovsBridges := captureReleasedOVSBridges(t)
+
+	deployed := clabtypes.NewTopology()
+	deployed.Nodes["br-host"] = &clabtypes.NodeDefinition{Kind: "bridge"}
+	deployed.Nodes["ovs-gone"] = &clabtypes.NodeDefinition{Kind: "ovs-bridge"}
+	deployed.Links = []*clablinks.LinkDefinition{
+		{Link: &clablinks.LinkVEthRaw{Endpoints: []*clablinks.EndpointRaw{
+			clablinks.NewEndpointRaw("br-host", "h-p1", ""),
+			clablinks.NewEndpointRaw("ovs-gone", "o-p1", ""),
+		}}},
+	}
+
+	c := &CLab{
+		Config: &Config{Name: "brapply", Topology: clabtypes.NewTopology()},
+		Nodes:  map[string]clabnodes.Node{},
+	}
+	plan := &applyPlan{
+		state:          &LabState{Topology: deployed},
+		removedBridges: map[string]string{"br-host": "", "ovs-gone": ""},
+	}
+	if err := c.releaseRemovedBridges(context.Background(), plan); err != nil {
+		t.Fatalf("releaseRemovedBridges() error = %v", err)
+	}
+
+	if want := []string{"brapply/br-host:br-host=h-p1"}; !slices.Equal(*hostBridges, want) {
+		t.Fatalf("released bridges = %v, want %v", *hostBridges, want)
+	}
+	if want := []string{"brapply/ovs-gone=o-p1"}; !slices.Equal(*ovsBridges, want) {
+		t.Fatalf("released OVS bridges = %v, want %v", *ovsBridges, want)
 	}
 }
 

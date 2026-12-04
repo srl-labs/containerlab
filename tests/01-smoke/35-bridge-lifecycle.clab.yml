@@ -9,6 +9,7 @@
 # Template parameters (given via --vars):
 #   .noBridge   - drop br-35-life and its link
 #   .userBridge - add br-35-user and its link
+#   .noL2       - set l2-transparency: false on br-35-life
 
 name: bridge-lifecycle
 
@@ -21,6 +22,9 @@ topology:
 {{- if not .noBridge }}
     br-35-life:
       kind: bridge
+{{- if .noL2 }}
+      l2-transparency: false
+{{- end }}
 {{- end }}
 {{- if .userBridge }}
     br-35-user:

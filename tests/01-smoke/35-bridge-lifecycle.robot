@@ -14,6 +14,9 @@ ${topo}                 35-bridge-lifecycle.clab.yml
 ${initial-vars}         35-bridge-lifecycle.vars.initial.yml
 ${no-bridge-vars}       35-bridge-lifecycle.vars.no-bridge.yml
 ${user-bridge-vars}     35-bridge-lifecycle.vars.user-bridge.yml
+${no-l2-vars}           35-bridge-lifecycle.vars.no-l2.yml
+${long-name-lab}        bridge-long-name
+${long-name-topo}       35-bridge-lifecycle-long-name.clab.yml
 ${runtime}              docker
 ${bridge-name}          br-35-life
 ${user-bridge-name}     br-35-user
@@ -39,6 +42,34 @@ Repeated deploy changes nothing
     ...    deploy -t ${CURDIR}/${topo} --vars ${CURDIR}/${initial-vars}
     Should Be Equal As Integers    ${rc}    0
     Should Contain    ${output}    no changes
+
+Deploy lets the ports of the bridge forward layer 2 control frames
+    Bridge Port Group Forward Mask Should Be    n1-e1    0x400d
+
+Apply asks for a redeployment to change l2-transparency
+    ${rc}    ${output} =    Run Clab Command
+    ...    apply -t ${CURDIR}/${topo} --vars ${CURDIR}/${no-l2-vars}
+    Should Not Be Equal As Integers    ${rc}    0
+    Should Contain    ${output}    can't be changed
+    Bridge Port Group Forward Mask Should Be    n1-e1    0x400d
+
+Redeployment turns the forwarding of layer 2 control frames off
+    ${rc}    ${output} =    Run Clab Command
+    ...    deploy -t ${CURDIR}/${topo} --vars ${CURDIR}/${no-l2-vars} --reconfigure
+    Should Be Equal As Integers    ${rc}    0
+    Bridge Should Be Created By Containerlab    ${bridge-name}
+    Bridge Port Group Forward Mask Should Be    n1-e1    0x0
+    ${rc}    ${output} =    Run Clab Command
+    ...    deploy -t ${CURDIR}/${topo} --vars ${CURDIR}/${no-l2-vars} --dry-run
+    Should Be Equal As Integers    ${rc}    0
+    Should Contain    ${output}    no changes
+
+Redeployment turns the forwarding of layer 2 control frames on
+    ${rc}    ${output} =    Run Clab Command
+    ...    deploy -t ${CURDIR}/${topo} --vars ${CURDIR}/${initial-vars} --reconfigure
+    Should Be Equal As Integers    ${rc}    0
+    Bridge Should Be Created By Containerlab    ${bridge-name}
+    Bridge Port Group Forward Mask Should Be    n1-e1    0x400d
 
 Apply deletes the bridge removed from the topology
     ${rc}    ${output} =    Run Clab Command
@@ -108,11 +139,20 @@ Destroy deletes the forwarding rules of the bridge
     ${count} =    Forwarding Rule Count    ${bridge-name}
     Should Be Equal As Integers    ${count}    0
 
+Deploy fails before creating nodes when the bridge can't be created
+    ${rc}    ${output} =    Run Clab Command    deploy -t ${CURDIR}/${long-name-topo}
+    Should Not Be Equal As Integers    ${rc}    0
+    Should Contain    ${output}    can't be created
+    ${rc}    ${output} =    Run And Return Rc And Output
+    ...    sudo ${runtime} inspect clab-${long-name-lab}-n1
+    Should Not Be Equal As Integers    ${rc}    0
+
 
 *** Keywords ***
 Setup
     Set Runtime Exec Command
     Run Clab Command    destroy --name ${lab-name} --cleanup
+    Run Clab Command    destroy --name ${long-name-lab} --cleanup
     Run    sudo ip link del ${bridge-name}
     Run    sudo ip link del ${user-bridge-name}
     ${rc}    ${output} =    Run And Return Rc And Output
@@ -122,5 +162,6 @@ Setup
 
 Teardown
     Run Clab Command    destroy --name ${lab-name} --cleanup
+    Run Clab Command    destroy --name ${long-name-lab} --cleanup
     Run    sudo ip link del ${bridge-name}
     Run    sudo ip link del ${user-bridge-name}

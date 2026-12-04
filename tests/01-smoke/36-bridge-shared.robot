@@ -106,13 +106,36 @@ Deploy of lab A after a destroy without cleanup joins the bridge again
     Bridge Lab Users Should Be    ${bridge-name}    2
     Ping From Node    a1    ${b1-ip}    lab=${lab-a}
 
+Lab A reconciles a port it deployed with an earlier release
+    [Documentation]    The port of lab A gets the marker of earlier releases, which has no lab
+    ...    name. Lab A records the port in its state and still takes it for its own.
+    Mark Host Interface As Deployed By An Earlier Release    a1-eth1    ${lab-a}    ${bridge-name}
+    ${rc}    ${output} =    Run Clab Command    deploy -t ${CURDIR}/${topo-a} --dry-run
+    Should Be Equal As Integers    ${rc}    0
+    Should Contain    ${output}    no changes
+
+Dry run of lab B leaves a port of an earlier release of lab A alone
+    ${rc}    ${output} =    Run Clab Command
+    ...    deploy -t ${CURDIR}/${topo-b} --vars ${CURDIR}/${initial-vars} --dry-run
+    Should Be Equal As Integers    ${rc}    0
+    Should Contain    ${output}    no changes
+    Should Not Contain    ${output}    a1-eth1
+
 Destroy of lab B with cleanup keeps the bridge for lab A
+    [Documentation]    The port of lab A carries the marker of earlier releases since the tests
+    ...    above, and lab B has a bridge node of the same name: its destroy must not take the
+    ...    port for its own.
     ${rc}    ${output} =    Run Clab Command
     ...    destroy -t ${CURDIR}/${topo-b} --vars ${CURDIR}/${initial-vars} --cleanup
     Should Be Equal As Integers    ${rc}    0
     Should Contain    ${output}    Keeping bridge
+    Should Not Contain    ${output}    Deleted port
     Host Interface Should Not Exist    b1-eth1
     Host Interface Should Be Attached To Bridge    a1-eth1    ${bridge-name}
+    ${rc}    ${output} =    Run And Return Rc And Output
+    ...    ${runtime-cli-exec} clab-${lab-a}-a1 ip link show eth1
+    Log    ${output}
+    Should Be Equal As Integers    ${rc}    0
 
 Destroy of the last lab deletes the bridge
     ${rc}    ${output} =    Run Clab Command    destroy -t ${CURDIR}/${topo-a} --cleanup

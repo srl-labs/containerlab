@@ -266,11 +266,20 @@ func (b *bridge) CheckDeploymentConditions(ctx context.Context) error {
 		}
 	}
 
-	// a missing host bridge is created on deploy, an interface of another type is in the way
+	// a missing host bridge is created on deploy, which an interface of another type or a name
+	// the kernel does not accept prevents
 	if b.containerNs == "" {
+		name := b.nameWithoutSeparatorSuffix()
 		err = b.ExecFunction(ctx, func(_ ns.NetNS) error {
-			_, err := lookupBridge(b.nameWithoutSeparatorSuffix())
-			return err
+			link, err := lookupBridge(name)
+			if err != nil || link != nil {
+				return err
+			}
+			if !clablinks.IsValidInterfaceName(name) {
+				return fmt.Errorf("bridge %q does not exist and can't be created: an interface "+
+					"name has at most 15 characters, without spaces and slashes", name)
+			}
+			return nil
 		})
 	}
 

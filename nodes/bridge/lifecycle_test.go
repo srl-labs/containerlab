@@ -197,12 +197,17 @@ func TestReleaseHostBridgeDeletesThePortsOfTheLab(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// ports with the marker of earlier releases, which has no lab name: the one the lab
+	// recorded is its own, the other one belongs to another lab with a bridge node br-a
 	addMarkedDummy(t, "legacy", "br-a", "br-a")
+	addMarkedDummy(t, "legacyother", "br-a", "br-a")
 	addMarkedDummy(t, "otherlab", "br-a", "lab2\x00br-a")
 	addMarkedDummy(t, "othernode", "br-a", "lab1\x00br-c")
 	addMarkedDummy(t, "plain", "br-a", "")
 
-	if err := ReleaseHostBridge(ctx, "br-a", "lab1", []string{"br-a"}); err != nil {
+	if err := ReleaseHostBridge(
+		ctx, "br-a", "lab1", map[string][]string{"br-a": {"legacy", "own"}},
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -211,16 +216,60 @@ func TestReleaseHostBridgeDeletesThePortsOfTheLab(t *testing.T) {
 			t.Errorf("port %q of the lab was kept", gone)
 		}
 	}
-	for _, kept := range []string{"br-a", "br-b", "otherlab", "othernode", "plain"} {
+	for _, kept := range []string{
+		"br-a", "br-b", "legacyother", "otherlab", "othernode", "plain",
+	} {
 		mustLink(t, kept)
 	}
 
 	// the bridge of the other end, which has no ports left, goes with its release
-	if err := ReleaseHostBridge(ctx, "br-b", "lab1", []string{"br-b"}); err != nil {
+	if err := ReleaseHostBridge(ctx, "br-b", "lab1", map[string][]string{"br-b": nil}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := netlink.LinkByName("br-b"); err == nil {
 		t.Fatal("expected br-b to be deleted")
+	}
+}
+
+// Two labs that an earlier release deployed share a bridge created outside of containerlab. The
+// ports of both carry the marker without the lab name, for a bridge node of the same name. The
+// destroy of one lab must not delete the port of the other one, which is the link of a running
+// node of that lab.
+func TestReleaseHostBridgeKeepsThePortsAnotherLabDeployedWithAnEarlierRelease(t *testing.T) {
+	enterTestNetNS(t)
+	ctx := context.Background()
+
+	if err := netlink.LinkAdd(&netlink.Bridge{
+		LinkAttrs: netlink.LinkAttrs{Name: "br-shared"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// the port of lab2, with the other end of the veth pair standing for the node interface
+	if err := netlink.LinkAdd(&netlink.Veth{
+		LinkAttrs: netlink.LinkAttrs{
+			Name:        "p2",
+			MasterIndex: mustLink(t, "br-shared").Attrs().Index,
+		},
+		PeerName: "n2-eth1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := netlink.LinkAddAltName(
+		mustLink(t, "p2"), ownershipMarker("br-shared", "p2"),
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	// lab1 recorded its port p1, which is gone with its node
+	if err := ReleaseHostBridge(
+		ctx, "br-shared", "lab1", map[string][]string{"br-shared": {"p1"}},
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, kept := range []string{"br-shared", "p2", "n2-eth1"} {
+		mustLink(t, kept)
 	}
 }
 
@@ -323,6 +372,49 @@ func TestHostBridgeNameTakenByAnotherInterface(t *testing.T) {
 	err := ensureHostBridge(context.Background(), "br-taken", "lab1")
 	if err == nil || !strings.Contains(err.Error(), "is not a bridge") {
 		t.Fatalf("got error %v, want an existing interface of another type", err)
+	}
+}
+
+// A host bridge that does not exist is created on deploy, so a name the kernel does not accept
+// has to fail the checks made before any node is deployed. An existing bridge is used by any of
+// its names.
+func TestHostBridgeThatCannotBeCreatedFailsTheDeploymentCheck(t *testing.T) {
+	enterTestNetNS(t)
+	ctx := context.Background()
+
+	if err := netlink.LinkAdd(&netlink.Bridge{
+		LinkAttrs: netlink.LinkAttrs{Name: "br-exists"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := netlink.LinkAddAltName(
+		mustLink(t, "br-exists"), "br-existing-long-altname",
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, wantErr := range map[string]bool{
+		"br-missing":               false,
+		"br-exists":                false,
+		"br-existing-long-altname": false,
+		"br-name-is-too-long":      true,
+		"br/slash":                 true,
+	} {
+		b := new(bridge)
+		if err := b.Init(&clabtypes.NodeConfig{ShortName: name, Kind: KindName}); err != nil {
+			t.Fatal(err)
+		}
+
+		err := b.CheckDeploymentConditions(ctx)
+		if wantErr {
+			if err == nil || !strings.Contains(err.Error(), "can't be created") {
+				t.Errorf("%s: got error %v, want a bridge that can't be created", name, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: unexpected error: %v", name, err)
+		}
 	}
 }
 

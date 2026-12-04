@@ -722,11 +722,17 @@ func HasOwnershipAltNameFor(link netlink.Link, nodeName, ifaceName string) bool 
 }
 
 // HasLabOwnershipAltNameFor reports whether link, an interface in a namespace shared with other
-// labs, carries the ownership marker of the endpoint ifaceName of node nodeName in lab. The marker
-// without the lab name that earlier releases gave these interfaces is accepted as well.
-func HasLabOwnershipAltNameFor(link netlink.Link, lab, nodeName, ifaceName string) bool {
+// labs, carries the ownership marker of the endpoint ifaceName of node nodeName in lab. With
+// allowLegacy the marker without the lab name that earlier releases gave these interfaces is
+// accepted as well. That marker is the same for every lab with a node nodeName, so the caller
+// sets allowLegacy only for the interfaces lab is known to have deployed.
+func HasLabOwnershipAltNameFor(
+	link netlink.Link,
+	lab, nodeName, ifaceName string,
+	allowLegacy bool,
+) bool {
 	return HasOwnershipAltNameFor(link, lab+"\x00"+nodeName, ifaceName) ||
-		HasOwnershipAltNameFor(link, nodeName, ifaceName)
+		(allowLegacy && HasOwnershipAltNameFor(link, nodeName, ifaceName))
 }
 
 func addOwnershipAltName(ctx context.Context, link netlink.Link, endpt Endpoint) error {
