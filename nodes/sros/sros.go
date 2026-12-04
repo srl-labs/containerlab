@@ -444,7 +444,15 @@ func (n *sros) PreDeploy(ctx context.Context, params *clabnodes.PreDeployParams)
 				filepath.Join(n.Cfg.LabDir, "license.key"), ":", licDir, "/license.txt:ro"))
 		}
 
-		return n.createSROSFiles(ctx)
+		if err := n.createSROSFiles(ctx); err != nil {
+			return err
+		}
+
+		if n.isVSRNode() {
+			return n.setupVSR(ctx)
+		}
+
+		return nil
 	}
 	return nil
 }
@@ -487,6 +495,11 @@ func (n *sros) PostDeploy(ctx context.Context, params *clabnodes.PostDeployParam
 		"kind", n.Cfg.Kind,
 		"node", n.Cfg.ShortName)
 
+	if n.isVSRNode() {
+		// before anything talks to the node from the host (NETCONF health check)
+		n.disableHostVethTxOffload(ctx)
+	}
+
 	// start waiting for container ready (PID based check)
 	if err := n.Ready(ctx); err != nil {
 		return err
@@ -523,7 +536,12 @@ func (n *sros) PostDeploy(ctx context.Context, params *clabnodes.PostDeployParam
 		)
 	}
 
-	n.swVersion, err = n.RunningVersion(ctx)
+	if n.isVSRNode() {
+		// the version is taken from the image labels, not from a file in the container
+		n.swVersion, err = n.srosVersionFromImage(ctx)
+	} else {
+		n.swVersion, err = n.RunningVersion(ctx)
+	}
 	if err != nil {
 		return err
 	}
@@ -1312,6 +1330,10 @@ func (n *sros) populateHosts(ctx context.Context, nodes map[string]clabnodes.Nod
 }
 
 func (n *sros) GetMappedInterfaceName(ifName string) (string, error) {
+	if n.isVSRNode() {
+		return n.vsrMappedInterfaceName(ifName)
+	}
+
 	captureGroups, err := clabutils.GetRegexpCaptureGroups(n.InterfaceRegexp, ifName)
 	if err != nil {
 		return "", err
@@ -1387,6 +1409,10 @@ func (n *sros) CheckInterfaceName() error {
 	err := n.CheckInterfaceOverlap()
 	if err != nil {
 		return err
+	}
+
+	if n.isVSRNode() {
+		return n.vsrCheckInterfaceNames()
 	}
 
 	for _, e := range n.Endpoints {
@@ -1809,7 +1835,19 @@ func (n *sros) verifyNokiaSrsimImage(ctx context.Context) error {
 				n.Cfg.ShortName,
 			)
 		}
-		if title, ok := insp.Config.Labels[srosImageTitleLabel]; ok && title == srosImageTitle {
+		title, hasTitle := insp.Config.Labels[srosImageTitleLabel]
+		if hasTitle && title == srosImageTitle {
+			return nil
+		}
+		if hasTitle && title == vsrImageTitle {
+			if !n.isVSRNode() {
+				return fmt.Errorf(
+					"node %q: the image is a cVSR image, set the node type to %q",
+					n.Cfg.ShortName, vsrNodeType,
+				)
+			}
+			n.Cfg.Env[envVSR] = "1"
+			n.Cfg.Env["SRSIM"] = "0"
 			return nil
 		}
 	}
@@ -1873,6 +1911,9 @@ func (n *sros) Start(ctx context.Context) error {
 	if n.isStandaloneNode() || n.isDistributedCardNode() {
 		if err := n.DefaultNode.Start(ctx); err != nil {
 			return err
+		}
+		if n.isVSRNode() {
+			n.disableHostVethTxOffload(ctx)
 		}
 		return n.PostDeployEndpoints(ctx)
 	}

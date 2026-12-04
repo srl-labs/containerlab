@@ -23,6 +23,15 @@ type integratedSrosDefaultComponent struct {
 }
 
 var integratedSrosDefaultComponents = map[string]integratedSrosDefaultComponent{
+	// cVSR (VSR-I container): the MDAs are also what values.cfg tells the container about.
+	"vsr-i": {
+		cardType:     "iom-v",
+		allowedSlots: []string{slotAName},
+		mdas: MDAS{
+			{Slot: 1, Type: "m20-v"},
+			{Slot: 2, Type: "isa-tunnel-v"},
+		},
+	},
 	"sr-1": {
 		cardType:     "iom-1",
 		allowedSlots: []string{slotAName},

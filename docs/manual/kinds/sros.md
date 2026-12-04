@@ -253,6 +253,34 @@ A `components` entry with `type` sets `NOKIA_SROS_CARD`. Containerlab then skips
 
 Node `env` overrides `components`: `type`, `xiom`, `mda`, per-component `env`, and the `sfm` key. When both set the same variable to different values, the environment variable wins and containerlab logs a warning naming that variable. `NOKIA_SROS_MDA_*` and `NOKIA_SROS_XIOM_*` are written into the generated configuration. `NOKIA_SROS_CARD` skips that generation, the same as a component `type`. On a distributed node, `NOKIA_SROS_SLOT` does not replace each component's slot.
 
+### cVSR
+
+The Nokia Virtualized Service Router running as a single container (cVSR, VSR-I) is an integrated variant as well. Select it with `type: vsr-i` and the cVSR image:
+
+```yaml
+topology:
+  nodes:
+    vsr1:
+      kind: nokia_srsim
+      image: registry.srlinux.dev/pub/cvsr:26.10.R1
+      type: vsr-i
+      license: license.txt
+      mgmt-ipv4: 172.20.20.11
+      env:
+        VSR_DEPLOYMENT_MODEL: route-reflector
+```
+
+The configuration handling (generated default configuration, partial and full startup configs, SSH keys, license, `containerlab save`) is the same as for SR-SIM. The differences are:
+
+- The container is configured with a `values.cfg` file that containerlab generates: hostname, management address, MDAs and data interfaces. The node therefore needs a static `mgmt-ipv4`.
+- The default card is `iom-v` with an `m20-v` MDA in slot 1 and an `isa-tunnel-v` MDA in slot 2. Change the MDAs with `components` or `NOKIA_SROS_MDA_<slot>`; the slots have to be consecutive, at most four MDAs and at most four `m20-v`.
+- The data interfaces are plain `ethN` interfaces. Port names such as `1/1/1` are mapped to them: `1/<mda>/<port>`, where only the `m20-v` MDAs have ports (20 each) and the ports of the `m20-v` MDAs are numbered consecutively. `ethN` names can be used as well; they have to be contiguous from `eth1`.
+- `VSR_DEPLOYMENT_MODEL` (`high-packet-touch`, `queue-scale` or `route-reflector`, default `route-reflector`) and `VSR_SECRET` (emulated system secret, derived from the node name when not set).
+- The license is also copied to the `cf3` flash of the node.
+- Containerlab disables TX checksum offload on the host end of the management veth. SR OS drops TCP segments with an offloaded checksum, so SSH and NETCONF from the host would time out otherwise.
+
+The SR OS version is read from the labels of the image (`org.opencontainers.image.version`).
+
 ### Distributed
 
 When the emulated platform is chassis-based, like SR-7, SR-14s, etc., the SR-SIM node must be defined in a distributed mode in the topology file.
