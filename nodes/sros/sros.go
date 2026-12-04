@@ -396,7 +396,7 @@ func (n *sros) setupStandaloneComponents() (map[string]string, error) {
 func (n *sros) PreDeploy(ctx context.Context, params *clabnodes.PreDeployParams) error {
 	log.FromContext(ctx).Debug("Running pre-deploy")
 
-	if err := n.verifyNokiaSrsimImage(ctx); err != nil {
+	if err := n.verifyImage(ctx); err != nil {
 		return err
 	}
 
@@ -1787,10 +1787,10 @@ func (n *sros) MonitorLogs(ctx context.Context, reader io.ReadCloser, exitChan c
 	}
 }
 
-// verifyNokiaSrosImage ensures the image used with kind nokia_srsim has the correct labels
-// It inspects the image label
-// org.opencontainers.image.title and returns an error if it is not "srsim".
-func (n *sros) verifyNokiaSrsimImage(ctx context.Context) error {
+// verifyImage ensures the image matches the node's platform. It errors on vrnetlab images and
+// warns when the org.opencontainers.image.title label is not the platform's image title.
+func (n *sros) verifyImage(ctx context.Context) error {
+	p := n.plat()
 	if n.GetRuntime() == nil {
 		return nil
 	}
@@ -1798,8 +1798,9 @@ func (n *sros) verifyNokiaSrsimImage(ctx context.Context) error {
 	if err != nil {
 		// Skip check when runtime does not support image inspection (e.g. Podman).
 		if strings.Contains(err.Error(), "not implemented") {
-			log.FromContext(ctx).Debug(
-				"Skipping nokia_srsim image kind check: runtime does not support image inspection",
+			log.FromContext(ctx).Debugf(
+				"Skipping %s image kind check: runtime does not support image inspection",
+				p.kind,
 			)
 			return nil
 		}
@@ -1808,17 +1809,20 @@ func (n *sros) verifyNokiaSrsimImage(ctx context.Context) error {
 	if insp != nil && insp.Config.Labels != nil {
 		if _, hasVrnetlab := insp.Config.Labels[vrnetlabVersionLabel]; hasVrnetlab {
 			return fmt.Errorf(
-				"node %q: kind is nokia_srsim but the image is a vrnetlab image; use kind: nokia_sros with this image, or use the SR-SIM container image for kind: nokia_srsim",
+				"node %q: kind is %s but the image is a vrnetlab image; use kind: nokia_sros with this image, or use the %s container image for kind: %s",
 				n.Cfg.ShortName,
+				p.kind,
+				p.productName,
+				p.kind,
 			)
 		}
-		if title, ok := insp.Config.Labels[srosImageTitleLabel]; ok && title == srosImageTitle {
+		if title, ok := insp.Config.Labels[srosImageTitleLabel]; ok && title == p.imageTitle {
 			return nil
 		}
 	}
 	log.FromContext(ctx).Warnf(
-		"node %q: kind is nokia_srsim but the provided image does not have the correct labels; please use a valid SR-SIM container image or run a more recent version of the SR-SIM container image to suppress this warning",
-		n.Cfg.ShortName,
+		"node %q: kind is %s but the provided image does not have the correct labels; please use a valid %s container image or run a more recent version of the %s container image to suppress this warning",
+		n.Cfg.ShortName, p.kind, p.productName, p.productName,
 	)
 	return nil
 }

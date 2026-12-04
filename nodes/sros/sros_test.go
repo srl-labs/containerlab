@@ -33,6 +33,7 @@ func TestSrsimPlatform(t *testing.T) {
 	assert.Same(t, srsimPlatform, (&sros{}).plat())
 	assert.Equal(t, &srosPlatform{
 		kind:            "nokia_srsim",
+		productName:     "SR-SIM",
 		imageTitle:      "srsim",
 		readyTimeout:    time.Minute,
 		interfaceHelp:   InterfaceHelp,
@@ -86,14 +87,14 @@ func TestCheckPortWithRetry(t *testing.T) {
 	}
 }
 
-func Test_sros_verifyNokiaSrsimImage(t *testing.T) {
+func Test_sros_verifyImage(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("nil_runtime_returns_nil", func(t *testing.T) {
 		n := &sros{}
 		n.DefaultNode = *clabnodes.NewDefaultNode(n)
 		n.Cfg = &clabtypes.NodeConfig{ShortName: "n1", Image: "img"}
-		err := n.verifyNokiaSrsimImage(ctx)
+		err := n.verifyImage(ctx)
 		assert.NoError(t, err)
 	})
 
@@ -107,7 +108,7 @@ func Test_sros_verifyNokiaSrsimImage(t *testing.T) {
 		n.DefaultNode = *clabnodes.NewDefaultNode(n)
 		n.Cfg = &clabtypes.NodeConfig{ShortName: "n1", Image: "img"}
 		n.WithRuntime(mockRt)
-		err := n.verifyNokiaSrsimImage(ctx)
+		err := n.verifyImage(ctx)
 		assert.NoError(t, err)
 	})
 
@@ -125,10 +126,12 @@ func Test_sros_verifyNokiaSrsimImage(t *testing.T) {
 		n.DefaultNode = *clabnodes.NewDefaultNode(n)
 		n.Cfg = &clabtypes.NodeConfig{ShortName: "n1", Image: "img"}
 		n.WithRuntime(mockRt)
-		err := n.verifyNokiaSrsimImage(ctx)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "vrnetlab")
-		assert.Contains(t, err.Error(), "n1")
+		err := n.verifyImage(ctx)
+		require.EqualError(
+			t,
+			err,
+			`node "n1": kind is nokia_srsim but the image is a vrnetlab image; use kind: nokia_sros with this image, or use the SR-SIM container image for kind: nokia_srsim`,
+		)
 	})
 
 	t.Run("image_with_srsim_title_returns_nil", func(t *testing.T) {
@@ -145,7 +148,7 @@ func Test_sros_verifyNokiaSrsimImage(t *testing.T) {
 		n.DefaultNode = *clabnodes.NewDefaultNode(n)
 		n.Cfg = &clabtypes.NodeConfig{ShortName: "n1", Image: "img"}
 		n.WithRuntime(mockRt)
-		err := n.verifyNokiaSrsimImage(ctx)
+		err := n.verifyImage(ctx)
 		assert.NoError(t, err)
 	})
 
@@ -163,7 +166,7 @@ func Test_sros_verifyNokiaSrsimImage(t *testing.T) {
 		n.DefaultNode = *clabnodes.NewDefaultNode(n)
 		n.Cfg = &clabtypes.NodeConfig{ShortName: "n1", Image: "img"}
 		n.WithRuntime(mockRt)
-		err := n.verifyNokiaSrsimImage(ctx)
+		err := n.verifyImage(ctx)
 		assert.NoError(t, err)
 	})
 }

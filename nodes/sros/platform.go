@@ -14,6 +14,7 @@ import (
 // The registry constructor picks the platform, so it is fixed before Init runs.
 type srosPlatform struct {
 	kind            string
+	productName     string // used in user-facing messages
 	imageTitle      string // expected org.opencontainers.image.title label
 	readyTimeout    time.Duration
 	interfaceHelp   string
@@ -23,6 +24,7 @@ type srosPlatform struct {
 
 var srsimPlatform = &srosPlatform{
 	kind:            kindNames[0],
+	productName:     "SR-SIM",
 	imageTitle:      srosImageTitle,
 	readyTimeout:    readyTimeout,
 	interfaceHelp:   InterfaceHelp,
