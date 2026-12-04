@@ -475,8 +475,6 @@ func (c *CLab) addDerivedHostStaleEndpoints(
 		return
 	}
 
-	// Recorded endpoints are planned from the live interfaces instead.
-	knownEndpointSet := plan.knownEndpointSet()
 	for _, iface := range []string{
 		fmt.Sprintf("ve-%s_%s", key.node, key.iface),
 		fmt.Sprintf("vx-%s_%s", key.node, key.iface),
@@ -485,7 +483,11 @@ func (c *CLab) addDerivedHostStaleEndpoints(
 		if _, planned := plannedEndpointSet[hostKey]; planned {
 			continue
 		}
-		if _, known := knownEndpointSet[hostKey]; known {
+		if _, desired := plan.desiredEndpointSet[hostKey]; desired {
+			continue
+		}
+		// Recorded endpoints are planned from the live interfaces instead.
+		if _, recorded := plan.stateEndpointSet[hostKey]; recorded {
 			continue
 		}
 
