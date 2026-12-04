@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
 
 	clabconstants "github.com/srl-labs/containerlab/constants"
 	clablabruntime "github.com/srl-labs/containerlab/labruntime"
@@ -149,62 +148,168 @@ func (c *CLab) needsInitialDeploy(currentNodes map[string]*runtimeNodeGroup) (bo
 }
 
 // checkRuntimeLabDir returns an error when running containers of the lab were deployed
-// with another lab directory, i.e. from a different topology file that uses the same lab
-// name. Reconciling them would delete that lab's nodes. A lab whose lab directory was
-// moved along with its topology file still carries the old path in its labels, so it is
-// accepted when the old directory is gone and the current one holds the deployed state.
+// with another lab directory, e.g. from a different topology file that uses the same lab
+// name. Reconciling them would delete that lab's nodes.
 func (c *CLab) checkRuntimeLabDir(currentNodes map[string]*runtimeNodeGroup) error {
-	labDir := c.TopoPaths.TopologyLabDir()
-
-	deployedHere := sync.OnceValues(func() (bool, error) {
-		state, err := c.LoadState()
-
-		return state != nil && state.Topology != nil, err
-	})
-
+	var containers []clabruntime.GenericContainer
 	for _, name := range sortedRuntimeNodeGroupNames(currentNodes) {
-		for _, ctr := range currentNodes[name].containers {
-			nodeDir := ctr.Labels[clabconstants.NodeLabDir]
-			if nodeDir == "" {
-				continue
-			}
+		containers = append(containers, currentNodes[name].containers...)
+	}
 
-			runtimeLabDir := filepath.Dir(nodeDir)
-			if sameDir(runtimeLabDir, labDir) {
-				continue
-			}
+	ctr, err := c.otherLabDirContainer(containers)
+	if err != nil || ctr == nil {
+		return err
+	}
 
-			if _, err := os.Stat(runtimeLabDir); os.IsNotExist(err) {
-				moved, err := deployedHere()
-				if err != nil {
-					return err
-				}
-				if moved {
-					continue
-				}
-			}
+	runtimeLabDir := filepath.Dir(ctr.Labels[clabconstants.NodeLabDir])
+	topoFile := ctr.Labels[clabconstants.TopoFile]
 
-			from := ""
-			if topoFile := ctr.Labels[clabconstants.TopoFile]; topoFile != "" {
-				from = " from " + topoFile
-			}
+	// The same topology file with another lab directory is this lab, deployed before its
+	// lab directory changed, e.g. with another CLAB_LABDIR_BASE.
+	if topoFile != "" && samePath(topoFile, c.TopoPaths.TopologyFilenameAbsPath()) {
+		return fmt.Errorf(
+			"lab %q is already deployed from this topology file with lab directory %s, "+
+				"but its lab directory is now %s (did CLAB_LABDIR_BASE change?); deploy it "+
+				"with the previous lab directory or use --reconfigure to destroy and "+
+				"redeploy it",
+			c.Config.Name,
+			runtimeLabDir,
+			c.TopoPaths.TopologyLabDir(),
+		)
+	}
 
-			return fmt.Errorf(
-				"lab %q is already deployed%s with lab directory %s; "+
-					"destroy it first or use a different lab name",
-				c.Config.Name,
-				from,
-				runtimeLabDir,
-			)
+	return fmt.Errorf(
+		"lab %q is already deployed%s with lab directory %s; "+
+			"destroy it first or use a different lab name",
+		c.Config.Name,
+		deployedFrom(topoFile),
+		runtimeLabDir,
+	)
+}
+
+// checkReconfigureLabDir returns an error when the lab has running nodes that are not part
+// of the topology and were deployed with another lab directory, i.e. nodes of a different
+// topology file that uses the same lab name. Reconfigure destroys the nodes of the
+// topology only, so the deployment would fail on the remaining nodes of that lab, after
+// it destroyed the nodes of that lab that share a name with a node of the topology.
+func (c *CLab) checkReconfigureLabDir(ctx context.Context) error {
+	// A lab runtime owns the lab as a whole and replaces it on reconfigure.
+	if c.LabRuntime != nil || c.Config.Name == "" {
+		return nil
+	}
+
+	containers, err := c.ListContainers(ctx, WithListLabName(c.Config.Name))
+	if err != nil {
+		return err
+	}
+
+	ctr, err := c.otherLabDirContainer(c.containersOutsideTopology(containers))
+	if err != nil || ctr == nil {
+		return err
+	}
+
+	return fmt.Errorf(
+		"lab %q is already deployed%s with lab directory %s and has nodes that are not "+
+			"part of this topology, e.g. %q; --reconfigure does not replace them; "+
+			"destroy that lab first or use a different lab name",
+		c.Config.Name,
+		deployedFrom(ctr.Labels[clabconstants.TopoFile]),
+		filepath.Dir(ctr.Labels[clabconstants.NodeLabDir]),
+		runtimeContainerNodeName(*ctr),
+	)
+}
+
+// containersOutsideTopology returns the node containers that do not belong to a node of
+// the topology. Tool containers are left out.
+func (c *CLab) containersOutsideTopology(
+	containers []clabruntime.GenericContainer,
+) []clabruntime.GenericContainer {
+	var result []clabruntime.GenericContainer
+
+	for idx := range containers {
+		labels := containers[idx].Labels
+		if labels[clabconstants.ToolType] != "" {
+			continue
+		}
+
+		// components of a distributed node belong to their root node
+		nodeName := labels[clabconstants.RootNodeName]
+		if nodeName == "" {
+			nodeName = labels[clabconstants.NodeName]
+		}
+		if nodeName == "" {
+			continue
+		}
+
+		if _, desired := c.Nodes[nodeName]; !desired {
+			result = append(result, containers[idx])
 		}
 	}
 
-	return nil
+	return result
 }
 
-// sameDir reports whether two paths point to the same directory, also when they reach it
-// through different symlinks.
-func sameDir(a, b string) bool {
+// otherLabDirContainer returns the first of the given containers that was deployed with
+// a lab directory other than the current one, or nil when there is none. A lab whose lab
+// directory was moved along with its topology file still carries the old path in its
+// labels, so its containers are accepted when the old directory is gone and the current
+// one holds the deployed state.
+func (c *CLab) otherLabDirContainer(
+	containers []clabruntime.GenericContainer,
+) (*clabruntime.GenericContainer, error) {
+	labDir := c.TopoPaths.TopologyLabDir()
+
+	// whether the current lab directory holds a deployed topology; loaded on first use
+	var deployedHere *bool
+
+	for idx := range containers {
+		ctr := &containers[idx]
+
+		nodeDir := ctr.Labels[clabconstants.NodeLabDir]
+		if nodeDir == "" {
+			continue
+		}
+
+		runtimeLabDir := filepath.Dir(nodeDir)
+		if samePath(runtimeLabDir, labDir) {
+			continue
+		}
+
+		if _, err := os.Stat(runtimeLabDir); os.IsNotExist(err) {
+			if deployedHere == nil {
+				state, err := c.LoadState()
+				if err != nil {
+					return nil, err
+				}
+
+				deployed := state != nil && state.Topology != nil
+				deployedHere = &deployed
+			}
+
+			if *deployedHere {
+				continue
+			}
+		}
+
+		return ctr, nil
+	}
+
+	return nil, nil
+}
+
+// deployedFrom returns the " from <topology file>" part of a lab directory error, or an
+// empty string for a container without the topology file label.
+func deployedFrom(topoFile string) string {
+	if topoFile == "" {
+		return ""
+	}
+
+	return " from " + topoFile
+}
+
+// samePath reports whether two paths point to the same file or directory, also when they
+// reach it through different symlinks.
+func samePath(a, b string) bool {
 	if a == b {
 		return true
 	}
