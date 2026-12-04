@@ -17,9 +17,11 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/charmbracelet/log"
 	"github.com/containernetworking/plugins/pkg/ns"
+	clablinks "github.com/srl-labs/containerlab/links"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
 	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
@@ -38,6 +40,10 @@ var (
 	// bridgesLockPath serializes host bridge creation and deletion across containerlab processes.
 	bridgesLockPath = "/run/lock/clab-bridges.lock"
 	bridgesMu       sync.Mutex
+
+	// bridgesLockTimeout bounds the wait for the lock held by another containerlab process.
+	bridgesLockTimeout       = 2 * time.Minute
+	bridgesLockRetryInterval = 100 * time.Millisecond
 
 	deleteBridgeFwdRules = deleteIPTablesBridgeFwdRule
 )
@@ -70,11 +76,39 @@ func WithBridgesLock(fn func() error) error {
 		}
 	}()
 
-	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX); err != nil {
-		return fmt.Errorf("acquiring bridge lock: %w", err)
+	if err := flockWithTimeout(f); err != nil {
+		return err
 	}
 
 	return fn()
+}
+
+// flockWithTimeout takes the exclusive lock on f, logging when another containerlab process
+// holds it and giving up after bridgesLockTimeout.
+func flockWithTimeout(f *os.File) error {
+	deadline := time.Now().Add(bridgesLockTimeout)
+	logged := false
+
+	for {
+		err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, unix.EWOULDBLOCK) {
+			return fmt.Errorf("acquiring bridge lock: %w", err)
+		}
+
+		if !logged {
+			log.Info("Waiting for the bridge lock held by another containerlab process",
+				"path", bridgesLockPath)
+			logged = true
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("timed out after %s waiting for the bridge lock %q",
+				bridgesLockTimeout, bridgesLockPath)
+		}
+		time.Sleep(bridgesLockRetryInterval)
+	}
 }
 
 func userAltName(lab, bridgeName string) string {
@@ -171,14 +205,23 @@ func ensureHostBridge(ctx context.Context, name, lab string) error {
 	})
 }
 
-// ReleaseHostBridge removes lab from the users of the host bridge name. A bridge containerlab
-// created is deleted together with its forwarding rules once no other lab uses it and no
-// interface is attached to it.
-func ReleaseHostBridge(ctx context.Context, name, lab string) error {
+// ReleaseHostBridge removes lab from the users of the host bridge name. The ports of the bridge
+// nodes nodeNames that lab deployed are deleted first: they outlive the nodes when the other end
+// of their link is not in a container namespace. A bridge containerlab created is deleted
+// together with its forwarding rules once no other lab uses it and no interface is attached to it.
+func ReleaseHostBridge(ctx context.Context, name, lab string, nodeNames []string) error {
 	return WithBridgesLock(func() error {
 		link, err := lookupBridge(name)
-		if err != nil || link == nil || link.Attrs().Alias != createdAlias {
+		if err != nil || link == nil {
 			return err
+		}
+
+		if err := deleteLabPorts(ctx, link, lab, nodeNames); err != nil {
+			return err
+		}
+
+		if link.Attrs().Alias != createdAlias {
+			return nil
 		}
 
 		altName := userAltName(lab, name)
@@ -209,6 +252,36 @@ func ReleaseHostBridge(ctx context.Context, name, lab string) error {
 
 		return nil
 	})
+}
+
+// deleteLabPorts deletes the ports of the bridge br that carry the ownership marker lab gave them
+// as ports of the bridge nodes nodeNames. Deleting one end of a veth pair deletes the other end,
+// which is how the netdev left by an Open vSwitch port goes away. Ports without such a marker,
+// and those of other labs, are kept.
+func deleteLabPorts(ctx context.Context, br netlink.Link, lab string, nodeNames []string) error {
+	links, err := netlink.LinkList()
+	if err != nil {
+		return err
+	}
+
+	for _, l := range links {
+		name := l.Attrs().Name
+		if l.Attrs().MasterIndex != br.Attrs().Index ||
+			!slices.ContainsFunc(nodeNames, func(node string) bool {
+				return clablinks.HasLabOwnershipAltNameFor(l, lab, node, name)
+			}) {
+			continue
+		}
+
+		// the other end of a link between two bridges may already be deleted with this one
+		if err := netlink.LinkDel(l); err != nil && !errors.Is(err, syscall.ENODEV) {
+			return fmt.Errorf("failed to delete port %q of bridge %q: %w",
+				name, br.Attrs().Name, err)
+		}
+		log.FromContext(ctx).Info("Deleted port of bridge", "name", name, "bridge", br.Attrs().Name)
+	}
+
+	return nil
 }
 
 // ensureNamespacedBridge creates the bridge name in the namespace of the container hosting it

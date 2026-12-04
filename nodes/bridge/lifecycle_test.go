@@ -2,6 +2,8 @@ package bridge
 
 import (
 	"context"
+	"crypto/sha1"
+	"encoding/hex"
 	"net"
 	"os"
 	"os/exec"
@@ -10,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/containernetworking/plugins/pkg/ns"
 	clabmocksmocknodes "github.com/srl-labs/containerlab/mocks/mocknodes"
@@ -19,6 +22,7 @@ import (
 	"github.com/vishvananda/netlink"
 	"github.com/vishvananda/netns"
 	"go.uber.org/mock/gomock"
+	"golang.org/x/sys/unix"
 )
 
 // enterTestNetNS moves the test to a new network namespace for its duration and records the
@@ -111,7 +115,7 @@ func TestHostBridgeIsDeletedAfterTheLastLab(t *testing.T) {
 		t.Fatalf("users = %v, want %v", got, want)
 	}
 
-	if err := ReleaseHostBridge(ctx, "br-test", "lab1"); err != nil {
+	if err := ReleaseHostBridge(ctx, "br-test", "lab1", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := usersOf(mustLink(t, "br-test")); !slices.Equal(
@@ -121,7 +125,7 @@ func TestHostBridgeIsDeletedAfterTheLastLab(t *testing.T) {
 	}
 
 	addPort(t, "foreign", "br-test")
-	if err := ReleaseHostBridge(ctx, "br-test", "lab2"); err != nil {
+	if err := ReleaseHostBridge(ctx, "br-test", "lab2", nil); err != nil {
 		t.Fatal(err)
 	}
 	mustLink(t, "br-test")
@@ -129,7 +133,7 @@ func TestHostBridgeIsDeletedAfterTheLastLab(t *testing.T) {
 	if err := netlink.LinkDel(mustLink(t, "foreign")); err != nil {
 		t.Fatal(err)
 	}
-	if err := ReleaseHostBridge(ctx, "br-test", "lab2"); err != nil {
+	if err := ReleaseHostBridge(ctx, "br-test", "lab2", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := netlink.LinkByName("br-test"); err == nil {
@@ -140,8 +144,118 @@ func TestHostBridgeIsDeletedAfterTheLastLab(t *testing.T) {
 	}
 
 	// releasing a bridge that is gone is not an error
-	if err := ReleaseHostBridge(ctx, "br-test", "lab2"); err != nil {
+	if err := ReleaseHostBridge(ctx, "br-test", "lab2", nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// ownershipMarker returns the ownership altname of the endpoint iface of the node owner.
+func ownershipMarker(owner, iface string) string {
+	sum := sha1.Sum([]byte(owner + "\x00" + iface))
+	return "clab-o-" + hex.EncodeToString(sum[:8])
+}
+
+func addMarkedDummy(t *testing.T, name, bridgeName, owner string) {
+	t.Helper()
+	addPort(t, name, bridgeName)
+	if owner == "" {
+		return
+	}
+	if err := netlink.LinkAddAltName(mustLink(t, name), ownershipMarker(owner, name)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReleaseHostBridgeDeletesThePortsOfTheLab(t *testing.T) {
+	enterTestNetNS(t)
+	ctx := context.Background()
+
+	for _, br := range []string{"br-a", "br-b"} {
+		if err := ensureHostBridge(ctx, br, "lab1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// a link between two host bridges: both ends stay in the host namespace
+	if err := netlink.LinkAdd(&netlink.Veth{
+		LinkAttrs: netlink.LinkAttrs{
+			Name:        "own",
+			MasterIndex: mustLink(t, "br-a").Attrs().Index,
+		},
+		PeerName: "peer",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := netlink.LinkSetMasterByIndex(
+		mustLink(t, "peer"), mustLink(t, "br-b").Attrs().Index,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if err := netlink.LinkAddAltName(
+		mustLink(t, "own"), ownershipMarker("lab1\x00br-a", "own"),
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	addMarkedDummy(t, "legacy", "br-a", "br-a")
+	addMarkedDummy(t, "otherlab", "br-a", "lab2\x00br-a")
+	addMarkedDummy(t, "othernode", "br-a", "lab1\x00br-c")
+	addMarkedDummy(t, "plain", "br-a", "")
+
+	if err := ReleaseHostBridge(ctx, "br-a", "lab1", []string{"br-a"}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, gone := range []string{"own", "peer", "legacy"} {
+		if _, err := netlink.LinkByName(gone); err == nil {
+			t.Errorf("port %q of the lab was kept", gone)
+		}
+	}
+	for _, kept := range []string{"br-a", "br-b", "otherlab", "othernode", "plain"} {
+		mustLink(t, kept)
+	}
+
+	// the bridge of the other end, which has no ports left, goes with its release
+	if err := ReleaseHostBridge(ctx, "br-b", "lab1", []string{"br-b"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := netlink.LinkByName("br-b"); err == nil {
+		t.Fatal("expected br-b to be deleted")
+	}
+}
+
+func TestBridgesLockTimesOut(t *testing.T) {
+	lockPath, timeout, interval := bridgesLockPath, bridgesLockTimeout, bridgesLockRetryInterval
+	bridgesLockPath = filepath.Join(t.TempDir(), "bridges.lock")
+	bridgesLockTimeout, bridgesLockRetryInterval = 200*time.Millisecond, 10*time.Millisecond
+	t.Cleanup(func() {
+		bridgesLockPath, bridgesLockTimeout, bridgesLockRetryInterval = lockPath, timeout, interval
+	})
+
+	// another process holds the lock
+	holder, err := os.OpenFile(bridgesLockPath, os.O_CREATE|os.O_RDONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close()
+	if err := unix.Flock(int(holder.Fd()), unix.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+
+	err = WithBridgesLock(func() error {
+		t.Fatal("ran without the lock")
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("got error %v, want a timeout", err)
+	}
+
+	if err := unix.Flock(int(holder.Fd()), unix.LOCK_UN); err != nil {
+		t.Fatal(err)
+	}
+	ran := false
+	if err := WithBridgesLock(func() error { ran = true; return nil }); err != nil || !ran {
+		t.Fatalf("lock not acquired once released: ran=%v err=%v", ran, err)
 	}
 }
 
@@ -161,7 +275,7 @@ func TestHostBridgeCreatedOutsideContainerlabIsKept(t *testing.T) {
 	if err := ensureHostBridge(ctx, "br-user", "lab1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := ReleaseHostBridge(ctx, "br-user", "lab1"); err != nil {
+	if err := ReleaseHostBridge(ctx, "br-user", "lab1", nil); err != nil {
 		t.Fatal(err)
 	}
 

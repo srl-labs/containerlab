@@ -506,7 +506,7 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 		c.deleteContainersDirect(ctx, containers)
 	}
 
-	// the ports of the host bridges are gone with the nodes
+	// the ports of the host bridges that are not gone with the nodes are deleted by the release
 	c.releaseHostBridges(ctx)
 
 	c.deleteToolContainers(ctx)

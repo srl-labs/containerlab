@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,8 +26,8 @@ func captureReleasedBridges(t *testing.T) *[]string {
 
 	orig := releaseHostBridge
 	var released []string
-	releaseHostBridge = func(_ context.Context, name, lab string) error {
-		released = append(released, lab+"/"+name)
+	releaseHostBridge = func(_ context.Context, name, lab string, nodeNames []string) error {
+		released = append(released, lab+"/"+name+":"+strings.Join(nodeNames, ","))
 		return nil
 	}
 	t.Cleanup(func() { releaseHostBridge = orig })
@@ -90,12 +91,28 @@ func destroyBridgeLab(
 	opts ...DestroyOption,
 ) []string {
 	t.Helper()
+
+	return destroyBridgeLabContainers(t, lab, withContainers, false, opts...)
+}
+
+// destroyBridgeLabContainers destroys lab, whose containers are still listed after the destroy
+// when containersRemain is set, as for a destroy that leaves some nodes of the lab running.
+func destroyBridgeLabContainers(
+	t *testing.T,
+	lab string,
+	withContainers, containersRemain bool,
+	opts ...DestroyOption,
+) []string {
+	t.Helper()
 	registerDestroyTestRuntime()
 	withTestHostsFiles(t, t.TempDir())
 	released := captureReleasedBridges(t)
 
 	topo, labDir := writeBridgeLab(t, lab)
-	behavior := &destroyTestBehavior{listEmptyAfterFirst: true}
+	behavior := &destroyTestBehavior{
+		listEmptyAfterFirst: true,
+		labContainersRemain: containersRemain,
+	}
 	if withContainers {
 		behavior.containers = []clabruntime.GenericContainer{{
 			Names: []string{"clab-" + lab + "-n1"},
@@ -127,14 +144,14 @@ func destroyBridgeLab(
 
 func TestDestroyReleasesHostBridgesOfTopologyAndState(t *testing.T) {
 	got := destroyBridgeLab(t, "brdel", true)
-	if want := []string{"brdel/br-old", "brdel/br-topo"}; !slices.Equal(got, want) {
+	if want := []string{"brdel/br-old:br-old", "brdel/br-topo:br-topo"}; !slices.Equal(got, want) {
 		t.Fatalf("released bridges = %v, want %v", got, want)
 	}
 }
 
 func TestDestroyLabWithoutContainersReleasesHostBridges(t *testing.T) {
 	got := destroyBridgeLab(t, "brempty", false)
-	if want := []string{"brempty/br-old", "brempty/br-topo"}; !slices.Equal(got, want) {
+	if want := []string{"brempty/br-old:br-old", "brempty/br-topo:br-topo"}; !slices.Equal(got, want) {
 		t.Fatalf("released bridges = %v, want %v", got, want)
 	}
 }
@@ -172,16 +189,25 @@ func TestDestroyAllReleasesHostBridgesOfEveryLab(t *testing.T) {
 	}
 
 	slices.Sort(*released)
-	want := []string{"alla/br-old", "alla/br-topo", "allb/br-old", "allb/br-topo"}
+	want := []string{"alla/br-old:br-old", "alla/br-topo:br-topo", "allb/br-old:br-old", "allb/br-topo:br-topo"}
 	if !slices.Equal(*released, want) {
 		t.Fatalf("released bridges = %v, want %v", *released, want)
 	}
 }
 
 func TestFilteredDestroyKeepsHostBridges(t *testing.T) {
-	got := destroyBridgeLab(t, "brflt", true, WithDestroyNodeFilter([]string{"n1"}))
+	got := destroyBridgeLabContainers(
+		t, "brflt", true, true, WithDestroyNodeFilter([]string{"n1"}),
+	)
 	if len(got) != 0 {
 		t.Fatalf("released bridges = %v, want none", got)
+	}
+}
+
+func TestFilteredDestroyOfTheLastContainersReleasesHostBridges(t *testing.T) {
+	got := destroyBridgeLab(t, "brlast", true, WithDestroyNodeFilter([]string{"n1"}))
+	if want := []string{"brlast/br-old:br-old", "brlast/br-topo:br-topo"}; !slices.Equal(got, want) {
+		t.Fatalf("released bridges = %v, want %v", got, want)
 	}
 }
 

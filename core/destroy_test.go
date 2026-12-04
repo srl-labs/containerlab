@@ -188,6 +188,10 @@ type destroyTestBehavior struct {
 	// listEmptyAfterFirst makes every ListContainers call after the first return no
 	// containers, so the inner destroy completes without touching nodes.
 	listEmptyAfterFirst bool
+	// labContainersRemain makes a listing of the containers of the whole lab, after the first
+	// call, return containers even with listEmptyAfterFirst, as for a destroy that leaves some
+	// nodes of the lab running.
+	labContainersRemain bool
 }
 
 var destroyTestRuntimeBehavior atomic.Pointer[destroyTestBehavior]
@@ -256,7 +260,7 @@ func (*fakeDestroyRuntime) GetRuntimeSocket() (string, error) { return "", nil }
 
 func (f *fakeDestroyRuntime) ListContainers(
 	_ context.Context,
-	_ []*clabtypes.GenericFilter,
+	filters []*clabtypes.GenericFilter,
 ) ([]clabruntime.GenericContainer, error) {
 	behavior := destroyTestRuntimeBehavior.Load()
 	if behavior == nil {
@@ -264,7 +268,10 @@ func (f *fakeDestroyRuntime) ListContainers(
 	}
 
 	if destroyTestListCalls.Add(1) > 1 {
+		labListing := len(filters) == 1 && filters[0].Field == clabconstants.Containerlab
 		switch {
+		case behavior.labContainersRemain && labListing:
+			return behavior.containers, nil
 		case behavior.listErrAfterFirst:
 			return nil, errors.New("synthetic runtime failure")
 		case behavior.listEmptyAfterFirst:
