@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -777,6 +778,20 @@ func newSrosInitTestNode(nodeType string, components []*Component) *sros {
 	}
 	kindSpecificConfig.Of(n.Cfg).Components = components
 	return n
+}
+
+func TestInitDoesNotMutateDefaultEnv(t *testing.T) {
+	want := maps.Clone(srosEnv)
+
+	a := newSrosInitTestNode("sr-1", nil)
+	require.NoError(t, a.Init(a.Cfg))
+	b := newSrosInitTestNode("ixr-r6", nil)
+	b.Cfg.ShortName = "n2"
+	require.NoError(t, b.Init(b.Cfg))
+
+	assert.Equal(t, want, srosEnv)
+	assert.Equal(t, "sr-1", a.Cfg.Env[envNokiaSrosChassis])
+	assert.Equal(t, "ixr-r6", b.Cfg.Env[envNokiaSrosChassis])
 }
 
 func TestDistributedComponentsUseNetnsContainer(t *testing.T) {

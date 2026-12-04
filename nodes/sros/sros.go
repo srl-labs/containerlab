@@ -308,10 +308,11 @@ func (n *sros) Init(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption) err
 	if n.Cfg.NodeType == "" {
 		n.Cfg.NodeType = SrosDefaultType
 	}
-	srosEnv[envNokiaSrosChassis] = n.Cfg.NodeType // Override NodeType var with existing env
+	defaultEnv := maps.Clone(srosEnv)
+	defaultEnv[envNokiaSrosChassis] = n.Cfg.NodeType // Override NodeType var with existing env
 
 	mac := genMac(n.Cfg)
-	srosEnv[envNokiaSrosSystemBaseMac] = mac
+	defaultEnv[envNokiaSrosSystemBaseMac] = mac
 	// Ensure n.Cfg.Certificate.Issue is not nil
 	if n.Cfg.Certificate.Issue == nil {
 		n.Cfg.Certificate.Issue = new(false)
@@ -330,7 +331,7 @@ func (n *sros) Init(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption) err
 		warnUserEnvOverrides(n.Cfg.ShortName, vars, n.userEnv)
 
 		// n.Cfg.Env overrides component vars, overrides default srosEnv
-		n.Cfg.Env = clabutils.MergeStringMaps(srosEnv, vars, n.Cfg.Env)
+		n.Cfg.Env = clabutils.MergeStringMaps(defaultEnv, vars, n.Cfg.Env)
 		log.Debug("Merged env file", "env", fmt.Sprintf("%+v", n.Cfg.Env), "node", n.Cfg.ShortName)
 	} else {
 		log.Debugf(
@@ -339,7 +340,7 @@ func (n *sros) Init(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption) err
 			len(n.kindSpecificCfg().Components),
 		)
 
-		n.Cfg.Env = clabutils.MergeStringMaps(srosEnv, n.Cfg.Env)
+		n.Cfg.Env = clabutils.MergeStringMaps(defaultEnv, n.Cfg.Env)
 		log.Debug("Merged env file", "env", fmt.Sprintf("%+v", n.Cfg.Env), "node", n.Cfg.ShortName)
 
 		err := n.setupComponentNodes()
