@@ -189,6 +189,8 @@ var kindSpecificConfig clabnodes.KindSpecificConfigSpec[KindSpecificConfig]
 // sros SR-SIM Kind structure.
 type sros struct {
 	clabnodes.DefaultNode
+	// platform holds the per-kind values; nil means SR-SIM, see plat().
+	platform *srosPlatform
 	// startup-config passed as a path to a file with CLI instructions will be read into this byte
 	// slice
 	startupCliCfg []byte
@@ -227,8 +229,8 @@ type sros struct {
 	netnsNode *clabnodes.NetnsHolder
 }
 
-func (*sros) LinkApplyMode(context.Context) clabnodes.LinkApplyMode {
-	return clabnodes.LinkApplyModeLive
+func (n *sros) LinkApplyMode(context.Context) clabnodes.LinkApplyMode {
+	return n.plat().linkApplyMode
 }
 
 // Init Function for SR-SIM kind.
@@ -248,7 +250,7 @@ func (n *sros) Init(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption) err
 
 	n.Cfg = cfg
 
-	n.InterfaceHelp = InterfaceHelp
+	n.InterfaceHelp = n.plat().interfaceHelp
 	n.InterfaceRegexp = InterfaceRegexp
 
 	for _, o := range opts {
@@ -401,7 +403,7 @@ func (n *sros) PreDeploy(ctx context.Context, params *clabnodes.PreDeployParams)
 	// store the preDeployParams
 	n.preDeployParams = params
 
-	n.InterfaceHelp = InterfaceHelp
+	n.InterfaceHelp = n.plat().interfaceHelp
 
 	// store provided pubkeys
 	n.sshPubKeys = params.SSHPubKeys
@@ -536,7 +538,7 @@ func (n *sros) PostDeploy(ctx context.Context, params *clabnodes.PostDeployParam
 	}
 
 	// Execute SaveConfig after boot. This code should only run on active CPM
-	deadline := time.Now().Add(readyTimeout)
+	deadline := time.Now().Add(n.plat().readyTimeout)
 	var lastHealthErr error
 	for time.Now().Before(deadline) {
 		// Check if context is canceled
@@ -933,7 +935,7 @@ func (n *sros) Deploy(ctx context.Context, deployParams *clabnodes.DeployParams)
 // commands
 // returns an error if not ready by the expiry of the timer readyTimeout.
 func (n *sros) Ready(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, readyTimeout)
+	ctx, cancel := context.WithTimeout(ctx, n.plat().readyTimeout)
 	defer cancel()
 	var err error
 	readyCmds := []string{readyCmdCpm, readyCmdBoth, readyCmdIom}
@@ -1560,7 +1562,8 @@ func (n *sros) IsHealthy(ctx context.Context) (bool, error) {
 		"addr",
 		fmt.Sprintf("%q:830", addr),
 	)
-	return CheckPortWithRetry(addr, 830, readyTimeout, int(readyTimeout/retryTimer), retryTimer)
+	timeout := n.plat().readyTimeout
+	return CheckPortWithRetry(addr, 830, timeout, int(timeout/retryTimer), retryTimer)
 }
 
 // CheckPortWithRetry checks if a port is open with retry logic.

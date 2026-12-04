@@ -29,6 +29,18 @@ func TestSrosLinkApplyMode(t *testing.T) {
 	}
 }
 
+func TestSrsimPlatform(t *testing.T) {
+	assert.Same(t, srsimPlatform, (&sros{}).plat())
+	assert.Equal(t, &srosPlatform{
+		kind:            "nokia_srsim",
+		imageTitle:      "srsim",
+		readyTimeout:    time.Minute,
+		interfaceHelp:   InterfaceHelp,
+		linkApplyMode:   clabnodes.LinkApplyModeLive,
+		fallbackVersion: "25.7.R1",
+	}, srsimPlatform)
+}
+
 func TestCheckPortWithRetry(t *testing.T) {
 	seed, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)

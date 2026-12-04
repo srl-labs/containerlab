@@ -98,7 +98,8 @@ func (n *sros) srosVersionFromImage(ctx context.Context) (*SrosVersion, error) {
 	image, okTitle := imageInspect.Config.Labels[srosImageTitleLabel]
 	version, okVersion := imageInspect.Config.Labels[srosImageVersionLabel]
 
-	if okVendor && okTitle && okVersion && vendor == srosImageVendor && image == srosImageTitle {
+	if okVendor && okTitle && okVersion && vendor == srosImageVendor &&
+		image == n.plat().imageTitle {
 		return n.parseVersionString(version), nil
 	}
 
