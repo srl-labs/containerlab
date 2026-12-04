@@ -1468,6 +1468,388 @@ func TestNeedsInitialDeployIgnoresRootNamespaceResources(t *testing.T) {
 	}
 }
 
+// newLabDirTestCLab returns a lab named "lab" with its lab directory, and a deployed
+// topology in its state file when deployed is set.
+func newLabDirTestCLab(t *testing.T, deployed bool) *CLab {
+	t.Helper()
+
+	dir := t.TempDir()
+
+	topoFile := filepath.Join(dir, "lab.clab.yml")
+	if err := os.WriteFile(topoFile, []byte("name: lab\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	topoPaths, err := clabtypes.NewTopoPaths(topoFile, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := topoPaths.SetLabDirByPrefix("lab"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(topoPaths.TopologyLabDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if deployed {
+		if err := os.WriteFile(
+			topoPaths.StateFile(),
+			[]byte("topology:\n  nodes:\n    n1:\n      kind: linux\n"),
+			0o600,
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	return &CLab{Config: &Config{Name: "lab"}, TopoPaths: topoPaths}
+}
+
+// otherLabDirTestPaths returns the lab directory and topology file of another lab named
+// "lab". The lab directory is created when exists is set.
+func otherLabDirTestPaths(t *testing.T, exists bool) (labDir, topoFile string) {
+	t.Helper()
+
+	dir := filepath.Join(t.TempDir(), "other")
+	labDir = filepath.Join(dir, "clab-lab")
+	if exists {
+		if err := os.MkdirAll(labDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	return labDir, filepath.Join(dir, "lab.clab.yml")
+}
+
+func TestCheckRuntimeLabDir(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		deployed bool
+		labels   func(t *testing.T, c *CLab) map[string]string
+		wantErr  string
+	}{
+		{
+			name: "same lab directory",
+			labels: func(_ *testing.T, c *CLab) map[string]string {
+				return map[string]string{
+					clabconstants.NodeLabDir: c.TopoPaths.NodeDir("n1"),
+				}
+			},
+		},
+		{
+			name: "same lab directory through a symlink",
+			labels: func(t *testing.T, c *CLab) map[string]string {
+				link := filepath.Join(t.TempDir(), "linked")
+				if err := os.Symlink(c.TopoPaths.TopologyLabDir(), link); err != nil {
+					t.Fatal(err)
+				}
+
+				return map[string]string{clabconstants.NodeLabDir: filepath.Join(link, "n1")}
+			},
+		},
+		{
+			name: "no lab directory label",
+			labels: func(*testing.T, *CLab) map[string]string {
+				return map[string]string{}
+			},
+		},
+		{
+			name:     "lab directory moved here",
+			deployed: true,
+			labels: func(t *testing.T, _ *CLab) map[string]string {
+				otherDir, otherTopo := otherLabDirTestPaths(t, false)
+
+				return map[string]string{
+					clabconstants.NodeLabDir: filepath.Join(otherDir, "n1"),
+					clabconstants.TopoFile:   otherTopo,
+				}
+			},
+		},
+		{
+			name: "lab directory gone and nothing deployed here",
+			labels: func(t *testing.T, _ *CLab) map[string]string {
+				otherDir, otherTopo := otherLabDirTestPaths(t, false)
+
+				return map[string]string{
+					clabconstants.NodeLabDir: filepath.Join(otherDir, "n1"),
+					clabconstants.TopoFile:   otherTopo,
+				}
+			},
+			wantErr: `lab "lab" is already deployed from `,
+		},
+		{
+			name:     "lab directory of another topology file",
+			deployed: true,
+			labels: func(t *testing.T, _ *CLab) map[string]string {
+				otherDir, otherTopo := otherLabDirTestPaths(t, true)
+
+				return map[string]string{
+					clabconstants.NodeLabDir: filepath.Join(otherDir, "n1"),
+					clabconstants.TopoFile:   otherTopo,
+				}
+			},
+			wantErr: `lab "lab" is already deployed from `,
+		},
+		{
+			name:     "another lab directory of the same topology file",
+			deployed: true,
+			labels: func(t *testing.T, c *CLab) map[string]string {
+				otherDir, _ := otherLabDirTestPaths(t, true)
+
+				return map[string]string{
+					clabconstants.NodeLabDir: filepath.Join(otherDir, "n1"),
+					clabconstants.TopoFile:   c.TopoPaths.TopologyFilenameAbsPath(),
+				}
+			},
+			wantErr: `lab "lab" is already deployed from this topology file with lab directory `,
+		},
+		{
+			name: "another lab directory of the same topology file through a symlink",
+			labels: func(t *testing.T, c *CLab) map[string]string {
+				otherDir, _ := otherLabDirTestPaths(t, true)
+
+				link := filepath.Join(t.TempDir(), "linked.clab.yml")
+				if err := os.Symlink(c.TopoPaths.TopologyFilenameAbsPath(), link); err != nil {
+					t.Fatal(err)
+				}
+
+				return map[string]string{
+					clabconstants.NodeLabDir: filepath.Join(otherDir, "n1"),
+					clabconstants.TopoFile:   link,
+				}
+			},
+			wantErr: `lab "lab" is already deployed from this topology file with lab directory `,
+		},
+		{
+			name: "lab directory of another lab without a topology file label",
+			labels: func(t *testing.T, _ *CLab) map[string]string {
+				otherDir, _ := otherLabDirTestPaths(t, true)
+
+				return map[string]string{clabconstants.NodeLabDir: filepath.Join(otherDir, "n1")}
+			},
+			wantErr: `lab "lab" is already deployed with lab directory `,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			c := newLabDirTestCLab(t, tt.deployed)
+
+			err := c.checkRuntimeLabDir(map[string]*runtimeNodeGroup{
+				"n1": {
+					name: "n1",
+					containers: []clabruntime.GenericContainer{
+						{Labels: tt.labels(t, c)},
+					},
+				},
+			})
+
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("checkRuntimeLabDir() unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.HasPrefix(err.Error(), tt.wantErr) {
+				t.Fatalf("checkRuntimeLabDir() error = %v, want prefix %q", err, tt.wantErr)
+			}
+
+			// reconfigure is offered only for the lab's own topology file: it does not
+			// replace the nodes that another topology file deployed.
+			sameTopo := strings.Contains(tt.wantErr, "from this topology file")
+			if got := strings.Contains(err.Error(), "--reconfigure"); got != sameTopo {
+				t.Fatalf("checkRuntimeLabDir() error = %v, suggests reconfigure = %t, want %t",
+					err, got, sameTopo)
+			}
+		})
+	}
+}
+
+func TestCheckReconfigureLabDir(t *testing.T) {
+	t.Parallel()
+
+	const wantErr = `lab "lab" is already deployed from `
+
+	// otherLabels returns the labels of a container deployed from another topology file
+	// that uses the same lab name.
+	otherLabels := func(t *testing.T, extra map[string]string) map[string]string {
+		t.Helper()
+
+		otherDir, otherTopo := otherLabDirTestPaths(t, true)
+
+		labels := map[string]string{
+			clabconstants.NodeLabDir: filepath.Join(otherDir, "n"),
+			clabconstants.TopoFile:   otherTopo,
+		}
+		for k, v := range extra {
+			labels[k] = v
+		}
+
+		return labels
+	}
+
+	tests := []struct {
+		name     string
+		deployed bool
+		labels   func(t *testing.T, c *CLab) map[string]string
+		wantErr  string
+	}{
+		{
+			name: "no containers",
+		},
+		{
+			name: "node of another lab directory outside the topology",
+			labels: func(t *testing.T, _ *CLab) map[string]string {
+				return otherLabels(t, map[string]string{clabconstants.NodeName: "x"})
+			},
+			wantErr: wantErr,
+		},
+		{
+			name: "node of another lab directory replaced by the topology",
+			labels: func(t *testing.T, _ *CLab) map[string]string {
+				return otherLabels(t, map[string]string{clabconstants.NodeName: "n1"})
+			},
+		},
+		{
+			name: "node of this lab directory outside the topology",
+			labels: func(_ *testing.T, c *CLab) map[string]string {
+				return map[string]string{
+					clabconstants.NodeName:   "x",
+					clabconstants.NodeLabDir: c.TopoPaths.NodeDir("x"),
+				}
+			},
+		},
+		{
+			name: "component of a distributed node outside the topology",
+			labels: func(t *testing.T, _ *CLab) map[string]string {
+				return otherLabels(t, map[string]string{
+					clabconstants.NodeName:     "x-a",
+					clabconstants.RootNodeName: "x",
+				})
+			},
+			wantErr: wantErr,
+		},
+		{
+			name: "component of a distributed node replaced by the topology",
+			labels: func(t *testing.T, _ *CLab) map[string]string {
+				return otherLabels(t, map[string]string{
+					clabconstants.NodeName:     "n1-a",
+					clabconstants.RootNodeName: "n1",
+				})
+			},
+		},
+		{
+			name: "tool container of another lab directory",
+			labels: func(t *testing.T, _ *CLab) map[string]string {
+				return otherLabels(t, map[string]string{
+					clabconstants.NodeName: "x",
+					clabconstants.ToolType: "sshx",
+				})
+			},
+		},
+		{
+			name:     "node outside the topology of a moved lab directory",
+			deployed: true,
+			labels: func(t *testing.T, _ *CLab) map[string]string {
+				otherDir, otherTopo := otherLabDirTestPaths(t, false)
+
+				return map[string]string{
+					clabconstants.NodeName:   "x",
+					clabconstants.NodeLabDir: filepath.Join(otherDir, "x"),
+					clabconstants.TopoFile:   otherTopo,
+				}
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctrl := gomock.NewController(t)
+			mockRuntime := clabmocksmockruntime.NewMockContainerRuntime(ctrl)
+
+			c := newLabDirTestCLab(t, tt.deployed)
+			c.Nodes = map[string]clabnodes.Node{"n1": nil}
+			c.Runtimes = map[string]clabruntime.ContainerRuntime{
+				clabruntimedocker.RuntimeName: mockRuntime,
+			}
+
+			var containers []clabruntime.GenericContainer
+			if tt.labels != nil {
+				containers = append(containers, clabruntime.GenericContainer{
+					Names:  []string{"clab-lab-n"},
+					Labels: tt.labels(t, c),
+				})
+			}
+			mockRuntime.EXPECT().ListContainers(gomock.Any(), gomock.Any()).Return(containers, nil)
+
+			err := c.checkReconfigureLabDir(context.Background())
+
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("checkReconfigureLabDir() unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.HasPrefix(err.Error(), tt.wantErr) ||
+				!strings.Contains(err.Error(), "--reconfigure does not replace them") {
+				t.Fatalf("checkReconfigureLabDir() error = %v, want prefix %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+// A reconfigure of a lab that has nodes of another topology file outside the topology must
+// fail before it destroys or creates anything.
+func TestDeployReconfigureRefusesNodesOfAnotherLabDir(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	mockRuntime := clabmocksmockruntime.NewMockContainerRuntime(ctrl)
+
+	c := newLabDirTestCLab(t, false)
+	c.Nodes = map[string]clabnodes.Node{"n1": nil}
+	c.Runtimes = map[string]clabruntime.ContainerRuntime{
+		clabruntimedocker.RuntimeName: mockRuntime,
+	}
+
+	otherDir, otherTopo := otherLabDirTestPaths(t, true)
+
+	// the listing is the only runtime call the mock accepts
+	mockRuntime.EXPECT().
+		ListContainers(gomock.Any(), gomock.Any()).
+		Return([]clabruntime.GenericContainer{{
+			Names: []string{"clab-lab-x"},
+			Labels: map[string]string{
+				clabconstants.NodeName:   "x",
+				clabconstants.NodeLabDir: filepath.Join(otherDir, "x"),
+				clabconstants.TopoFile:   otherTopo,
+			},
+		}}, nil)
+
+	_, err := c.Deploy(context.Background(), &DeployOptions{reconfigure: true})
+	if err == nil || !strings.Contains(err.Error(), "--reconfigure does not replace them") {
+		t.Fatalf("Deploy() error = %v, want the lab directory error", err)
+	}
+	if _, statErr := os.Stat(c.TopoPaths.TopologyLabDir()); statErr != nil {
+		t.Fatalf("lab directory must be left in place: %v", statErr)
+	}
+}
+
+func TestCheckReconfigureLabDirSkipsLabRuntime(t *testing.T) {
+	t.Parallel()
+
+	// no container runtime is set: a listing attempt would fail the test
+	c := newLabDirTestCLab(t, false)
+	c.LabRuntime = &recordingDeployLabRuntime{}
+
+	if err := c.checkReconfigureLabDir(context.Background()); err != nil {
+		t.Fatalf("checkReconfigureLabDir() unexpected error: %v", err)
+	}
+}
+
 func TestSetMgmtBridgeFromRuntime(t *testing.T) {
 	t.Parallel()
 
