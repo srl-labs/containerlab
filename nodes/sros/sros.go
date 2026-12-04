@@ -950,6 +950,15 @@ func (n *sros) Ready(ctx context.Context) error {
 				err,
 			)
 		default:
+			// an exited container never becomes ready
+			switch n.GetContainerStatus(ctx) {
+			case clabruntime.Stopped, clabruntime.NotFound:
+				return fmt.Errorf(
+					"container of SR OS node %s exited while waiting for it to boot, "+
+						"check its logs and cf3/bootlog.txt in the node directory",
+					n.Cfg.ShortName,
+				)
+			}
 			// check if cpm is running
 			for k, cmd := range readyCmds {
 				cmd, _ := clabexec.NewExecCmdFromString(cmd)

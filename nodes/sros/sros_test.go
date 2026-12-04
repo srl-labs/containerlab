@@ -13,6 +13,7 @@ import (
 	"time"
 
 	clabconstants "github.com/srl-labs/containerlab/constants"
+	clabexec "github.com/srl-labs/containerlab/exec"
 	clabmocksmocknodes "github.com/srl-labs/containerlab/mocks/mocknodes"
 	clabmocksmockruntime "github.com/srl-labs/containerlab/mocks/mockruntime"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
@@ -40,6 +41,39 @@ func TestSrsimPlatform(t *testing.T) {
 		linkApplyMode:   clabnodes.LinkApplyModeLive,
 		fallbackVersion: "25.7.R1",
 	}, srsimPlatform)
+}
+
+func TestReadyFailsFastOnExitedContainer(t *testing.T) {
+	for _, status := range []clabruntime.ContainerStatus{clabruntime.Stopped, clabruntime.NotFound} {
+		t.Run(string(status), func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			mockRt := clabmocksmockruntime.NewMockContainerRuntime(ctrl)
+			mockRt.EXPECT().GetContainerStatus(gomock.Any(), gomock.Any()).Return(status)
+
+			n := newSrosComponentConfigTestNode("sr-1", nil, nil)
+			n.WithRuntime(mockRt)
+
+			start := time.Now()
+			err := n.Ready(context.Background())
+			require.ErrorContains(t, err, "exited while waiting for it to boot")
+			assert.Less(t, time.Since(start), time.Second)
+		})
+	}
+
+	t.Run("Running", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		mockRt := clabmocksmockruntime.NewMockContainerRuntime(ctrl)
+		mockRt.EXPECT().GetContainerStatus(gomock.Any(), gomock.Any()).Return(clabruntime.Running)
+		mockRt.EXPECT().Exec(gomock.Any(), gomock.Any(), gomock.Any()).
+			DoAndReturn(func(_ context.Context, _ string, cmd *clabexec.ExecCmd) (*clabexec.ExecResult, error) {
+				return clabexec.NewExecResult(cmd), nil
+			})
+
+		n := newSrosComponentConfigTestNode("sr-1", nil, nil)
+		n.WithRuntime(mockRt)
+
+		require.NoError(t, n.Ready(context.Background()))
+	})
 }
 
 func TestCheckPortWithRetry(t *testing.T) {
