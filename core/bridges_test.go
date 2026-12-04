@@ -151,7 +151,13 @@ func TestDestroyReleasesHostBridgesOfTopologyAndState(t *testing.T) {
 
 func TestDestroyLabWithoutContainersReleasesHostBridges(t *testing.T) {
 	got := destroyBridgeLab(t, "brempty", false)
-	if want := []string{"brempty/br-old:br-old", "brempty/br-topo:br-topo"}; !slices.Equal(got, want) {
+	if want := []string{
+		"brempty/br-old:br-old",
+		"brempty/br-topo:br-topo",
+	}; !slices.Equal(
+		got,
+		want,
+	) {
 		t.Fatalf("released bridges = %v, want %v", got, want)
 	}
 }
@@ -189,7 +195,12 @@ func TestDestroyAllReleasesHostBridgesOfEveryLab(t *testing.T) {
 	}
 
 	slices.Sort(*released)
-	want := []string{"alla/br-old:br-old", "alla/br-topo:br-topo", "allb/br-old:br-old", "allb/br-topo:br-topo"}
+	want := []string{
+		"alla/br-old:br-old",
+		"alla/br-topo:br-topo",
+		"allb/br-old:br-old",
+		"allb/br-topo:br-topo",
+	}
 	if !slices.Equal(*released, want) {
 		t.Fatalf("released bridges = %v, want %v", *released, want)
 	}
@@ -206,7 +217,13 @@ func TestFilteredDestroyKeepsHostBridges(t *testing.T) {
 
 func TestFilteredDestroyOfTheLastContainersReleasesHostBridges(t *testing.T) {
 	got := destroyBridgeLab(t, "brlast", true, WithDestroyNodeFilter([]string{"n1"}))
-	if want := []string{"brlast/br-old:br-old", "brlast/br-topo:br-topo"}; !slices.Equal(got, want) {
+	if want := []string{
+		"brlast/br-old:br-old",
+		"brlast/br-topo:br-topo",
+	}; !slices.Equal(
+		got,
+		want,
+	) {
 		t.Fatalf("released bridges = %v, want %v", got, want)
 	}
 }
