@@ -270,7 +270,7 @@ func (r *Runtime) listPodInterfaces(
 	ctx context.Context,
 	namespace, pod string,
 ) ([]clabwireInterface, error) {
-	var stdout, stderr bytes.Buffer
+	var stdout, stderr lockedBuffer
 	err := r.execInPodContainer()(ctx, namespace, pod, clabwireContainer,
 		[]string{clabwireManager, "node-runtime", "packet-capture", "--list-interfaces"},
 		nil, &stdout, &stderr)
