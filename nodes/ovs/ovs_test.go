@@ -4,11 +4,13 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
 	goOvs "github.com/digitalocean/go-openvswitch/ovs"
 	clablinks "github.com/srl-labs/containerlab/links"
+	clabnodes "github.com/srl-labs/containerlab/nodes"
 	clabtypes "github.com/srl-labs/containerlab/types"
 	"github.com/vishvananda/netlink"
 )
@@ -189,4 +191,251 @@ func dataPorts(t *testing.T, bridge string) []string {
 	}
 
 	return data
+}
+
+func TestL2TransparencyKindSpecificConfig(t *testing.T) {
+	t.Parallel()
+
+	// without the key, the bridges containerlab created get the setting and others do not
+	if kindSpecificConfig.Of(&clabtypes.NodeConfig{}).L2Transparency != nil {
+		t.Fatal("l2-transparency is set by default")
+	}
+
+	r := clabnodes.NewNodeRegistry()
+	Register(r)
+
+	got, err := clabnodes.DecodeKindSpecificConfig(r.Kind("ovs-bridge"), "myovs", "ovs-bridge",
+		[]clabtypes.KindSpecificConfigEntry{
+			{Key: "l2-transparency", Value: false, From: "kinds.ovs-bridge"},
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := got.(*KindSpecificConfig).L2Transparency; v == nil || *v {
+		t.Fatal("l2-transparency false was not applied")
+	}
+}
+
+func TestOVSBridgeLifecycle(t *testing.T) {
+	requireOVS(t)
+
+	ctx := context.Background()
+	const name = "br-ovs-life"
+	_, _ = ovsVsctl("--if-exists", "del-br", name)
+	t.Cleanup(func() { _, _ = ovsVsctl("--if-exists", "del-br", name) })
+
+	requireExists := func(want bool) {
+		t.Helper()
+		got, err := ovsBridgeExists(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("bridge exists %v, want %v", got, want)
+		}
+	}
+	externalIDs := func() string {
+		t.Helper()
+		ids, err := ovsBridgeExternalIDs(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return ids
+	}
+
+	// two labs share a bridge containerlab creates; it is deleted once both released it
+	if err := ensureBridge(ctx, name, "lab1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureBridge(ctx, name, "lab2"); err != nil {
+		t.Fatal(err)
+	}
+	ids := externalIDs()
+	if !strings.Contains(ids, createdBridgeKey+`="true"`) {
+		t.Fatalf("bridge created by containerlab is not marked: %s", ids)
+	}
+	if n := len(ovsUserKeyRe.FindAllString(ids, -1)); n != 2 {
+		t.Fatalf("got %d labs using the bridge, want 2: %s", n, ids)
+	}
+	if err := ReleaseBridge(ctx, name, "lab1", nil); err != nil {
+		t.Fatal(err)
+	}
+	requireExists(true)
+	if err := ReleaseBridge(ctx, name, "lab2", nil); err != nil {
+		t.Fatal(err)
+	}
+	requireExists(false)
+
+	// a bridge created outside of containerlab is used as it is and never deleted
+	if out, err := ovsVsctl("add-br", name); err != nil {
+		t.Fatalf("add-br: %v (%s)", err, out)
+	}
+	if err := ensureBridge(ctx, name, "lab1"); err != nil {
+		t.Fatal(err)
+	}
+	if ids := strings.TrimSpace(externalIDs()); ids != "{}" {
+		t.Fatalf("a bridge created outside of containerlab was changed: external_ids %s", ids)
+	}
+	if err := ReleaseBridge(ctx, name, "lab1", nil); err != nil {
+		t.Fatal(err)
+	}
+	requireExists(true)
+
+	// a bridge containerlab created is kept while a port is attached to it
+	if out, err := ovsVsctl("--if-exists", "del-br", name); err != nil {
+		t.Fatalf("del-br: %v (%s)", err, out)
+	}
+	if err := ensureBridge(ctx, name, "lab1"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := ovsVsctl("add-port", name, "pint",
+		"--", "set", "Interface", "pint", "type=internal"); err != nil {
+		t.Fatalf("add-port: %v (%s)", err, out)
+	}
+	if err := ReleaseBridge(ctx, name, "lab1", nil); err != nil {
+		t.Fatal(err)
+	}
+	requireExists(true)
+
+	// the port is the port of the bridge it is attached to, and of no other bridge
+	n := &ovs{}
+	n.Cfg = &clabtypes.NodeConfig{ShortName: name}
+	for port, want := range map[string]bool{"pint": true, "no-such-port": false} {
+		got, err := n.HasBridgePort(port)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("HasBridgePort(%q) = %v, want %v", port, got, want)
+		}
+	}
+	n.Cfg.ShortName = "br-ovs-other"
+	if got, err := n.HasBridgePort("pint"); err != nil || got {
+		t.Fatalf("HasBridgePort() of another bridge = %v, %v, want false", got, err)
+	}
+
+	// a port the lab deployed stays in the database once its network device is gone: the release
+	// deletes it, and the bridge is still kept for the port that has its device
+	if err := ensureBridge(ctx, name, "lab1"); err != nil {
+		t.Fatal(err)
+	}
+	// add-port reports the missing device and still adds the port
+	_, _ = ovsVsctl("add-port", name, "pgone")
+	recorded := []string{"pgone", "pint", "not-a-port"}
+	if err := ReleaseBridge(ctx, name, "lab1", recorded); err != nil {
+		t.Fatal(err)
+	}
+	requireExists(true)
+	ports, err := ovsVsctl("list-ports", name)
+	if err != nil {
+		t.Fatalf("list-ports: %v (%s)", err, ports)
+	}
+	if got := strings.Fields(string(ports)); !slices.Equal(got, []string{"pint"}) {
+		t.Fatalf("ports after the release = %v, want [pint]", got)
+	}
+
+	// a port of a gone device that the lab did not deploy is not deleted, and does not keep the
+	// bridge either
+	if out, err := ovsVsctl("del-port", name, "pint"); err != nil {
+		t.Fatalf("del-port: %v (%s)", err, out)
+	}
+	_, _ = ovsVsctl("add-port", name, "pother")
+	if err := ReleaseBridge(ctx, name, "lab1", nil); err != nil {
+		t.Fatal(err)
+	}
+	requireExists(false)
+}
+
+// requireOVS skips the test unless it can change the bridges of an Open vSwitch instance.
+func requireOVS(t *testing.T) {
+	t.Helper()
+
+	if os.Geteuid() != 0 {
+		t.Skip("requires root")
+	}
+	if _, err := exec.LookPath("ovs-vsctl"); err != nil {
+		t.Skip("ovs-vsctl not found")
+	}
+	if _, err := ovsBridgeNames(); err != nil {
+		t.Skipf("ovsdb is not available: %v", err)
+	}
+}
+
+func TestOVSL2Transparency(t *testing.T) {
+	requireOVS(t)
+
+	ctx := context.Background()
+	const name = "br-ovs-l2"
+	on, off := true, false
+
+	for _, tc := range []struct {
+		desc string
+		// created tells whether containerlab created the bridge
+		created bool
+		key     *bool
+		want    bool
+	}{
+		{"bridge of containerlab without the key", true, nil, true},
+		{"bridge of containerlab with the key off", true, &off, false},
+		{"existing bridge without the key", false, nil, false},
+		{"existing bridge with the key on", false, &on, true},
+		{"existing bridge with the key off", false, &off, false},
+	} {
+		t.Run(tc.desc, func(t *testing.T) {
+			_, _ = ovsVsctl("--if-exists", "del-br", name)
+			t.Cleanup(func() { _, _ = ovsVsctl("--if-exists", "del-br", name) })
+
+			if !tc.created {
+				if out, err := ovsVsctl("add-br", name); err != nil {
+					t.Fatalf("add-br: %v (%s)", err, out)
+				}
+			}
+			if err := ensureBridge(ctx, name, "lab1"); err != nil {
+				t.Fatal(err)
+			}
+
+			n := &ovs{}
+			n.Cfg = &clabtypes.NodeConfig{
+				ShortName:          name,
+				KindSpecificConfig: &KindSpecificConfig{L2Transparency: tc.key},
+			}
+			if err := n.setL2Transparency(ctx); err != nil {
+				t.Fatal(err)
+			}
+
+			out, err := ovsVsctl("get", "Bridge", name, "other_config")
+			if err != nil {
+				t.Fatalf("get other_config: %v (%s)", err, out)
+			}
+			if got := strings.Contains(string(out), `forward-bpdu="true"`); got != tc.want {
+				t.Fatalf("forward-bpdu set = %v, want %v: other_config %s", got, tc.want, out)
+			}
+		})
+	}
+}
+
+// Without Open vSwitch the deploy has to fail before any node is created.
+func TestCheckDeploymentConditionsNeedsOpenVSwitch(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+
+	n := &ovs{}
+	n.Cfg = &clabtypes.NodeConfig{ShortName: "br-ovs"}
+
+	err := n.CheckDeploymentConditions(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "needs Open vSwitch") {
+		t.Fatalf("CheckDeploymentConditions() error = %v, want one that names Open vSwitch", err)
+	}
+}
+
+func TestOVSUserKey(t *testing.T) {
+	t.Parallel()
+
+	key := ovsUserKey("lab:with spaces", "br-clab")
+	if !ovsUserKeyRe.MatchString(key + "=") {
+		t.Fatalf("key %q is not a valid lab key", key)
+	}
+	if key == ovsUserKey("lab", "br-clab") {
+		t.Fatal("different labs share a key")
+	}
 }

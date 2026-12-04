@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"slices"
 
 	clabtypes "github.com/srl-labs/containerlab/types"
 	clabutilsprogress "github.com/srl-labs/containerlab/utils/progress"
@@ -55,6 +56,10 @@ func applyResultFromPlan(plan *applyPlan) *ApplyResult {
 
 	result.AddedNodes = sortedStringSet(plan.addedNodeSet)
 	result.DeletedNodes = sortedStringSet(plan.deletedNodeSet)
+	for nodeName := range plan.removedBridges {
+		result.DeletedNodes = append(result.DeletedNodes, nodeName)
+	}
+	slices.Sort(result.DeletedNodes)
 	result.RecreatedNodes = sortedStringSet(plan.recreatedNodeSet)
 	result.StartedNodes = sortedStringSet(plan.startNodeSet)
 	result.AddedLinks = applyLinkNames(plan.addedLinks)
@@ -239,6 +244,12 @@ func (c *CLab) apply(
 	}
 
 	if err := c.removeApplyLinkEndpoints(ctx, plan.addedLinks); err != nil {
+		return nil, err
+	}
+
+	// the ports of removed bridges are gone with their stale endpoints, deleted nodes and the
+	// links moved to other nodes
+	if err := c.releaseRemovedBridges(ctx, plan); err != nil {
 		return nil, err
 	}
 

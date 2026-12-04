@@ -11,6 +11,7 @@ import (
 	clabconstants "github.com/srl-labs/containerlab/constants"
 	clablinks "github.com/srl-labs/containerlab/links"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
+	clabnodesbridge "github.com/srl-labs/containerlab/nodes/bridge"
 	clabnodestailscale "github.com/srl-labs/containerlab/nodes/tailscale"
 	clabruntime "github.com/srl-labs/containerlab/runtime"
 	clabtypes "github.com/srl-labs/containerlab/types"
@@ -50,6 +51,8 @@ type applyPlan struct {
 	state              *LabState
 	parkedNodeSet      map[string]struct{}
 	startNodeSet       map[string]struct{}
+	// removedBridges maps the bridge nodes that left the topology to their network mode.
+	removedBridges map[string]string
 	// nodeChangeReasons explains per node why apply restarts or recreates it,
 	// e.g. "added link" or "config drift: image".
 	nodeChangeReasons map[string]string
@@ -63,7 +66,8 @@ func (p *applyPlan) empty() bool {
 		len(p.restartNodeSet) == 0 &&
 		len(p.linkRestartNodeSet) == 0 &&
 		len(p.addedLinks) == 0 &&
-		len(p.staleEndpoints) == 0
+		len(p.staleEndpoints) == 0 &&
+		len(p.removedBridges) == 0
 }
 
 func newApplyPlan(currentNodes map[string]*runtimeNodeGroup, state *LabState) *applyPlan {
@@ -84,6 +88,7 @@ func newApplyPlan(currentNodes map[string]*runtimeNodeGroup, state *LabState) *a
 		endpointNodes:      map[string]clablinks.Node{},
 		state:              state,
 		nodeChangeReasons:  map[string]string{},
+		removedBridges:     map[string]string{},
 	}
 }
 
@@ -103,8 +108,17 @@ func (p *applyPlan) isRootNamespaceNode(nodeName string) bool {
 	return node != nil && node.rootNamespaceBased
 }
 
+func (p *applyPlan) isNamespacedNode(nodeName string) bool {
+	if p == nil {
+		return false
+	}
+	node := p.currentNodes[nodeName]
+	return node != nil && node.namespaced
+}
+
 func (p *applyPlan) isNonContainerNode(nodeName string) bool {
-	return p.isExternallyManaged(nodeName) || p.isRootNamespaceNode(nodeName)
+	return p.isExternallyManaged(nodeName) || p.isRootNamespaceNode(nodeName) ||
+		p.isNamespacedNode(nodeName)
 }
 
 // isNewNonContainerNode reports whether a non-container node (bridge, host,
@@ -229,6 +243,15 @@ func (c *CLab) planApply(
 
 		if plan.isNewNonContainerNode(nodeName) {
 			plan.addedNodeSet[nodeName] = struct{}{}
+			continue
+		}
+
+		missing, err := c.bridgeMissing(ctx, nodeName)
+		if err != nil {
+			return nil, err
+		}
+		if missing {
+			plan.addedNodeSet[nodeName] = struct{}{}
 		}
 	}
 
@@ -237,6 +260,7 @@ func (c *CLab) planApply(
 			plan.deletedNodeSet[nodeName] = struct{}{}
 		}
 	}
+	c.planRemovedBridges(plan)
 
 	if err := c.checkApplyNetworkModeTargets(plan); err != nil {
 		return nil, err
@@ -537,6 +561,7 @@ func (c *CLab) discoverLiveApplyEndpoints(
 			n,
 			nodeName,
 			c.applyKnownEndpointNames(plan, nodeName),
+			plan.legacyEndpointNames(nodeName),
 		)
 		if err != nil {
 			return fmt.Errorf(
@@ -560,6 +585,7 @@ func (c *CLab) validateDesiredEndpointOwnership(
 	ctx context.Context,
 	plan *applyPlan,
 ) error {
+	legacyNames := map[string]map[string]struct{}{}
 	for _, key := range sortedEndpointKeys(plan.desiredEndpointSet) {
 		if _, added := plan.addedNodeSet[key.node]; added {
 			continue
@@ -573,11 +599,19 @@ func (c *CLab) validateDesiredEndpointOwnership(
 			continue
 		}
 
+		names, cached := legacyNames[key.node]
+		if !cached {
+			names = plan.legacyEndpointNames(key.node)
+			legacyNames[key.node] = names
+		}
+		_, allowLegacy := names[key.iface]
+
 		if err := clablinks.ValidateOwnedInterfaceFor(
 			ctx,
 			node,
 			key.node,
 			key.iface,
+			allowLegacy,
 		); err != nil {
 			return fmt.Errorf(
 				"desired endpoint %s cannot be reconciled: %w",
@@ -616,6 +650,30 @@ func (c *CLab) applyKnownEndpointNames(
 
 	names := map[string]struct{}{}
 	for key := range plan.desiredEndpointSet {
+		if key.node == nodeName {
+			names[key.iface] = struct{}{}
+		}
+	}
+
+	return names
+}
+
+// legacyEndpointNames returns the interfaces of a host namespace node that may carry the
+// ownership marker without the lab name that earlier releases created. Only interfaces this
+// lab deployed qualify, so the marker of another lab's interface on a node of the same name,
+// such as a shared bridge, is not taken for this lab's. Without a deployed baseline the
+// desired interfaces qualify.
+func (p *applyPlan) legacyEndpointNames(nodeName string) map[string]struct{} {
+	if !p.isRootNamespaceNode(nodeName) {
+		return nil
+	}
+
+	if p.state != nil && p.state.Topology != nil {
+		return topologyEndpointNames(p.state.Topology, nodeName)
+	}
+
+	names := map[string]struct{}{}
+	for key := range p.desiredEndpointSet {
 		if key.node == nodeName {
 			names[key.iface] = struct{}{}
 		}
@@ -819,6 +877,16 @@ func (c *CLab) planNodeReconciliation(ctx context.Context, plan *applyPlan) erro
 			return fmt.Errorf("reconcile planning failed for node %q: %w", nodeName, err)
 		}
 		if plan.isNonContainerNode(nodeName) && result.Action != clabtypes.TopologyDiffActionNone {
+			if !plan.isExternallyManaged(nodeName) {
+				// a bridge has no container to restart or recreate, and its settings are
+				// applied when it is deployed and when its ports are attached
+				return fmt.Errorf(
+					"node %q can't be changed in a deployed lab (%s); "+
+						"deploy the lab with --reconfigure to apply the change",
+					nodeName,
+					configDriftReason(diff),
+				)
+			}
 			return fmt.Errorf(
 				"node %q is externally managed and cannot be %s for %s",
 				nodeName,
@@ -861,7 +929,7 @@ func (c *CLab) reconcileNodes(ctx context.Context, plan *applyPlan) error {
 		if _, added := plan.addedNodeSet[nodeName]; added {
 			continue
 		}
-		if plan.isRootNamespaceNode(nodeName) {
+		if plan.isRootNamespaceNode(nodeName) || plan.isNamespacedNode(nodeName) {
 			continue
 		}
 		// Recreated nodes are handled exclusively by the apply pipeline
@@ -930,18 +998,35 @@ func (p *applyPlan) linkIntact(link clablinks.Link) bool {
 		right.PeerIndex == left.Index
 }
 
+// bridgePortChecker is implemented by bridge nodes whose ports do not have the bridge device as
+// their master, such as Open vSwitch bridges: the kernel attaches the ports of all of them to the
+// datapath device.
+type bridgePortChecker interface {
+	HasBridgePort(ifaceName string) (bool, error)
+}
+
 // bridgeMasterMismatch reports whether the live interface of a bridge endpoint is
 // attached to a bridge other than the one the endpoint resolves to, e.g. after a
 // mgmt-net link moved to another management network. mgmt-net endpoints whose
 // management network bridge is not resolved are not checked.
 func bridgeMasterMismatch(ep clablinks.Endpoint, live clablinks.OwnedInterface) bool {
 	node := ep.GetNode()
-	if node.GetLinkEndpointType() != clablinks.LinkEndpointTypeBridge ||
-		clablinks.IsUnresolvedMgmtBridgeEndpoint(ep) {
-		return false
+	switch node.GetLinkEndpointType() {
+	case clablinks.LinkEndpointTypeBridgeNS:
+		return live.MasterName != clabnodesbridge.BridgeName(node.GetShortName())
+	case clablinks.LinkEndpointTypeBridge:
+		if clablinks.IsUnresolvedMgmtBridgeEndpoint(ep) {
+			return false
+		}
+		if checker, ok := node.(bridgePortChecker); ok {
+			// a port that can't be looked up is attached again
+			attached, err := checker.HasBridgePort(live.Name)
+			return err != nil || !attached
+		}
+		return live.MasterName != node.GetShortName()
 	}
 
-	return live.MasterName != node.GetShortName()
+	return false
 }
 
 func (p *applyPlan) deployNodeNames() []string {

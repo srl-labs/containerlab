@@ -1,0 +1,4 @@
+includeBridge: false
+includeC2: false
+includeC3: true
+holderEnv: v2

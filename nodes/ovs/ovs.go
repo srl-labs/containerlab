@@ -6,6 +6,9 @@ package ovs
 
 import (
 	"context"
+	"crypto/sha1"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"os/exec"
 	"regexp"
@@ -14,10 +17,12 @@ import (
 	"github.com/charmbracelet/log"
 	"github.com/containernetworking/plugins/pkg/ns"
 	goOvs "github.com/digitalocean/go-openvswitch/ovs"
+	clabconstants "github.com/srl-labs/containerlab/constants"
 	clabexec "github.com/srl-labs/containerlab/exec"
 	clabinternalslices "github.com/srl-labs/containerlab/internal/slices"
 	clablinks "github.com/srl-labs/containerlab/links"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
+	clabnodesbridge "github.com/srl-labs/containerlab/nodes/bridge"
 	clabnodesstate "github.com/srl-labs/containerlab/nodes/state"
 	clabruntime "github.com/srl-labs/containerlab/runtime"
 	clabtypes "github.com/srl-labs/containerlab/types"
@@ -35,18 +40,51 @@ const (
 // valid Linux name. Those netdevs are what Open vSwitch records as the port name.
 var clabAutoPort = regexp.MustCompile(`^clab-[0-9a-f]{8}$`)
 
-var kindNames = []string{"ovs-bridge"}
+// KindName is the name of the ovs-bridge kind.
+const KindName = "ovs-bridge"
+
+var kindNames = []string{KindName}
+
+const (
+	// createdBridgeKey is the external_ids key that marks the bridges containerlab created, like
+	// the containerlab:bridge alias of a Linux bridge. A bridge without it is never deleted.
+	createdBridgeKey = "containerlab-bridge"
+	// ovsUserKeyPrefix starts the external_ids key of each lab that uses a bridge, so that the
+	// bridge stays until the last of these labs releases it.
+	ovsUserKeyPrefix = "clab-u-"
+)
+
+// ovsUserKeyRe matches the external_ids key of a lab that uses a bridge, as printed by ovs-vsctl.
+var ovsUserKeyRe = regexp.MustCompile(ovsUserKeyPrefix + `[0-9a-f]{16}=`)
+
+// KindSpecificConfig is the ovs-bridge kind-specific config, set as keys on the node definition.
+type KindSpecificConfig struct {
+	// L2Transparency makes the bridge forward layer 2 control frames by setting
+	// other_config:forward-bpdu on the bridge at deploy. The setting is bridge-wide: it also
+	// applies to the ports containerlab does not attach, and it stays until the bridge is deleted.
+	// When the key is not set, only the bridges containerlab created get the setting, and a bridge
+	// created outside of containerlab is left as it is.
+	L2Transparency *bool `yaml:"l2-transparency,omitempty" json:"l2-transparency,omitempty"`
+}
+
+var kindSpecificConfig clabnodes.KindSpecificConfigSpec[KindSpecificConfig]
 
 // Register registers the node in the NodeRegistry.
 func Register(r *clabnodes.NodeRegistry) {
+	nrea := clabnodes.NewNodeRegistryEntryAttributes(nil, nil, nil).
+		WithKindSpecificConfig(kindSpecificConfig)
+
 	r.Register(kindNames, func() clabnodes.Node {
 		return new(ovs)
-	}, nil)
+	}, nrea)
 }
 
 type ovs struct {
 	clabnodes.DefaultNode
 }
+
+// kindSpecificCfg returns the kind-specific config of the ovs-bridge node.
+func (n *ovs) kindSpecificCfg() *KindSpecificConfig { return kindSpecificConfig.Of(n.Cfg) }
 
 func (n *ovs) Init(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption) error {
 	// Init DefaultNode
@@ -62,26 +100,64 @@ func (n *ovs) Init(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption) erro
 	return nil
 }
 
-func (n *ovs) CheckDeploymentConditions(_ context.Context) error {
-	// check if ovs bridge exists
-	c := goOvs.New()
+// CreatesBridge reports that the node creates its bridge when it does not exist, so the bridge
+// does not have to exist when the links are verified.
+func (*ovs) CreatesBridge() bool { return true }
 
-	// We were previously doing c.VSwitch.Get.Bridge() but it doesn't work
-	// when the bridge has a protocol version higher than 1.0
-	// So listing the bridges is safer
-	bridges, err := c.VSwitch.ListBridges()
-	if err != nil {
-		return fmt.Errorf("error while listing ovs bridges: %v", err)
-	}
-	if !clabinternalslices.Contains(bridges, n.Cfg.ShortName) {
-		return fmt.Errorf("could not find ovs bridge %q", n.Cfg.ShortName)
+// BridgeExists reports whether the Ovs bridge of the node exists.
+func (n *ovs) BridgeExists(_ context.Context) (bool, error) {
+	return ovsBridgeExists(n.Cfg.ShortName)
+}
+
+// CheckDeploymentConditions verifies that Open vSwitch answers, so that a host without it fails
+// before any node is deployed. The bridge itself is created on deploy when it does not exist.
+func (n *ovs) CheckDeploymentConditions(_ context.Context) error {
+	if _, err := ovsBridgeNames(); err != nil {
+		return fmt.Errorf("ovs-bridge node %q needs Open vSwitch: %w", n.Cfg.ShortName, err)
 	}
 
 	return nil
 }
 
-func (n *ovs) Deploy(_ context.Context, _ *clabnodes.DeployParams) error {
+func (n *ovs) Deploy(ctx context.Context, _ *clabnodes.DeployParams) error {
+	lab := n.Cfg.Labels[clabconstants.Containerlab]
+	if err := ensureBridge(ctx, n.Cfg.ShortName, lab); err != nil {
+		return err
+	}
+
+	if err := n.setL2Transparency(ctx); err != nil {
+		return err
+	}
+
 	n.SetState(clabnodesstate.Deployed)
+	return nil
+}
+
+// setL2Transparency makes the bridge forward layer 2 control frames when l2-transparency is on.
+// Without the key, that is the case for the bridges containerlab created only: the setting covers
+// the whole bridge and stays on it, so a bridge created outside of containerlab gets it only when
+// the key asks for it.
+func (n *ovs) setL2Transparency(ctx context.Context) error {
+	name := n.Cfg.ShortName
+
+	enabled := n.kindSpecificCfg().L2Transparency
+	if enabled == nil {
+		created, err := ovsBridgeCreatedByContainerlab(name)
+		if err != nil {
+			return err
+		}
+		enabled = &created
+	}
+	if !*enabled {
+		return nil
+	}
+
+	out, err := ovsVsctl("set", "Bridge", name, "other_config:forward-bpdu=true")
+	if err != nil {
+		return fmt.Errorf("set forward-bpdu on OVS bridge %q: %w (%s)", name, err, out)
+	}
+	log.FromContext(ctx).Debug("Enabled forwarding of layer 2 control frames", "bridge", name)
+
 	return nil
 }
 
@@ -119,6 +195,18 @@ func (n *ovs) Delete(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// HasBridgePort reports whether the interface ifaceName is a port of the bridge. The kernel
+// attaches the ports of every Open vSwitch bridge to the datapath device, so the master of the
+// interface does not tell which bridge it belongs to.
+func (n *ovs) HasBridgePort(ifaceName string) (bool, error) {
+	bridge, err := ovsPortBridge(ifaceName)
+	if err != nil {
+		return false, err
+	}
+
+	return bridge == n.Cfg.ShortName, nil
 }
 
 // DeleteBridgePort removes the OVS port containerlab tagged for one topology interface. Untagged
@@ -261,8 +349,12 @@ func (n *ovs) removeMissingAutoPorts(ctx context.Context) error {
 		return nil
 	}
 
+	return removeMissingAutoPorts(ctx, n.Cfg.ShortName)
+}
+
+func removeMissingAutoPorts(ctx context.Context, bridge string) error {
 	c := goOvs.New(goOvs.Timeout(ovsTimeoutSeconds))
-	ports, err := c.VSwitch.ListPorts(n.Cfg.ShortName)
+	ports, err := c.VSwitch.ListPorts(bridge)
 	if err != nil {
 		return err
 	}
@@ -281,11 +373,65 @@ func (n *ovs) removeMissingAutoPorts(ctx context.Context) error {
 		log.FromContext(ctx).Debugf(
 			"Removing stale OVS port %q from bridge %q",
 			port,
-			n.Cfg.ShortName,
+			bridge,
 		)
-		if err := c.VSwitch.DeletePort(n.Cfg.ShortName, port); err != nil {
+		if err := c.VSwitch.DeletePort(bridge, port); err != nil {
 			return err
 		}
+	}
+
+	return nil
+}
+
+// ovsPortBridge returns the bridge of the port, which is empty when Open vSwitch has no port of
+// that name.
+func ovsPortBridge(port string) (string, error) {
+	out, err := ovsVsctl("port-to-br", port)
+	if err != nil {
+		if strings.Contains(string(out), "no port named") {
+			return "", nil
+		}
+		return "", fmt.Errorf("find the OVS bridge of port %q: %w (%s)", port, err, out)
+	}
+
+	return strings.TrimSpace(string(out)), nil
+}
+
+// deleteGonePort deletes the port named after a topology interface from the bridge once its
+// network device is gone: deleting a veth pair from its other end deletes the device and leaves
+// the port in the database. The kernel is asked for the device, as Open vSwitch reports a deleted
+// device with a delay. A port with a device, and a port of a type that has no device of its name
+// such as a tunnel, is left alone.
+func deleteGonePort(bridge, port string) error {
+	if bridge == "" || port == "" {
+		return nil
+	}
+
+	portBridge, err := ovsPortBridge(port)
+	if err != nil || portBridge != bridge {
+		return err
+	}
+
+	if _, err := netlink.LinkByName(port); err == nil {
+		return nil
+	} else if !errors.As(err, &netlink.LinkNotFoundError{}) {
+		return fmt.Errorf("look up the network device of OVS port %q: %w", port, err)
+	}
+
+	out, err := ovsVsctl("get", "Interface", port, "type")
+	if err != nil {
+		if ovsRowMissing(string(out)) {
+			return nil
+		}
+		return fmt.Errorf("get the type of OVS interface %q: %w (%s)", port, err, out)
+	}
+	// the type of a port with a network device of its name is system, or not set
+	if kind := strings.Trim(strings.TrimSpace(string(out)), `"`); kind != "" && kind != "system" {
+		return nil
+	}
+
+	if out, err := ovsVsctl("--if-exists", "del-port", bridge, port); err != nil {
+		return fmt.Errorf("delete port %q of OVS bridge %q: %w (%s)", port, bridge, err, out)
 	}
 
 	return nil
@@ -372,4 +518,176 @@ func ovsMapValue(value string) string {
 	}
 
 	return value
+}
+
+// ovsBridgeNames returns the names of the bridges in the Open vSwitch database.
+func ovsBridgeNames() ([]string, error) {
+	out, err := ovsVsctl("list-br")
+	if err != nil {
+		return nil, fmt.Errorf("list OVS bridges: %w (%s)", err, out)
+	}
+
+	return strings.Fields(string(out)), nil
+}
+
+func ovsBridgeExists(name string) (bool, error) {
+	names, err := ovsBridgeNames()
+	if err != nil {
+		return false, err
+	}
+
+	return clabinternalslices.Contains(names, name), nil
+}
+
+// ovsUserKey returns the external_ids key that records lab as a user of the bridge name. The lab
+// and the bridge are hashed so that any name yields a valid key.
+func ovsUserKey(lab, name string) string {
+	sum := sha1.Sum([]byte(lab + "\x00" + name))
+
+	return ovsUserKeyPrefix + hex.EncodeToString(sum[:8])
+}
+
+// ovsBridgeExternalIDs returns the external_ids of the bridge name as printed by ovs-vsctl.
+func ovsBridgeExternalIDs(name string) (string, error) {
+	out, err := ovsVsctl("get", "Bridge", name, "external_ids")
+	if err != nil {
+		return "", fmt.Errorf("read external_ids of OVS bridge %q: %w (%s)", name, err, out)
+	}
+
+	return string(out), nil
+}
+
+// ovsBridgeCreatedByContainerlab reports whether the bridge name carries the mark of the bridges
+// containerlab created.
+func ovsBridgeCreatedByContainerlab(name string) (bool, error) {
+	ids, err := ovsBridgeExternalIDs(name)
+	if err != nil {
+		return false, err
+	}
+
+	return strings.Contains(ids, createdBridgeKey+`="true"`), nil
+}
+
+// ensureBridge creates the bridge name when it does not exist and marks it as created by
+// containerlab. It records lab as a user of the bridges containerlab created; a bridge created
+// outside of containerlab is left as it is.
+func ensureBridge(ctx context.Context, name, lab string) error {
+	return clabnodesbridge.WithBridgesLock(func() error {
+		exists, err := ovsBridgeExists(name)
+		if err != nil {
+			return err
+		}
+
+		if exists {
+			created, err := ovsBridgeCreatedByContainerlab(name)
+			if err != nil || !created {
+				return err
+			}
+		} else {
+			// the mark is set with the bridge, so that no bridge is left without it
+			out, err := ovsVsctl(
+				"add-br", name,
+				"--", "set", "Bridge", name, "external_ids:"+createdBridgeKey+"=true",
+			)
+			if err != nil {
+				return fmt.Errorf("create OVS bridge %q: %w (%s)", name, err, out)
+			}
+			log.FromContext(ctx).Info("Created OVS bridge", "name", name)
+		}
+
+		out, err := ovsVsctl("set", "Bridge", name,
+			"external_ids:"+ovsUserKey(lab, name)+"=1")
+		if err != nil {
+			return fmt.Errorf("record lab %q on OVS bridge %q: %w (%s)", lab, name, err, out)
+		}
+
+		return nil
+	})
+}
+
+// ovsAttachedPorts returns the ports of the bridge name whose network device exists. The port of
+// a device that is gone, such as the bridge end of a veth pair deleted from its other end, stays
+// in the database until it is deleted.
+func ovsAttachedPorts(name string) ([]string, error) {
+	out, err := ovsVsctl("list-ports", name)
+	if err != nil {
+		return nil, fmt.Errorf("list ports of OVS bridge %q: %w (%s)", name, err, out)
+	}
+
+	var attached []string
+	for _, port := range strings.Fields(string(out)) {
+		missing, err := ovsInterfaceDeviceMissing(port)
+		if err != nil {
+			return nil, err
+		}
+		if !missing {
+			attached = append(attached, port)
+		}
+	}
+
+	return attached, nil
+}
+
+// ReleaseBridge removes lab from the users of the OVS bridge name, when the bridge node of the lab
+// is deleted. The ports that the links of the node left in the database are deleted first, as
+// Delete does for a node of the topology: those named after the interfaces in ports, which the lab
+// deployed for the node, and those with a generated name, once their network device is gone. A
+// bridge containerlab created is deleted once no other lab uses it and no port with a network
+// device is attached to it. A port without one, such as the port a removed link leaves behind to
+// keep its settings, does not keep the bridge.
+func ReleaseBridge(ctx context.Context, name, lab string, ports []string) error {
+	return clabnodesbridge.WithBridgesLock(func() error {
+		exists, err := ovsBridgeExists(name)
+		if err != nil || !exists {
+			return err
+		}
+
+		for _, port := range ports {
+			if err := deleteGonePort(name, port); err != nil {
+				return err
+			}
+		}
+		if err := removeMissingAutoPorts(ctx, name); err != nil {
+			return err
+		}
+
+		created, err := ovsBridgeCreatedByContainerlab(name)
+		if err != nil || !created {
+			return err
+		}
+
+		key := ovsUserKey(lab, name)
+		if out, err := ovsVsctl("remove", "Bridge", name, "external_ids", key); err != nil {
+			return fmt.Errorf("remove lab %q from OVS bridge %q: %w (%s)", lab, name, err, out)
+		}
+
+		ids, err := ovsBridgeExternalIDs(name)
+		if err != nil {
+			return err
+		}
+		if ovsUserKeyRe.MatchString(ids) {
+			log.FromContext(ctx).Info("Keeping OVS bridge, other labs use it", "name", name)
+			return nil
+		}
+
+		attached, err := ovsAttachedPorts(name)
+		if err != nil {
+			return err
+		}
+		if len(attached) > 0 {
+			log.FromContext(ctx).Info(
+				"Keeping OVS bridge, interfaces are attached to it",
+				"name", name,
+				"interfaces", strings.Join(attached, ","),
+			)
+			return nil
+		}
+
+		if out, err := ovsVsctl("del-br", name); err != nil {
+			return fmt.Errorf("delete OVS bridge %q: %w (%s)", name, err, out)
+		}
+		log.FromContext(ctx).Info("Deleted OVS bridge", "name", name)
+
+		return nil
+	})
 }

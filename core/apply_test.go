@@ -1096,6 +1096,45 @@ func TestPlanNodeReconciliationRejectsExternalRecreate(t *testing.T) {
 	}
 }
 
+// A bridge has no container to recreate, so a change of its settings, such as l2-transparency,
+// asks for a redeployment of the lab.
+func TestPlanNodeReconciliationRejectsBridgeConfigChange(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	mockNode := clabmocksmocknodes.NewMockNode(ctrl)
+	diff := &clabtypes.TopologyDiff{Fields: []string{"KindSpecificConfig"}}
+
+	mockNode.EXPECT().ComputeDiff(gomock.Any(), gomock.Any()).Return(diff)
+	mockNode.EXPECT().
+		GetReconcilePlan(gomock.Any(), diff).
+		Return(&clabnodes.ReconcileResult{Action: clabtypes.TopologyDiffActionRecreate}, nil)
+
+	topo := clabtypes.NewTopology()
+	topo.Nodes["br1"] = &clabtypes.NodeDefinition{Kind: "bridge"}
+	c := &CLab{
+		Config: &Config{Topology: topo},
+		Nodes:  map[string]clabnodes.Node{"br1": mockNode},
+	}
+	plan := newApplyPlan(
+		map[string]*runtimeNodeGroup{"br1": {rootNamespaceBased: true}},
+		nil,
+	)
+
+	err := c.planNodeReconciliation(context.Background(), plan)
+	if err == nil {
+		t.Fatal("expected the change of a bridge node to be rejected")
+	}
+	for _, want := range []string{`"br1"`, "KindSpecificConfig", "--reconfigure"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error = %v, want it to contain %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "externally managed") {
+		t.Fatalf("error = %v, a bridge node is not externally managed", err)
+	}
+}
+
 func TestPlanApplyAddsNewRootNamespaceNode(t *testing.T) {
 	t.Parallel()
 

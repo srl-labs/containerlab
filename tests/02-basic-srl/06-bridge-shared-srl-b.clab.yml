@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=../../schemas/clab.schema.json
+# Copyright 2026 Nokia
+# Licensed under the BSD 3-Clause License.
+# SPDX-License-Identifier: BSD-3-Clause
+
+# Lab B of the labs sharing the host bridge br-06-srl. The second interface of
+# srlb is attached to the bridge brns in the namespace of lb.
+#
+# Template parameters (given via --vars):
+#   .addClient - attach lb2 to the shared bridge
+
+name: bridge-srl-b
+
+topology:
+  kinds:
+    nokia_srlinux:
+      image: ghcr.io/nokia/srlinux
+  nodes:
+    srlb:
+      kind: nokia_srlinux
+      startup-config: 06-srlb-startup.cli
+    lb:
+      kind: linux
+      image: alpine:3
+      exec:
+        - ip address add 192.168.6.12/24 dev eth1
+    lc:
+      kind: linux
+      image: alpine:3
+      exec:
+        - ip address add 192.168.16.13/24 dev eth1
+{{- if .addClient }}
+    lb2:
+      kind: linux
+      image: alpine:3
+      exec:
+        - ip address add 192.168.6.14/24 dev eth1
+{{- end }}
+    br-06-srl:
+      kind: bridge
+    brns|lb:
+      kind: bridge
+      network-mode: container:lb
+
+  links:
+    - endpoints: ["srlb:e1-1", "br-06-srl:srlb-e1-1"]
+    - endpoints: ["lb:eth1", "br-06-srl:lb-eth1"]
+    - endpoints: ["srlb:e1-2", "brns|lb:srlb-e1-2"]
+    - endpoints: ["lc:eth1", "brns|lb:lc-eth1"]
+{{- if .addClient }}
+    - endpoints: ["lb2:eth1", "br-06-srl:lb2-eth1"]
+{{- end }}

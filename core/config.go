@@ -171,6 +171,15 @@ func (c *CLab) parseTopology() error {
 		}
 	}
 
+	// bridges in the namespace of a container reach the container through the topology nodes
+	for _, node := range c.Nodes {
+		if n, ok := node.(interface {
+			SetTopologyNodes(map[string]clabnodes.Node)
+		}); ok {
+			n.SetTopologyNodes(c.Nodes)
+		}
+	}
+
 	return c.injectTailscaleSidecars()
 }
 
