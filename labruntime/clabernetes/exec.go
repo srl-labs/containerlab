@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/charmbracelet/log"
 	clabexec "github.com/srl-labs/containerlab/exec"
@@ -313,10 +314,28 @@ func (r *Runtime) execInPod(
 		return nil, nil, 0, err
 	}
 
-	var stdout bytes.Buffer
-	var stderr bytes.Buffer
+	stdout, stderr, rc, err := streamOutput(ctx, executor)
+	if err != nil {
+		return stdout, stderr, rc, fmt.Errorf(
+			"failed to execute command in pod %s/%s: %w",
+			pod.Namespace,
+			pod.Name,
+			err,
+		)
+	}
 
-	err = executor.StreamWithContext(ctx, remotecommand.StreamOptions{
+	return stdout, stderr, rc, nil
+}
+
+// streamOutput runs a pod exec and returns its stdout, stderr and exit code.
+func streamOutput(
+	ctx context.Context,
+	executor remotecommand.Executor,
+) ([]byte, []byte, int, error) {
+	var stdout lockedBuffer
+	var stderr lockedBuffer
+
+	err := executor.StreamWithContext(ctx, remotecommand.StreamOptions{
 		Stdout: &stdout,
 		Stderr: &stderr,
 		Tty:    false,
@@ -330,14 +349,29 @@ func (r *Runtime) execInPod(
 			err = nil
 		}
 	}
-	if err != nil {
-		return stdout.Bytes(), stderr.Bytes(), rc, fmt.Errorf(
-			"failed to execute command in pod %s/%s: %w",
-			pod.Namespace,
-			pod.Name,
-			err,
-		)
-	}
 
-	return stdout.Bytes(), stderr.Bytes(), rc, nil
+	return stdout.Bytes(), stderr.Bytes(), rc, err
+}
+
+// lockedBuffer collects the output of a pod exec. When the context ends during the exec,
+// client-go's StreamWithContext returns at once, while its goroutines may still copy output
+// into the buffer.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.buf.Write(p)
+}
+
+// Bytes returns a copy of the output written so far.
+func (b *lockedBuffer) Bytes() []byte {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return bytes.Clone(b.buf.Bytes())
 }
