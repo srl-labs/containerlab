@@ -20,6 +20,9 @@ type srosPlatform struct {
 	interfaceHelp   string
 	linkApplyMode   clabnodes.LinkApplyMode
 	fallbackVersion string // used when the version can't be read from the image
+	cvsr            bool
+	// preferIPv4Mgmt makes MgmtIPAddr return the IPv4 address first.
+	preferIPv4Mgmt bool
 }
 
 var srsimPlatform = &srosPlatform{

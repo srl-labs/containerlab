@@ -24,6 +24,8 @@ const (
 
 	vsrMDAm20v = "m20-v"
 	vsrMDANone = "none"
+	// vsrMDAisaMS is the equipped type of every ISA MDA, it can't be provisioned.
+	vsrMDAisaMS = "isa-ms-v"
 )
 
 var (
