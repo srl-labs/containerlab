@@ -465,7 +465,11 @@ func TestCVSRCPUSetWarnings(t *testing.T) {
 		"node/node1/cpulist": "2-3,6-7",
 	}
 	for c := range 8 {
-		files[fmt.Sprintf("cpu/cpu%d/topology/thread_siblings_list", c)] = fmt.Sprintf("%d,%d", c%4, c%4+4)
+		files[fmt.Sprintf("cpu/cpu%d/topology/thread_siblings_list", c)] = fmt.Sprintf(
+			"%d,%d",
+			c%4,
+			c%4+4,
+		)
 	}
 	writeSysfs(t, files)
 
