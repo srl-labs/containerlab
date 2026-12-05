@@ -99,8 +99,8 @@ Save a custom discovery policy without the launcher's management objects
     ${f} =    OperatingSystem.Get File    ${CURDIR}/clab-${lab-name}/r2/ftpboot/config.auto.rsc
     Log    ${f}
     Should Contain    ${f}    10.0.0.2/30
-    Should Not Contain    ${f}    routing-table=mgmt
-    Should Not Contain    ${f}    name=mgmt
+    Should Not Contain    ${f}    routing-table=clab-mgmt
+    Should Not Contain    ${f}    name=clab-mgmt
     Should Not Contain    ${f}    comment=clab-mgmt
     Should Contain    ${f}    discover-interface-list="data ports"
     Should Not Contain    ${f}    dying-gasp=
@@ -124,8 +124,8 @@ Ensure discovery and VRF overrides survive save and clean redeploy
     ${f} =    OperatingSystem.Get File    ${CURDIR}/clab-${lab-name}/r1/ftpboot/config.auto.rsc
     Log    ${f}
     Should Contain    ${f}    10.0.0.1/30
-    Should Not Contain    ${f}    routing-table=mgmt
-    Should Not Contain    ${f}    name=mgmt
+    Should Not Contain    ${f}    routing-table=clab-mgmt
+    Should Not Contain    ${f}    name=clab-mgmt
     Should Not Contain    ${f}    comment=clab-mgmt
     Should Not Contain    ${f}    available-from=
     Should Not Contain    ${f}    clab-service-defaults
@@ -169,7 +169,7 @@ Ensure discovery and VRF overrides survive save and clean redeploy
     Should Be Equal As Strings    ${output.strip()}    main
     ${output} =    SSHLibrary.Execute Command    /snmp community print count-only where name=save-check
     Should Be Equal As Strings    ${output.strip()}    1
-    ${output} =    SSHLibrary.Execute Command    /ip vrf print count-only where name=mgmt
+    ${output} =    SSHLibrary.Execute Command    /ip vrf print count-only where name=clab-mgmt
     Should Be Equal As Strings    ${output.strip()}    1
     ${output} =    SSHLibrary.Execute Command    /ping 10.0.0.2 count=3
     Should Contain    ${output}    received=3

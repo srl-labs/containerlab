@@ -26,7 +26,7 @@
 #   4. after boot, over IPv6 link-local on the management bridge (no address is
 #      added to the management network): sets the credentials and the identity,
 #      configures ether1 with the management addresses and keeps their return
-#      path in its own VRF (`mgmt`, below), then fetches
+#      path in its own VRF (`clab-mgmt`, below), then fetches
 #      /ftpboot/config.auto.rsc (the containerlab startup-config, when present)
 #      from the launcher and `/import`s it
 #   5. prints the ready marker on the container log and waits on qemu
@@ -101,7 +101,7 @@ DONE_MARKER=/.chr-launch-bootstrapped
 READY_FILE=/.chr-launch-ready
 ID_FILE=/.chr-launch-node-id
 NICS_FILE=/.chr-launch-nics
-MGMT_TABLE=mgmt
+MGMT_TABLE=clab-mgmt
 # every management object the launcher creates carries this comment, so each
 # boot can find and re-apply them, and SaveConfig can leave them out
 MGMT_COMMENT=clab-mgmt
