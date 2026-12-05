@@ -1,16 +1,25 @@
 # SR OS Node Implementation for Containerlab
 
-This directory contains the implementation of the `nokia_srsim` kind, which deploys Nokia SR OS (SR-SIM) containers.
+This directory contains the implementation of two kinds that deploy Nokia SR OS containers:
+
+- **`nokia_srsim`**: SR-SIM, the SR OS simulator. Covered by the [SR-SIM](#sr-sim) section.
+- **`nokia_cvsr`**: the cVSR, the VSR-I (integrated) platform as a single container. Covered by the [cVSR](#cvsr-nokia_cvsr) section.
+
+Both kinds share the node lifecycle in `sros.go`, the SR OS configuration handling, and the credentials. A cVSR node is an `*sros` with `cvsrPlatform`, so most of the code paths below apply to both.
 
 ## Overview
 
-The kind handles these SR OS platform families:
+The `nokia_srsim` kind handles these SR OS platform families:
 
 - **SR routers** (sr-, vsr- series) - Traditional service routers and virtual service routers
 - **IXR routers** (ixr- series) - IP/MPLS routers for datacenter interconnect and edge applications
 - **SAR routers** (sar- series, including sar-hm variants) - Service Aggregation Routers
 
+The `nokia_cvsr` kind runs the VSR-I platform only.
+
 ## Key Components
+
+Shared by both kinds:
 
 - **`sros.go`**: Node lifecycle (Init, PreDeploy, Deploy, PostDeploy, Delete), distributed fabric deployment, TLS bootstrap and config save
 - **`config.go`**: Startup config generation, template data, version helpers, admin credentials
@@ -18,9 +27,24 @@ The kind handles these SR OS platform families:
 - **`variant.go`**: Config variant (mode, family, secure gRPC) and snippet selection; node type helpers
 - **`configs_embed.go`**: Embedded config snippets under `configs/`
 - **`version.go`**: SR OS version detection from image labels, image layers, or the running container
+- **`platform.go`**: Per-kind values (`srosPlatform`): image title, ready timeout, fallback version, and the `cvsr` flag
+
+SR-SIM only:
+
 - **`component.go`**: Component model, slot checks, and environment precedence
 - **`component_config.go`**: Generated card, SFM, XIOM, and MDA configuration, including integrated defaults
 - **`chassis_info.go`**: Parses `chassis_info.json` and returns advisory compatibility warnings
+
+cVSR only:
+
+- **`cvsr.go`**: Init and validation, cpu-set and lab checks, the PreDeploy steps that write `values.cfg` and the license, and the readiness probe
+- **`vsr_values.go`**: Builds the `values.cfg` JSON the cVSR entrypoint reads, validates the MDA list, and maps ports to `ethN` interfaces
+- **`cvsr_host.go`**: Host checks: kernel modules, cpu-set placement on the host, hyper-threading, and macvlan MTU
+- **`cvsr-init.sh`**: Container entrypoint wrapper that waits for the linked interfaces before it starts the cVSR
+
+---
+
+## SR-SIM
 
 ### Chassis info and component checks
 
@@ -31,8 +55,6 @@ The same file is then compared with the effective component configuration. Alias
 ### Environment precedence
 
 Node `env` overrides per-component `env`, which overrides `type`, `xiom`, `mda`, and `sfm`. When a node environment variable replaces a different component value, containerlab logs that the component value will not be used and names the variable. `NOKIA_SROS_SLOT` still comes from each component in a distributed node, because one node-level slot cannot identify every card.
-
-## Architecture
 
 ### Node Type Detection
 
@@ -62,9 +84,9 @@ SAR-Hm nodes only support classic mode. `resolveConfigVariant` sets `ForceClassi
 
 `createSROSConfigFiles` calls `srosVersionFromImage` before rendering:
 
-1. If the image has `org.opencontainers.image.vendor=Nokia`, `org.opencontainers.image.title=srsim` and `org.opencontainers.image.version`, that label is parsed.
+1. If the image has `org.opencontainers.image.vendor=Nokia`, `org.opencontainers.image.title` equal to the platform's image title (`srsim` for SR-SIM, `vsr` for cVSR) and `org.opencontainers.image.version`, that label is parsed.
 2. Otherwise `/etc/sros-version` is read from the image graph driver (`UpperDir`, then `MergedDir`).
-3. If both fail, `srosDefaultVersion` (25.7.R1) is used.
+3. If both fail, the platform's fallback version is used: `srosDefaultVersion` (25.7.R1) for SR-SIM, `cvsrDefaultVersion` (26.10.R1) for cVSR.
 
 `parseVersionString` uses `v?(\d+)\.(\d+)\.([A-Za-z0-9]+)` and returns `0.0.0` when nothing matches. Development images such as `0.0.0-I8646` parse as `0.0.0`, which is treated as the latest release. PostDeploy replaces the version with the running container's `/etc/sros-version`.
 
@@ -84,7 +106,7 @@ createSROSConfigFiles()
   → GenerateConfig(<labdir>/<slot>/config/cf3/config.cfg)
 ```
 
-A startup config is "full" when it is set and its name does not contain `.partial`. Full configs skip generated config, component config, and the PostDeploy save.
+A startup config is "full" when it is set and its name does not contain `.partial`. Full configs skip generated config, component config, and the PostDeploy save. The cVSR uses the same flow for `cf3/config.cfg`.
 
 ### Templates
 
@@ -131,7 +153,7 @@ Distributed line cards produce one line per card, SFM, XIOM, and direct MDA. The
 /configure card 1 xiom x1 mda 1 mda-type ms18-100gb-qsfp28 admin-state enable
 ```
 
-## PostDeploy
+### PostDeploy
 
 On the active CPM, once NETCONF (TCP 830) is reachable:
 
@@ -140,16 +162,81 @@ On the active CPM, once NETCONF (TCP 830) is reachable:
 
 If the boot log reports `Configuration load failed - using default configuration`, the startup config was rejected and postdeploy actions are skipped. The factory `admin`/`admin` login is then active instead of the configured credentials.
 
+---
+
+## cVSR (nokia_cvsr)
+
+The cVSR differs from SR-SIM in how the hardware is described. The container reads `/nokia/config/values.cfg` at boot instead of the `NOKIA_SROS_*` variables, the data interfaces are plain `ethN` interfaces, and the card is a single `iom-v` with up to four MDAs. The user-facing behavior is documented in [`docs/manual/kinds/nokia_cvsr.md`](../../docs/manual/kinds/nokia_cvsr.md).
+
+### Platform and Init
+
+`cvsrPlatform` sets the image title `vsr`, a 3 minute ready timeout, `LinkApplyModeRecreate`, the `cvsr` flag, and `preferIPv4Mgmt`. `initCVSR` then:
+
+- sets a 24 GB default memory, the `/bin/sh /clab-cvsr-init.sh` entrypoint, and `NodeType` `vsr-i`;
+- disables the certificate issue by default and maps the SR OS sysctls;
+- sets a default healthcheck that runs `/opt/nokia/liveness_probe` every 10 seconds, with a start period equal to the ready timeout. A healthcheck set in the topology is kept.
+
+`validateCVSRConfig` rejects SR-SIM-only settings before any file is written: classic or mixed config modes, an SFM, more than one component, component fields other than `mda`, `NOKIA_SROS_*` variables, and a malformed `VSR_BASE_MAC`.
+
+### Management address
+
+The cVSR reads its management address from `values.cfg` at boot, so the address has to be known before the container starts. `checkCVSRMgmtAddress` fails when the node has none. The containerlab IPAM provider fills it in before `PreDeploy`, so `mgmt-ipv4` is optional. The runtime IPAM provider, and Docker's default `bridge` network, leave it empty, and the check then fails with an error that names both options.
+
+### CPU checks
+
+`checkCVSRCPUSet` requires between 2 and 62 CPUs. `cvsrCPUTuning` applies the entrypoint rules to `VSR_CONTROL_CORES` and `VSR_DISPATCHER_CORES`: controlCores must be below the core count of the cpu-set, which is halved when the host has hyper-threading, and dispatcherCores must be 0 or 1. Init checks these rules without the host's hyper-threading state, and `checkCVSRHost` repeats them with the real value at deploy.
+
+`CheckLabConditions` runs before any node of the lab is created. It rejects overlapping cpu-sets between cVSR nodes of the same lab. It does not check other labs or other kinds that pin CPUs.
+
+### Host checks
+
+`checkCVSRHost` runs in `CheckDeploymentConditions` and warns only. It covers:
+
+- control cores against the host's hyper-threading;
+- the cpu-set against the host's sysfs: CPUs that are not online, a cpu-set that spans NUMA nodes, and hyper-thread siblings that are split. These are read from `/sys/devices/system`, and a missing file is skipped;
+- a deployment model other than `route-reflector`;
+- a macvlan endpoint whose link MTU is below 9000.
+
+`warnCVSRLab` warns once per lab, from the first cVSR node, when the `vrf` or `cpuid` kernel module is not loaded (`clabutils.IsKernelModuleLoaded`).
+
+### values.cfg, license and BOF
+
+`writeVSRValues` runs in PreDeploy, after the usual SR-SIM file creation:
+
+1. Removes `cf3/bof.cfg`. The entrypoint writes it only when it is missing, and the BOF is generated from `values.cfg` on every deploy.
+2. Copies the license to `cf3/license.txt` on every deploy. The entrypoint only copies a license when cf3 has none, so a renewed license would otherwise never reach the node.
+3. Builds `values.cfg` with `vsrValuesParams` and `buildVSRValues`. It holds the hostname, the `eth0` management interface with the IPv4 address and prefix (and the IPv6 address when set), the default route through the management gateway, DNS, the base MAC and emulated secret (derived per node by `vsrDeriveIdentity`, or set with the `VSR_*` variables), the deployment model, the MDA list, `worker.resources.cpu` set to the cpu-set size, and `system.cpus` when the control or dispatcher cores are set.
+4. Writes `values.cfg` and `cvsr-init.sh` into the lab directory, bind-mounts them read-only, and sets `CLAB_CVSR_LINK_INTFS` to the linked interfaces.
+
+`buildVSRValues` always writes the `network` key, even with no data links. Without it the entrypoint switches to DPDK mode, which does not work with veth interfaces.
+
+### Interfaces and MDAs
+
+`vsrValidMDAs` lists the MDA types the image accepts. `checkVSRMDAs` allows four slots and one of each ISA type. `vsrPortToIndex` maps a port `1/<mda>/<port>` to `ethN`: the ports of the m20-v MDAs are numbered in order across the slots. `vsrDataInterfaces` requires the linked interfaces to be contiguous from `eth1`.
+
+`cvsrComponentConfig` writes the card and MDA lines of the generated configuration. An `isa-ms-v` MDA is left unprovisioned.
+
+### Readiness
+
+`Ready` uses `/opt/nokia/startup_probe` instead of the SR-SIM CPM and IOM checks. `cvsr-init.sh` waits up to 300 seconds for every linked interface and then starts the entrypoint through `tini`. If an interface does not appear, it logs the timeout and starts anyway.
+
+### Image check and Podman
+
+`verifyImage` compares the image title with the kind. The cVSR `vsr` title is rejected for SR-SIM and the other way round. The check is skipped when the runtime does not implement `InspectImage`. Podman does not implement it yet, so Podman skips the check and reads the version from the fallback.
+
+---
+
 ## Testing
 
 ```bash
 go test ./nodes/sros/ -count=1
 ```
 
-`admin_credentials_test.go` renders the templates and checks credentials and the version-dependent lines. Integration suites live in `tests/13-srsim/`.
+`admin_credentials_test.go` renders the templates and checks credentials and the version-dependent lines. `cvsr_test.go` and `vsr_values_test.go` cover the cVSR validation, cpu-set and host checks, and `values.cfg` output. Integration suites for SR-SIM live in `tests/13-srsim/`. The cVSR has no integration suite yet.
 
 ## Troubleshooting
 
 - **Wrong template**: run `clab deploy --debug` and look for `Prepare SR OS config template`, which logs the template name, mode, node type, secure gRPC, and version.
 - **Startup config rejected**: run `docker logs <node> 2>&1 | grep -E "MGMT_CORE|Configuration load failed"`. Errors such as obsolete enumeration values usually mean a version-dependent line was rendered for the wrong release.
 - **Generated config**: see `<labdir>/<node>/<slot>/config/cf3/config.cfg`.
+- **cVSR does not boot**: check `<labdir>/<node>/config/cf3/bootlog.txt` and the container logs. `Could not find a license matching version` means the license is for another release. `values.cfg` is in `<labdir>/<node>/values.cfg`.
