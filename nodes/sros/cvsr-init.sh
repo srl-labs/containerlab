@@ -1,15 +1,9 @@
 #!/bin/sh
-# Prepares the data interfaces of a containerlab nokia_cvsr node, then starts the cVSR
+# Waits for the linked interfaces of a containerlab nokia_cvsr node, then starts the cVSR
 # entrypoint. The cVSR attaches the interfaces listed in values.cfg to its ports in order and
 # stops with a fatal error when one of them does not exist.
 #
-# CLAB_CVSR_GAP_INTFS:  unlinked ports below the highest linked one, created as dummy interfaces
 # CLAB_CVSR_LINK_INTFS: linked interfaces, attached by containerlab after the container starts
-
-for i in $CLAB_CVSR_GAP_INTFS; do
-    ip link show "$i" >/dev/null 2>&1 || ip link add "$i" type dummy
-    ip link set "$i" up
-done
 
 TIMEOUT=300
 for i in $CLAB_CVSR_LINK_INTFS; do

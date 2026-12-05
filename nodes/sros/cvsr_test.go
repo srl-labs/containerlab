@@ -7,6 +7,7 @@ package sros
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -63,6 +64,18 @@ func addTestEndpoints(t *testing.T, n *sros, names ...string) {
 	}
 }
 
+// addContiguousEndpoints links eth1..eth<count>, the ports of a node must be contiguous.
+func addContiguousEndpoints(t *testing.T, n *sros, count int) {
+	t.Helper()
+
+	names := make([]string, 0, count)
+	for i := 1; i <= count; i++ {
+		names = append(names, fmt.Sprintf("eth%d", i))
+	}
+
+	addTestEndpoints(t, n, names...)
+}
+
 func TestCVSRInit(t *testing.T) {
 	n, err := newCVSRTestNode(t, newCVSRTestConfig("v1"))
 	require.NoError(t, err)
@@ -117,7 +130,30 @@ func TestCVSRInitErrors(t *testing.T) {
 			kindSpecificConfig.Of(c).Components = []*Component{
 				{MDA: MDAS{{Slot: 5, Type: "m20-v"}}},
 			}
-		}, "maximum of 4 MDAs"},
+		}, "MDA slot 5 is out of range"},
+		"mda slot 0": {func(c *clabtypes.NodeConfig) {
+			kindSpecificConfig.Of(c).Components = []*Component{
+				{MDA: MDAS{{Slot: 0, Type: "m20-v"}}},
+			}
+		}, "MDA slot 0 is out of range"},
+		"mda slot missing": {func(c *clabtypes.NodeConfig) {
+			kindSpecificConfig.Of(c).Components = []*Component{
+				{MDA: MDAS{{Type: "m20-v"}}},
+			}
+		}, "out of range"},
+		"mda slot negative": {func(c *clabtypes.NodeConfig) {
+			kindSpecificConfig.Of(c).Components = []*Component{
+				{MDA: MDAS{{Slot: -1, Type: "m20-v"}}},
+			}
+		}, "out of range"},
+		"mda slot twice": {func(c *clabtypes.NodeConfig) {
+			kindSpecificConfig.Of(c).Components = []*Component{
+				{MDA: MDAS{{Slot: 1, Type: "m20-v"}, {Slot: 1, Type: "isa-tunnel-v"}}},
+			}
+		}, "MDA slot 1 is defined twice"},
+		"base mac": {func(c *clabtypes.NodeConfig) {
+			c.Env[envVSRBaseMAC] = "fa:ac:ff"
+		}, "6-byte MAC address"},
 	}
 
 	for name, tt := range tests {
@@ -212,17 +248,28 @@ func TestCVSRInterfaces(t *testing.T) {
 	n, err := newCVSRTestNode(t, cfg)
 	require.NoError(t, err)
 
-	addTestEndpoints(t, n, "1/2/1", "eth5")
-	assert.Equal(t, []string{"eth21", "eth5"}, n.endpointNames())
+	addTestEndpoints(t, n, "1/2/1")
+	assert.Equal(t, []string{"eth21"}, n.endpointNames())
 	assert.Equal(t, "1/2/1", n.Endpoints[0].GetIfaceAlias())
-	require.NoError(t, n.CheckInterfaceName())
+	assert.ErrorContains(t, n.CheckInterfaceName(), "eth1 is not linked")
 
 	err = n.AddEndpoint(clablinks.NewEndpointVeth(clablinks.NewEndpointGeneric(n, "1/3/1", nil)))
 	assert.ErrorContains(t, err, "MDA 3 is not configured")
 
+	cfg = newCVSRTestConfig("v4")
+	kindSpecificConfig.Of(cfg).Components = []*Component{{MDA: MDAS{
+		{Slot: 1, Type: "m20-v"}, {Slot: 2, Type: "m20-v"},
+	}}}
+	n, err = newCVSRTestNode(t, cfg)
+	require.NoError(t, err)
+	addContiguousEndpoints(t, n, 20)
+	addTestEndpoints(t, n, "1/2/1")
+	assert.Equal(t, "eth21", n.endpointNames()[20])
+	require.NoError(t, n.CheckInterfaceName())
+
 	n, err = newCVSRTestNode(t, newCVSRTestConfig("v2"))
 	require.NoError(t, err)
-	addTestEndpoints(t, n, "eth21")
+	addContiguousEndpoints(t, n, 21)
 	assert.ErrorContains(t, n.CheckInterfaceName(), "beyond the 20 ports")
 
 	n, err = newCVSRTestNode(t, newCVSRTestConfig("v3"))
@@ -253,7 +300,7 @@ func TestCVSRWriteValues(t *testing.T) {
 	cfg.DNS = &clabtypes.DNSConfig{Servers: []string{"10.0.0.1", "10.0.0.2"}}
 	n, err := newCVSRTestNode(t, cfg)
 	require.NoError(t, err)
-	addTestEndpoints(t, n, "1/1/5", "eth2")
+	addTestEndpoints(t, n, "1/1/1", "1/1/2")
 
 	cf3 := filepath.Join(cfg.LabDir, configCf3)
 	require.NoError(t, os.MkdirAll(cf3, 0o755))
@@ -272,8 +319,8 @@ func TestCVSRWriteValues(t *testing.T) {
 
 	var v vsrValuesCfg
 	require.NoError(t, json.Unmarshal(b, &v))
-	assert.Len(t, v.Network.Interfaces, 5)
-	assert.Equal(t, "eth5", v.Network.Interfaces[4].Name)
+	assert.Len(t, v.Network.Interfaces, 2)
+	assert.Equal(t, "eth2", v.Network.Interfaces[1].Name)
 	assert.Equal(t, "172.20.20.10/24", v.System.ManagementInterface.IPAddressV4)
 	assert.Equal(t, "3fff:172:20:20::10/64", v.System.ManagementInterface.IPAddressV6)
 	assert.Equal(t, "172.20.20.1", v.System.ManagementInterface.NextHop)
@@ -282,8 +329,7 @@ func TestCVSRWriteValues(t *testing.T) {
 	assert.NotEmpty(t, v.System.BaseMacAddress)
 	assert.NotEmpty(t, v.System.EmulatedSystemSecret)
 
-	assert.Equal(t, "eth1 eth3 eth4", n.Cfg.Env[envVSRGapIntfs])
-	assert.Equal(t, "eth5 eth2", n.Cfg.Env[envVSRLinkIntfs])
+	assert.Equal(t, "eth1 eth2", n.Cfg.Env[envVSRLinkIntfs])
 	assert.Contains(t, n.Cfg.Binds,
 		filepath.Join(cfg.LabDir, vsrValuesCfgName)+":"+vsrValuesCfgCtrPath+":ro")
 }
@@ -293,7 +339,7 @@ func TestParseCPUSet(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[int]struct{}{0: {}, 1: {}, 2: {}, 8: {}, 10: {}, 11: {}}, got)
 
-	for _, bad := range []string{"", "a", "3-1", "1-", "1,,2"} {
+	for _, bad := range []string{"", "a", "3-1", "1-", "1,,2", "0-2000000000", "8192"} {
 		_, err := parseCPUSet(bad)
 		assert.Error(t, err, bad)
 	}

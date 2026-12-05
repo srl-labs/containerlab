@@ -56,7 +56,7 @@ Data interfaces are named after the SR OS port, `1/<mda>/<port>`, or with the Li
 | `m20-v`, `m20-v`                  | `eth1`  | `eth20`  | `eth21` | -       |
 | `isa-ms-v`, `m20-v`, `m20-v`      | -       | -        | `eth1`  | `eth21` |
 
-The ports used in a topology don't need to be contiguous. Containerlab creates a placeholder interface for every unused port below the highest used one, so a node with only `1/1/5` connected gets `eth1`..`eth4` as placeholders. The node waits for all its links to be attached before SR OS starts.
+The ports of a node must be contiguous from `1/1/1`: every port up to the highest one you link must be linked too, otherwise the deploy fails. For example, linking `1/1/1` and `1/1/3` without `1/1/2` is rejected. The node waits for all its links to be attached before SR OS starts.
 
 `eth0` is the management interface, it can't be used in links.
 

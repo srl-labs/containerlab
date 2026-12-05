@@ -221,23 +221,22 @@ func vsrPorts(mdas []string) int {
 }
 
 // vsrDataInterfaces validates the endpoint names of a node and returns the interfaces for
-// values.cfg together with the gaps. The cVSR attaches the listed interfaces to its ports in
-// order, so the list is eth1..ethN up to the highest linked interface; the unlinked ones
-// below it are the gaps, which have to exist as placeholder interfaces.
-func vsrDataInterfaces(names []string) (ifaces, gaps []string, err error) {
+// values.cfg. The cVSR attaches the listed interfaces to its ports in order, so the ports of a
+// node must be contiguous from eth1: every interface up to the highest linked one must be linked.
+func vsrDataInterfaces(names []string) ([]string, error) {
 	linked := map[int]bool{}
 	highest := 0
 
 	for _, n := range names {
 		m := vsrDataIfaceRegexp.FindStringSubmatch(n)
 		if m == nil {
-			return nil, nil, fmt.Errorf("interface %q is not valid, use eth1..eth%d",
+			return nil, fmt.Errorf("interface %q is not valid, use eth1..eth%d",
 				n, vsrMaxDataIfaces)
 		}
 
 		idx, _ := strconv.Atoi(m[1])
 		if idx < 1 || idx > vsrMaxDataIfaces {
-			return nil, nil, fmt.Errorf("interface %q is out of range, use eth1..eth%d",
+			return nil, fmt.Errorf("interface %q is out of range, use eth1..eth%d",
 				n, vsrMaxDataIfaces)
 		}
 
@@ -245,16 +244,16 @@ func vsrDataInterfaces(names []string) (ifaces, gaps []string, err error) {
 		highest = max(highest, idx)
 	}
 
+	var ifaces []string
 	for i := 1; i <= highest; i++ {
-		name := fmt.Sprintf("eth%d", i)
-		ifaces = append(ifaces, name)
-
 		if !linked[i] {
-			gaps = append(gaps, name)
+			return nil, fmt.Errorf("interface eth%d is not linked, the ports of a node must be "+
+				"contiguous from eth1", i)
 		}
+		ifaces = append(ifaces, fmt.Sprintf("eth%d", i))
 	}
 
-	return ifaces, gaps, nil
+	return ifaces, nil
 }
 
 // vsrDeriveIdentity returns a stable per-node emulated system secret and base MAC address, so that

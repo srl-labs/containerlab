@@ -53,7 +53,6 @@ const (
 
 	vsrInitScriptName    = "cvsr-init.sh"
 	vsrInitScriptCtrPath = "/clab-cvsr-init.sh"
-	envVSRGapIntfs       = "CLAB_CVSR_GAP_INTFS"
 	envVSRLinkIntfs      = "CLAB_CVSR_LINK_INTFS"
 
 	cvsrMemoryDefault = "24gb"
@@ -195,6 +194,13 @@ func (n *sros) validateCVSRConfig() error {
 		}
 	}
 
+	if mac := n.Cfg.Env[envVSRBaseMAC]; mac != "" {
+		if hw, err := net.ParseMAC(mac); err != nil || len(hw) != 6 {
+			return fmt.Errorf("node %q: %s %q is not a 6-byte MAC address", name,
+				envVSRBaseMAC, mac)
+		}
+	}
+
 	if _, err := n.cvsrMDAs(); err != nil {
 		return err
 	}
@@ -222,6 +228,10 @@ func checkCVSRCPUSet(cpuSet string) error {
 	return nil
 }
 
+// cvsrMaxCPUID is the largest CPU id a cpu-set may name. It bounds the expansion of ranges, and
+// is far above the CPU count of the hosts containerlab runs on.
+const cvsrMaxCPUID = 8191
+
 // parseCPUSet returns the CPUs of a cpuset list such as "0-3,8".
 func parseCPUSet(s string) (map[int]struct{}, error) {
 	cpus := map[int]struct{}{}
@@ -240,6 +250,10 @@ func parseCPUSet(s string) (map[int]struct{}, error) {
 			if last, err = strconv.Atoi(hi); err != nil || last < first {
 				return nil, fmt.Errorf("invalid cpu-set %q", s)
 			}
+		}
+
+		if last > cvsrMaxCPUID {
+			return nil, fmt.Errorf("invalid cpu-set %q, CPU ids go up to %d", s, cvsrMaxCPUID)
 		}
 
 		for c := first; c <= last; c++ {
@@ -287,8 +301,18 @@ func (n *sros) cvsrMDAs() ([]string, error) {
 	mdas := vsrDefaultMDAs
 
 	if c := n.kindSpecificCfg().Components; len(c) == 1 && len(c[0].MDA) > 0 {
+		seen := map[int]bool{}
 		highest := 0
 		for _, m := range c[0].MDA {
+			if m.Slot < 1 || m.Slot > vsrMaxMDAs {
+				return nil, fmt.Errorf("node %q: MDA slot %d is out of range 1..%d",
+					n.Cfg.ShortName, m.Slot, vsrMaxMDAs)
+			}
+			if seen[m.Slot] {
+				return nil, fmt.Errorf("node %q: MDA slot %d is defined twice",
+					n.Cfg.ShortName, m.Slot)
+			}
+			seen[m.Slot] = true
 			highest = max(highest, m.Slot)
 		}
 
@@ -340,7 +364,7 @@ func (n *sros) vsrMappedInterfaceName(ifName string) (string, error) {
 
 // vsrCheckInterfaceNames validates the data interfaces of the node against its MDAs.
 func (n *sros) vsrCheckInterfaceNames() error {
-	ifaces, _, err := vsrDataInterfaces(n.endpointNames())
+	ifaces, err := vsrDataInterfaces(n.endpointNames())
 	if err != nil {
 		return fmt.Errorf("node %q: %w", n.Cfg.ShortName, err)
 	}
@@ -369,7 +393,7 @@ func (n *sros) endpointNames() []string {
 }
 
 // writeVSRValues prepares the cVSR specific files: values.cfg, the license in cf3 and the init
-// script that creates the placeholder interfaces.
+// script that waits for the linked interfaces.
 func (n *sros) writeVSRValues(ctx context.Context) error {
 	cf3Path := filepath.Join(n.Cfg.LabDir, configCf3)
 
@@ -415,8 +439,6 @@ func (n *sros) writeVSRValues(ctx context.Context) error {
 		fmt.Sprint(scriptPath, ":", vsrInitScriptCtrPath, ":ro"),
 	)
 
-	_, gaps, _ := vsrDataInterfaces(n.endpointNames())
-	n.Cfg.Env[envVSRGapIntfs] = strings.Join(gaps, " ")
 	n.Cfg.Env[envVSRLinkIntfs] = strings.Join(n.endpointNames(), " ")
 
 	log.FromContext(ctx).Debug("Generated cVSR values.cfg", "node", n.Cfg.ShortName,
@@ -455,7 +477,7 @@ func (n *sros) vsrValuesParams() (vsrValuesParams, error) {
 
 	p.MgmtGw = mgmt.IPv4Gw
 
-	if p.DataIfaces, _, err = vsrDataInterfaces(n.endpointNames()); err != nil {
+	if p.DataIfaces, err = vsrDataInterfaces(n.endpointNames()); err != nil {
 		return p, fmt.Errorf("node %q: %w", n.Cfg.ShortName, err)
 	}
 

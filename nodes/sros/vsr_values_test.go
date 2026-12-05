@@ -128,21 +128,12 @@ func TestVSRDataInterfaces(t *testing.T) {
 	tests := []struct {
 		names      []string
 		ifaces     []string
-		gaps       []string
 		errContain string
 	}{
 		{names: nil},
 		{names: []string{"eth3", "eth1", "eth2"}, ifaces: []string{"eth1", "eth2", "eth3"}},
-		{
-			names:  []string{"eth5"},
-			ifaces: []string{"eth1", "eth2", "eth3", "eth4", "eth5"},
-			gaps:   []string{"eth1", "eth2", "eth3", "eth4"},
-		},
-		{
-			names:  []string{"eth1", "eth3"},
-			ifaces: []string{"eth1", "eth2", "eth3"},
-			gaps:   []string{"eth2"},
-		},
+		{names: []string{"eth5"}, errContain: "eth1 is not linked"},
+		{names: []string{"eth1", "eth3"}, errContain: "eth2 is not linked"},
 		{names: []string{"eth0"}, errContain: "out of range"},
 		{names: []string{"eth81"}, errContain: "out of range"},
 		{names: []string{"e1-1-1"}, errContain: "not valid"},
@@ -151,7 +142,7 @@ func TestVSRDataInterfaces(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(strings.Join(tt.names, ","), func(t *testing.T) {
-			ifaces, gaps, err := vsrDataInterfaces(tt.names)
+			ifaces, err := vsrDataInterfaces(tt.names)
 			if tt.errContain != "" {
 				require.ErrorContains(t, err, tt.errContain)
 				return
@@ -159,7 +150,6 @@ func TestVSRDataInterfaces(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Equal(t, tt.ifaces, ifaces)
-			assert.Equal(t, tt.gaps, gaps)
 		})
 	}
 }
