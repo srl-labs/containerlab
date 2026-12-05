@@ -49,7 +49,7 @@ docker exec -it <node-name> sh
 ```
 ///
 
-The node's management address is RouterOS's own `ether1` address in the `mgmt` VRF ([transparent management](#management-connectivity)). Services bound to this VRF answer directly, with nothing forwarded.
+The node's management address is RouterOS's own `ether1` address in the `clab-mgmt` VRF ([transparent management](#management-connectivity)). Services bound to this VRF answer directly, with nothing forwarded.
 
 /// note
 Default credentials are `admin:admin`. With custom [`credentials`](../nodes.md#credentials) the kind creates that user in the `full` group and disables the factory `admin` account, which has a blank password on a fresh CHR disk.
@@ -202,9 +202,9 @@ Management is transparent: the IPv4 and IPv6 addresses and gateways containerlab
 
 The image ships busybox only (no `tc`), so where vrnetlab's [transparent management](../vrnetlab.md#management-interface) redirects with tc-mirred, this kind uses a Linux bridge. The container itself has no address on the management network; it reaches RouterOS for bootstrap over IPv6 link-local on that bridge.
 
-The launcher places `ether1` in a native `mgmt` VRF before `main`. RouterOS creates its routing table and connected routes; the launcher adds IPv4 and IPv6 defaults that resolve their gateways in `mgmt`. No source-policy rules or route leaks are added. Data interfaces remain in `main`, so a lab default route does not take management replies away from `ether1`. CHR's `ether1` DHCP client is disabled.
+The launcher places `ether1` in a native `clab-mgmt` VRF before `main`. RouterOS creates its routing table and connected routes; the launcher adds IPv4 and IPv6 defaults that resolve their gateways in `clab-mgmt`. No source-policy rules or route leaks are added. Data interfaces remain in `main`, so a lab default route does not take management replies away from `ether1`. CHR's `ether1` DHCP client is disabled.
 
-On first boot, one RouterOS background job creates the VRF and binds SSH, HTTP/HTTPS (including REST), API/API-SSL, Winbox, Telnet and SNMP to it. Their enabled/disabled state is preserved. The launcher waits for the native routing table and service bindings before configuring management addressing, joining the external management bridge and fetching the startup config through `mgmt`. On restart, startup-config service overrides are preserved. The launcher uses HTTP/REST with the topology credentials during container startup. SSH in `mgmt` provides user login access and is also used by `containerlab save`. Credential setup, service ports and access controls are unchanged.
+On first boot, one RouterOS background job creates the VRF and binds SSH, HTTP/HTTPS (including REST), API/API-SSL, Winbox, Telnet and SNMP to it. Their enabled/disabled state is preserved. The launcher waits for the native routing table and service bindings before configuring management addressing, joining the external management bridge and fetching the startup config through `clab-mgmt`. On restart, startup-config service overrides are preserved. The launcher uses HTTP/REST with the topology credentials during container startup. SSH in `clab-mgmt` provides user login access and is also used by `containerlab save`. Credential setup, service ports and access controls are unchanged.
 
 A service's VRF binding also changes where it can be reached: these services no longer listen through data interfaces in `main` unless the startup config changes their binding. RouterOS FTP does not support VRF binding and is unavailable through the management VRF. Other router-originated services, such as DNS, NTP and logging, need their own VRF-aware configuration to use management egress. RouterOS applies its VRF interface matching to firewall rules; see the [RouterOS VRF documentation](https://manual.mikrotik.com/docs/user-guides/routing-and-networking-protocols/vrf/).
 
@@ -213,7 +213,7 @@ VRF membership does not disable Layer 2 neighbor discovery. The launcher sets an
 RouterOS's router advertisements on `ether1` carry a zero router lifetime, so no host on the management network takes the router as its IPv6 default gateway. The container joins the management network only once this is in place. Management objects carry the comment `clab-mgmt` and are re-applied at boot when the container's addressing changed.
 
 /// warning
-Do not remove or change the `clab-mgmt` objects or the `mgmt` VRF: management of the node depends on them. This setup requires a fresh node container; it does not migrate a running node that uses the previous policy-only `mgmt` table. Export the user configuration before recreating such a node.
+Do not remove or change the objects tagged `clab-mgmt`, including the `clab-mgmt` VRF: management of the node depends on them. Releases up to 0.83 named the management table `mgmt`. The launcher does not convert a running node created by such a release; export the user configuration and recreate the node container. A configuration saved by such a release binds services with `vrf=mgmt`: replace it with `vrf=clab-mgmt`, otherwise RouterOS stops the startup-config import at that line.
 ///
 
 ### Neighbor discovery
