@@ -5,13 +5,16 @@
 package sros
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/charmbracelet/log"
 	clablinks "github.com/srl-labs/containerlab/links"
 	clabmocksmockruntime "github.com/srl-labs/containerlab/mocks/mockruntime"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
@@ -84,6 +87,8 @@ func TestCVSRInit(t *testing.T) {
 	assert.Equal(t, vsrNodeType, n.Cfg.NodeType)
 	assert.Equal(t, cvsrMemoryDefault, n.Cfg.Memory)
 	assert.Equal(t, "/bin/sh "+vsrInitScriptCtrPath, n.Cfg.Entrypoint)
+	assert.Equal(t, []string{"CMD", livenessCmdVSR}, n.Cfg.Healthcheck.Test)
+	assert.Equal(t, "26.10.R1", cvsrPlatform.fallbackVersion)
 	assert.Equal(t, vsrInterfaceHelp, n.InterfaceHelp)
 	assert.Equal(t, clabnodes.LinkApplyModeRecreate, n.LinkApplyMode(context.Background()))
 	assert.NotContains(t, n.Cfg.Env, "SRSIM")
@@ -96,10 +101,22 @@ func TestCVSRInitErrors(t *testing.T) {
 		mutate func(cfg *clabtypes.NodeConfig)
 		want   string
 	}{
-		"no mgmt-ipv4": {func(c *clabtypes.NodeConfig) { c.MgmtIPv4Address = "" }, "mgmt-ipv4"},
-		"no cpu-set":   {func(c *clabtypes.NodeConfig) { c.CPUSet = "" }, "requires a cpu-set"},
-		"one cpu":      {func(c *clabtypes.NodeConfig) { c.CPUSet = "4" }, "at least 2 CPUs"},
-		"bad cpu-set":  {func(c *clabtypes.NodeConfig) { c.CPUSet = "4-x" }, "invalid cpu-set"},
+		"no cpu-set":  {func(c *clabtypes.NodeConfig) { c.CPUSet = "" }, "requires a cpu-set"},
+		"one cpu":     {func(c *clabtypes.NodeConfig) { c.CPUSet = "4" }, "at least 2 CPUs"},
+		"bad cpu-set": {func(c *clabtypes.NodeConfig) { c.CPUSet = "4-x" }, "invalid cpu-set"},
+		"63 cpus":     {func(c *clabtypes.NodeConfig) { c.CPUSet = "0-62" }, "at most 62 CPUs"},
+		"control cores text": {func(c *clabtypes.NodeConfig) {
+			c.Env[envVSRControlCores] = "x"
+		}, "must be a positive integer"},
+		"control cores zero": {func(c *clabtypes.NodeConfig) {
+			c.Env[envVSRControlCores] = "0"
+		}, "must be a positive integer"},
+		"control cores all": {func(c *clabtypes.NodeConfig) {
+			c.Env[envVSRControlCores] = "2"
+		}, "must be less than the number of cores"},
+		"dispatcher cores 2": {func(c *clabtypes.NodeConfig) {
+			c.Env[envVSRDispatcherCores] = "2"
+		}, "must be 0 or 1"},
 		"type": {
 			func(c *clabtypes.NodeConfig) { c.NodeType = "sr-1" },
 			"does not take a type",
@@ -332,6 +349,206 @@ func TestCVSRWriteValues(t *testing.T) {
 	assert.Equal(t, "eth1 eth2", n.Cfg.Env[envVSRLinkIntfs])
 	assert.Contains(t, n.Cfg.Binds,
 		filepath.Join(cfg.LabDir, vsrValuesCfgName)+":"+vsrValuesCfgCtrPath+":ro")
+}
+
+// Without mgmt-ipv4 the containerlab IPAM sets the address, prefix length and gateway of the node
+// before PreDeploy; values.cfg takes them from the node.
+func TestCVSRAllocatedMgmtAddress(t *testing.T) {
+	cfg := newCVSRTestConfig("v1")
+	cfg.LabDir = t.TempDir()
+	cfg.MgmtIPv4Address = ""
+	n, err := newCVSRTestNode(t, cfg)
+	require.NoError(t, err)
+
+	assert.ErrorContains(t, n.checkCVSRMgmtAddress(), "none was allocated")
+	assert.ErrorContains(t, n.writeVSRValues(context.Background()), "none was allocated")
+
+	n.Cfg.MgmtIPv4Address = "10.1.2.3"
+	n.Cfg.MgmtIPv4PrefixLength = 28
+	n.Cfg.MgmtIPv4Gateway = "10.1.2.14"
+	require.NoError(t, n.checkCVSRMgmtAddress())
+	require.NoError(t, n.writeVSRValues(context.Background()))
+
+	b, err := os.ReadFile(filepath.Join(cfg.LabDir, vsrValuesCfgName))
+	require.NoError(t, err)
+
+	var v vsrValuesCfg
+	require.NoError(t, json.Unmarshal(b, &v))
+	assert.Equal(t, "10.1.2.3/28", v.System.ManagementInterface.IPAddressV4)
+	assert.Equal(t, "10.1.2.14", v.System.ManagementInterface.NextHop)
+}
+
+func TestCVSRUserHealthcheck(t *testing.T) {
+	cfg := newCVSRTestConfig("v1")
+	hc := &clabtypes.HealthcheckConfig{Test: []string{"CMD", "true"}}
+	cfg.Healthcheck = hc
+
+	n, err := newCVSRTestNode(t, cfg)
+	require.NoError(t, err)
+	assert.Same(t, hc, n.Cfg.Healthcheck)
+}
+
+func TestCVSRWriteValuesCPUs(t *testing.T) {
+	cfg := newCVSRTestConfig("v1")
+	cfg.LabDir = t.TempDir()
+	cfg.CPUSet = "2-9"
+	cfg.Env[envVSRControlCores] = "3"
+	cfg.Env[envVSRDispatcherCores] = "1"
+	n, err := newCVSRTestNode(t, cfg)
+	require.NoError(t, err)
+
+	require.NoError(t, n.writeVSRValues(context.Background()))
+
+	b, err := os.ReadFile(filepath.Join(cfg.LabDir, vsrValuesCfgName))
+	require.NoError(t, err)
+
+	var v vsrValuesCfg
+	require.NoError(t, json.Unmarshal(b, &v))
+	assert.Equal(t, 8, v.Worker.Resources.CPU)
+	assert.Equal(t, &vsrCPUsCfg{ControlCores: 3, DispatcherCores: 1}, v.System.CPUs)
+}
+
+func TestCVSRWriteValuesWorkerCPUWithoutTuning(t *testing.T) {
+	cfg := newCVSRTestConfig("v1")
+	cfg.LabDir = t.TempDir()
+	n, err := newCVSRTestNode(t, cfg)
+	require.NoError(t, err)
+
+	require.NoError(t, n.writeVSRValues(context.Background()))
+
+	b, err := os.ReadFile(filepath.Join(cfg.LabDir, vsrValuesCfgName))
+	require.NoError(t, err)
+
+	var v vsrValuesCfg
+	require.NoError(t, json.Unmarshal(b, &v))
+	assert.Equal(t, 2, v.Worker.Resources.CPU)
+	assert.Nil(t, v.System.CPUs)
+}
+
+// With hyper-threading the entrypoint counts half the CPUs of the cpu-set.
+func TestCVSRCPUTuningHyperthreading(t *testing.T) {
+	cfg := newCVSRTestConfig("v1")
+	cfg.CPUSet = "2-5"
+	cfg.Env[envVSRControlCores] = "2"
+	n, err := newCVSRTestNode(t, cfg)
+	require.NoError(t, err)
+
+	control, _, err := n.cvsrCPUTuning(false)
+	require.NoError(t, err)
+	assert.Equal(t, 2, control)
+
+	_, _, err = n.cvsrCPUTuning(true)
+	assert.ErrorContains(t, err, "half the CPUs")
+}
+
+// writeSysfs creates a fake /sys/devices/system with the given files.
+func writeSysfs(t *testing.T, files map[string]string) {
+	t.Helper()
+
+	root := t.TempDir()
+	for name, content := range files {
+		path := filepath.Join(root, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(content+"\n"), 0o644))
+	}
+
+	old := cvsrSysDevices
+	cvsrSysDevices = root
+	t.Cleanup(func() { cvsrSysDevices = old })
+}
+
+func TestCVSRCPUSetWarnings(t *testing.T) {
+	// two NUMA nodes, four cores with two threads: the siblings are cpu N and N+4
+	files := map[string]string{
+		"cpu/online":         "0-7",
+		"node/node0/cpulist": "0-1,4-5",
+		"node/node1/cpulist": "2-3,6-7",
+	}
+	for c := range 8 {
+		files[fmt.Sprintf("cpu/cpu%d/topology/thread_siblings_list", c)] =
+			fmt.Sprintf("%d,%d", c%4, c%4+4)
+	}
+	writeSysfs(t, files)
+
+	assert.True(t, hostHyperthreading())
+
+	set := func(s string) map[int]struct{} {
+		cpus, err := parseCPUSet(s)
+		require.NoError(t, err)
+		return cpus
+	}
+
+	assert.Empty(t, cvsrCPUSetWarnings(set("0-1,4-5")))
+
+	w := cvsrCPUSetWarnings(set("0-3"))
+	require.Len(t, w, 2)
+	assert.Contains(t, w[0], "NUMA nodes [node0 node1]")
+	assert.Contains(t, w[1], "splits hyper-thread siblings, CPUs [0 1 2 3]")
+
+	w = cvsrCPUSetWarnings(set("0-1,4-5,8"))
+	require.Len(t, w, 1)
+	assert.Contains(t, w[0], "not online on the host: [8]")
+}
+
+func TestCVSRCPUSetWarningsNoSysfs(t *testing.T) {
+	writeSysfs(t, nil)
+
+	assert.False(t, hostHyperthreading())
+	assert.Empty(t, cvsrCPUSetWarnings(map[int]struct{}{0: {}, 1: {}}))
+}
+
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	return &buf
+}
+
+func TestCVSRHostWarnings(t *testing.T) {
+	writeSysfs(t, nil)
+	buf := captureLog(t)
+
+	cfg := newCVSRTestConfig("v1")
+	cfg.Env[envVSRDeploymentModel] = "queue-scale"
+	n, err := newCVSRTestNode(t, cfg)
+	require.NoError(t, err)
+
+	ep := clablinks.NewEndpointMacVlan(clablinks.NewEndpointGeneric(n, "eth1", nil))
+	ep.Link = &clablinks.LinkMacVlan{
+		LinkCommonParams: clablinks.LinkCommonParams{MTU: 1500},
+	}
+	require.NoError(t, n.AddEndpoint(ep))
+
+	require.NoError(t, n.checkCVSRHost(context.Background()))
+	assert.Contains(t, buf.String(), "supports only the route-reflector deployment model")
+	assert.Contains(t, buf.String(), "MTU of at least 9000")
+}
+
+func TestCVSRLabKernelModuleWarning(t *testing.T) {
+	cvsrKernelModules = []string{"clab-missing-module"}
+	t.Cleanup(func() { cvsrKernelModules = []string{"vrf", "cpuid"} })
+
+	mk := func(name, cpus string) *sros {
+		cfg := newCVSRTestConfig(name)
+		cfg.CPUSet = cpus
+		n, err := newCVSRTestNode(t, cfg)
+		require.NoError(t, err)
+		return n
+	}
+
+	a, b, c := mk("a", "2-3"), mk("b", "4-5"), mk("c", "6-7")
+	nodes := map[string]clabnodes.Node{"a": a, "b": b, "c": c}
+
+	buf := captureLog(t)
+	require.NoError(t, b.CheckLabConditions(nodes))
+	require.NoError(t, c.CheckLabConditions(nodes))
+	assert.Empty(t, buf.String(), "only the first node of the lab warns")
+
+	require.NoError(t, a.CheckLabConditions(nodes))
+	assert.Equal(t, 1, strings.Count(buf.String(), "kernel module that is not loaded"))
 }
 
 func TestParseCPUSet(t *testing.T) {

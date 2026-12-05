@@ -8,13 +8,11 @@ kind_display_name: Nokia cVSR
 
 <small>**Native container**</small>
 
-The Nokia containerized Virtualized Service Router (cVSR) is identified with the `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md). It runs the SR OS VSR-I (integrated) platform as a single container, with one card (`iom-v`) and up to four MDAs.
+The Nokia containerized Virtualized Service Router (cVSR) is identified with the `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md). It runs the SR OS VSR-I (integrated) platform as a single container, with one card (`iom-v`) and up to four MDAs. The node runs the way the VSR CNF guide describes for Docker: plain Linux (veth) interfaces, without DPDK or hugepages. The guide documents this mode for route reflector use, and its I/O performance is lower than the DPDK mode used with Kubernetes.
 
-The cVSR image and its license can be obtained from Nokia. Once loaded to the container runtime, the image is referenced in the topology like any other image. The image carries the `org.opencontainers.image.title=vsr` label; containerlab refuses to start a `nokia_cvsr` node with an [SR-SIM](sros.md) image and vice versa.
+The cVSR image and its license can be obtained from Nokia. Once loaded to the container runtime, the image is referenced in the topology like any other image. Load the archive from Nokia with `docker load -i vsr.tar.xz`; an image created with `docker import` has lost its metadata.
 
-The `-{{ kind_code_name }}-` kind shares most of its behavior with the [`nokia_srsim`](sros.md) kind: credentials (`admin:NokiaSros1!`), the generated default configuration, [user-defined configuration](sros.md#user-defined-config), [configuration saving](sros.md#configuration-save) and TLS certificates work the same way. This page describes the differences.
-
-A license is required, it is copied to `config/cf3/license.txt` in the node's lab directory on every deploy.
+The `-{{ kind_code_name }}-` kind shares most of its behavior with the [`nokia_srsim`](sros.md) kind: credentials (`admin:NokiaSros1!`), the generated default configuration, [user-defined configuration](sros.md#user-defined-config), [configuration saving](sros.md#configuration-save) and TLS certificates work the same way. Even if both kinds share some characteristics, the SW images are different. So, an [SR-SIM](sros.md) image will not boot with the `-{{ kind_code_name }}-` kind and viceversa. The same restrictions apply for the VM based image like the [vSIM](vr-sros.md) 
 
 ## Minimal topology
 
@@ -42,9 +40,13 @@ topology:
 
 `cpu-set` is required. The cVSR datapath busy-polls every CPU it is allowed to run on, so a node without a cpu-set would occupy the whole host, and a CPU quota (`cpu`) is not enough for the card to come up. A cpu-set must contain at least 2 CPUs, and the cpu-sets of the `-{{ kind_code_name }}-` nodes of a lab must not overlap; nodes sharing CPUs fail to boot.
 
-`mgmt-ipv4` is required, the address is passed to the node's BOF at boot. An IPv6 management address is passed too when the node has one. Containerlab connects to the node over IPv4.
+The node's management address and gateway are passed to its BOF at boot, so they have to be known before the container starts. When `mgmt-ipv4` is not set, the address is allocated by the [containerlab IPAM provider](../network.md#ipam), which is the default; with the `runtime` provider, or the Docker default `bridge` network, `mgmt-ipv4` is required. An IPv6 management address is passed too when the node has one. Containerlab connects to the node over IPv4.
+
+A cpu-set can have at most 62 CPUs. At deploy, containerlab warns when the cpu-set names CPUs that are not online, spans more than one NUMA node, or splits the hyper-thread siblings of a core. Keep every cVSR on the CPUs of one NUMA node, and give it both threads of each core.
 
 The memory limit defaults to 24 GB.
+
+The node has a default [healthcheck](../nodes.md#healthcheck) that runs `/opt/nokia/liveness_probe` of the image, so `docker ps` shows whether the cVSR is alive. A healthcheck set for the node replaces it.
 
 ## Interface naming
 
@@ -88,8 +90,49 @@ The cVSR doesn't take a `type`, `sfm`, `xiom` or per-component `env`, nor the `N
 | `VSR_DEPLOYMENT_MODEL` | `route-reflector` (default), `high-packet-touch` or `queue-scale`.                                   |
 | `VSR_SECRET`           | Emulated system secret, 12 to 128 characters. Derived from the node's long name when unset.         |
 | `VSR_BASE_MAC`         | System base MAC address. Derived from the node's long name when unset.                              |
+| `VSR_CONTROL_CORES`    | Number of cores for the control plane, `system.cpus.controlCores` of the Helm chart.                |
+| `VSR_DISPATCHER_CORES` | Number of dispatcher cores, 0 or 1, `system.cpus.dispatcherCores` of the Helm chart.                |
 
 The derived secret and MAC are stable across redeploys of the same lab, they change when the lab or the node is renamed.
+
+`VSR_CONTROL_CORES` must be lower than the number of cores of the `cpu-set`; on a host with hyper-threading the cVSR counts half the CPUs of the cpu-set, so a cpu-set of 4 CPUs allows 1. Containerlab rejects other values, the cVSR would ignore them. The size of the cpu-set is always passed to the cVSR as `worker.resources.cpu`.
+
+The VSR CNF guide supports only the `route-reflector` deployment model with Docker and Podman; containerlab warns about the other two.
+
+## Host requirements
+
+The cVSR needs the `vrf` and `cpuid` kernel modules on the host. Containerlab warns at deploy when one is not loaded. On Ubuntu they are in the `linux-modules-extra` package of the running kernel:
+
+```bash
+sudo apt install linux-modules-extra-$(uname -r)
+sudo modprobe vrf cpuid
+```
+
+The cVSR busy-polls its CPUs, so the host should not schedule other work on them. To keep the host's own processes off the CPUs of the cVSR nodes, restrict them with the systemd `CPUAffinity` setting in `/etc/systemd/system.conf`.
+
+## Physical interfaces
+
+A data port can be connected to a NIC of the host with a [macvlan link](../network.md#macvlan-links) in `passthru` mode. The MTU of the macvlan interface is inherited from the host NIC and the VSR CNF guide requires at least 9000, containerlab warns about a lower one.
+
+```yaml
+  links:
+    - type: macvlan
+      endpoint:
+        node: vsr1
+        interface: 1/1/1
+      host-interface: enp3s0
+      mode: passthru
+```
+
+```bash
+sudo ip link set enp3s0 mtu 9000
+```
+
+The same applies to a [macvlan management network](../network.md#macvlan): the guide asks to turn GRO off on its parent interface, `sudo ethtool -K <parent> gro off`.
+
+## Podman
+
+The kind is not tested with Podman. With Podman, containerlab can't read the image labels, so the image check is skipped and the SR OS version is assumed to be 26.10.R1, and macvlan management networks aren't available.
 
 ## Lab directory
 
@@ -99,6 +142,16 @@ The derived secret and MAC are stable across redeploys of the same lab, they cha
 | `config/cf3/`           | Compact flash 3 with the configuration, `license.txt` and the boot logs.                         |
 | `config/cf3/bof.cfg`    | Removed on every deploy, the node writes it from `values.cfg` at boot.                          |
 
+The node's `bof.cfg` is generated from `values.cfg`, so changes made to the BOF of a running node are lost at the next deploy; the node's configuration in `config/cf3/` is kept, unless the lab is destroyed with `--cleanup`. An existing `config/cf3/config.cfg` is not replaced by the generated or user startup configuration on redeploy, unless `enforce-startup-config: true` is set for the node.
+
+The license must match the release of the image. With a license for another release the node logs `Could not find a license matching version` in the boot log and starts with its default configuration.
+
 A node that exits while booting makes the deploy fail; its container logs and `config/cf3/bootlog.txt` show the reason.
 
 Link changes to a running `-{{ kind_code_name }}-` node recreate the node.
+
+Do not restart a node with `docker restart`, or stop and start its container: the data interfaces are created by containerlab at deploy time and are gone afterwards. The node waits up to 5 minutes for them, during which SSH is refused and its healthcheck turns unhealthy, and then starts without them, which the cVSR can't do. Redeploy the lab instead.
+
+## Upgrade
+
+To upgrade a node, change the `image` in the topology and redeploy the lab. `config/cf3/` is kept (unless the lab is destroyed with `--cleanup`), `license.txt` and `bof.cfg` are written again, so the node boots the new release with its saved configuration.

@@ -11,6 +11,7 @@ package sros
 // NOKIA_SROS_* variables, and the data interfaces are plain ethN interfaces.
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"errors"
@@ -43,6 +44,10 @@ const (
 	envVSRSecret = "VSR_SECRET"
 	// envVSRBaseMAC is the system base MAC address of the node.
 	envVSRBaseMAC = "VSR_BASE_MAC"
+	// envVSRControlCores is the number of CPU cores for the control plane (system.cpus.controlCores).
+	envVSRControlCores = "VSR_CONTROL_CORES"
+	// envVSRDispatcherCores is the number of dispatcher cores, 0 or 1 (system.cpus.dispatcherCores).
+	envVSRDispatcherCores = "VSR_DISPATCHER_CORES"
 
 	vsrDefaultDeploymentModel = "route-reflector"
 
@@ -59,8 +64,14 @@ const (
 	// cvsrMinCPUs is the smallest cpu-set a cVSR node boots with. The cVSR polls on every CPU
 	// it can see, so each node needs CPUs of its own.
 	cvsrMinCPUs = 2
+	// cvsrMaxCPUs is the largest cpu-set the VSR CNF guide allows.
+	cvsrMaxCPUs = 62
 
-	readyCmdVSR = "/opt/nokia/startup_probe"
+	// cvsrDefaultVersion is the SR OS version assumed when the image has no version label.
+	cvsrDefaultVersion = "26.10.R1"
+
+	readyCmdVSR    = "/opt/nokia/startup_probe"
+	livenessCmdVSR = "/opt/nokia/liveness_probe"
 )
 
 var (
@@ -84,7 +95,7 @@ var (
 		readyTimeout:    3 * time.Minute,
 		interfaceHelp:   vsrInterfaceHelp,
 		linkApplyMode:   clabnodes.LinkApplyModeRecreate,
-		fallbackVersion: srosDefaultVersion,
+		fallbackVersion: cvsrDefaultVersion,
 		cvsr:            true,
 		preferIPv4Mgmt:  true,
 	}
@@ -143,6 +154,16 @@ func (n *sros) initCVSR(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption)
 		n.Cfg.Entrypoint = "/bin/sh " + vsrInitScriptCtrPath
 	}
 
+	if n.Cfg.Healthcheck == nil {
+		n.Cfg.Healthcheck = &clabtypes.HealthcheckConfig{
+			Test:        []string{"CMD", livenessCmdVSR},
+			Interval:    10,
+			Timeout:     5,
+			Retries:     3,
+			StartPeriod: int(cvsrPlatform.readyTimeout.Seconds()),
+		}
+	}
+
 	if n.Cfg.NodeType != "" && canonicalSrosNodeType(n.Cfg.NodeType) != vsrNodeType {
 		return fmt.Errorf("node %q: kind %s does not take a type", n.Cfg.ShortName, n.Cfg.Kind)
 	}
@@ -158,13 +179,12 @@ func (n *sros) validateCVSRConfig() error {
 	name := n.Cfg.ShortName
 	kc := n.kindSpecificCfg()
 
-	if n.Cfg.MgmtIPv4Address == "" {
-		// the cVSR reads its management address from values.cfg at boot.
-		return fmt.Errorf("node %q: a cVSR requires a static management address, "+
-			"set mgmt-ipv4 for the node", name)
+	if err := checkCVSRCPUSet(n.Cfg.CPUSet); err != nil {
+		return fmt.Errorf("node %q: %w", name, err)
 	}
 
-	if err := checkCVSRCPUSet(n.Cfg.CPUSet); err != nil {
+	// hyper-threading is unknown here, checkCVSRCPUTuning runs again with the host's at deploy.
+	if _, _, err := n.cvsrCPUTuning(false); err != nil {
 		return fmt.Errorf("node %q: %w", name, err)
 	}
 
@@ -208,6 +228,19 @@ func (n *sros) validateCVSRConfig() error {
 	return nil
 }
 
+// checkCVSRMgmtAddress checks that the node has a management address. The cVSR reads it from
+// values.cfg at boot, so it has to be known before the container is created. The containerlab
+// IPAM allocates it when the node does not set mgmt-ipv4; the runtime IPAM does not.
+func (n *sros) checkCVSRMgmtAddress() error {
+	if n.Cfg.MgmtIPv4Address == "" {
+		return fmt.Errorf("node %q: the cVSR needs its management address before it starts, "+
+			"but none was allocated: set mgmt-ipv4 for the node, or use the containerlab "+
+			"IPAM provider for the management network", n.Cfg.ShortName)
+	}
+
+	return nil
+}
+
 // checkCVSRCPUSet checks that the node is pinned to enough CPUs.
 func checkCVSRCPUSet(cpuSet string) error {
 	if cpuSet == "" {
@@ -225,7 +258,47 @@ func checkCVSRCPUSet(cpuSet string) error {
 			cvsrMinCPUs, cpuSet)
 	}
 
+	if len(cpus) > cvsrMaxCPUs {
+		return fmt.Errorf("a cVSR supports a cpu-set of at most %d CPUs, got %d in %q",
+			cvsrMaxCPUs, len(cpus), cpuSet)
+	}
+
 	return nil
+}
+
+// cvsrCPUTuning returns the control and dispatcher cores set with VSR_CONTROL_CORES and
+// VSR_DISPATCHER_CORES, 0 when unset. It applies the rules of the cVSR entrypoint, which ignores
+// controlCores when it is not below the number of cores of the cpu-set; on a host with
+// hyper-threading (ht) it counts half the CPUs.
+func (n *sros) cvsrCPUTuning(ht bool) (control, dispatcher int, err error) {
+	if v := n.Cfg.Env[envVSRControlCores]; v != "" {
+		if control, err = strconv.Atoi(v); err != nil || control < 1 {
+			return 0, 0, fmt.Errorf("%s %q must be a positive integer", envVSRControlCores, v)
+		}
+
+		cpus, err := parseCPUSet(n.Cfg.CPUSet)
+		if err != nil {
+			return 0, 0, err
+		}
+
+		cores, note := len(cpus), ""
+		if ht {
+			cores, note = cores/2, " with hyper-threading, half the CPUs of the cpu-set"
+		}
+
+		if control >= cores {
+			return 0, 0, fmt.Errorf("%s (%d) must be less than the number of cores of the "+
+				"cpu-set %q (%d%s)", envVSRControlCores, control, n.Cfg.CPUSet, cores, note)
+		}
+	}
+
+	if v := n.Cfg.Env[envVSRDispatcherCores]; v != "" {
+		if dispatcher, err = strconv.Atoi(v); err != nil || dispatcher < 0 || dispatcher > 1 {
+			return 0, 0, fmt.Errorf("%s %q must be 0 or 1", envVSRDispatcherCores, v)
+		}
+	}
+
+	return control, dispatcher, nil
 }
 
 // cvsrMaxCPUID is the largest CPU id a cpu-set may name. It bounds the expansion of ranges, and
@@ -264,14 +337,37 @@ func parseCPUSet(s string) (map[int]struct{}, error) {
 	return cpus, nil
 }
 
-// CheckLabConditions checks that the cpu-sets of the cVSR nodes of the lab do not overlap. It runs
-// before any node of the lab is created.
+// CheckLabConditions checks that the cpu-sets of the cVSR nodes of the lab do not overlap, and
+// warns about missing kernel modules. It runs before any node of the lab is created.
 func (n *sros) CheckLabConditions(nodes map[string]clabnodes.Node) error {
 	if !n.plat().cvsr {
 		return nil
 	}
 
-	return n.checkCVSRCPUSetOverlap(nodes)
+	if err := n.checkCVSRCPUSetOverlap(nodes); err != nil {
+		return err
+	}
+
+	n.warnCVSRLab(nodes)
+
+	return nil
+}
+
+// warnCVSRLab warns about missing kernel modules. Every cVSR node runs the lab checks, so only
+// the first cVSR node of the lab warns.
+func (n *sros) warnCVSRLab(nodes map[string]clabnodes.Node) {
+	for _, name := range slices.Sorted(maps.Keys(nodes)) {
+		cfg := nodes[name].Config()
+		if cfg.Kind != n.Cfg.Kind {
+			continue
+		}
+
+		if cfg.ShortName == n.Cfg.ShortName {
+			warnCVSRKernelModules()
+		}
+
+		return
+	}
 }
 
 // checkCVSRCPUSetOverlap returns an error when another cVSR node of the lab shares a CPU with
@@ -405,6 +501,10 @@ func (n *sros) endpointNames() []string {
 // writeVSRValues prepares the cVSR specific files: values.cfg, the license in cf3 and the init
 // script that waits for the linked interfaces.
 func (n *sros) writeVSRValues(ctx context.Context) error {
+	if err := n.checkCVSRMgmtAddress(); err != nil {
+		return err
+	}
+
 	cf3Path := filepath.Join(n.Cfg.LabDir, configCf3)
 
 	// the entrypoint writes bof.cfg only when it is missing, and clab owns all of its inputs
@@ -485,7 +585,7 @@ func (n *sros) vsrValuesParams() (vsrValuesParams, error) {
 		}
 	}
 
-	p.MgmtGw = mgmt.IPv4Gw
+	p.MgmtGw = cmp.Or(n.Cfg.MgmtIPv4Gateway, mgmt.IPv4Gw)
 
 	if p.DataIfaces, err = vsrDataInterfaces(n.endpointNames()); err != nil {
 		return p, fmt.Errorf("node %q: %w", n.Cfg.ShortName, err)
@@ -493,6 +593,18 @@ func (n *sros) vsrValuesParams() (vsrValuesParams, error) {
 
 	if p.MDAs, err = n.cvsrMDAs(); err != nil {
 		return p, err
+	}
+
+	// the entrypoint only applies controlCores when it knows the number of CPUs.
+	cpus, err := parseCPUSet(n.Cfg.CPUSet)
+	if err != nil {
+		return p, fmt.Errorf("node %q: %w", n.Cfg.ShortName, err)
+	}
+
+	p.CPUs = len(cpus)
+
+	if p.ControlCores, p.DispatcherCores, err = n.cvsrCPUTuning(false); err != nil {
+		return p, fmt.Errorf("node %q: %w", n.Cfg.ShortName, err)
 	}
 
 	p.Model = n.Cfg.Env[envVSRDeploymentModel]

@@ -52,6 +52,21 @@ var (
 type vsrValuesCfg struct {
 	Network vsrNetworkCfg `json:"network"`
 	System  vsrSystemCfg  `json:"system"`
+	Worker  *vsrWorkerCfg `json:"worker,omitempty"`
+}
+
+// vsrWorkerCfg carries the CPU count of the node. The entrypoint needs it to apply controlCores.
+type vsrWorkerCfg struct {
+	Resources vsrResourcesCfg `json:"resources"`
+}
+
+type vsrResourcesCfg struct {
+	CPU int `json:"cpu"`
+}
+
+type vsrCPUsCfg struct {
+	ControlCores    int `json:"controlCores,omitempty"`
+	DispatcherCores int `json:"dispatcherCores,omitempty"`
 }
 
 type vsrNetworkCfg struct {
@@ -76,6 +91,7 @@ type vsrSystemCfg struct {
 	MDA                  []vsrMDACfg `json:"mda,omitempty"`
 	DeploymentModel      string      `json:"deploymentModel,omitempty"`
 	EmulatedSystemSecret string      `json:"emulatedSystemSecret,omitempty"`
+	CPUs                 *vsrCPUsCfg `json:"cpus,omitempty"`
 }
 
 type vsrMgmtCfg struct {
@@ -104,6 +120,10 @@ type vsrValuesParams struct {
 	Model        string
 	Secret       string
 	BaseMAC      string
+	// CPUs is the size of the cpu-set; 0 leaves the worker resources out of values.cfg.
+	CPUs            int
+	ControlCores    int // 0 leaves the control cores to the cVSR
+	DispatcherCores int // 0 or 1
 }
 
 // buildVSRValues renders the values.cfg for the given parameters.
@@ -159,6 +179,17 @@ func buildVSRValues(p vsrValuesParams) ([]byte, error) {
 	if p.MgmtGw != "" {
 		v.System.ManagementInterface.StaticRoute = "0.0.0.0/0"
 		v.System.ManagementInterface.NextHop = p.MgmtGw
+	}
+
+	if p.CPUs > 0 {
+		v.Worker = &vsrWorkerCfg{Resources: vsrResourcesCfg{CPU: p.CPUs}}
+	}
+
+	if p.ControlCores > 0 || p.DispatcherCores > 0 {
+		v.System.CPUs = &vsrCPUsCfg{
+			ControlCores:    p.ControlCores,
+			DispatcherCores: p.DispatcherCores,
+		}
 	}
 
 	for _, n := range p.DataIfaces {

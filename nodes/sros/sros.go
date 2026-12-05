@@ -1041,6 +1041,16 @@ func (n *sros) CheckDeploymentConditions(ctx context.Context) error {
 		return err
 	}
 
+	if n.plat().cvsr {
+		if err := n.checkCVSRMgmtAddress(); err != nil {
+			return err
+		}
+
+		if err := n.checkCVSRHost(ctx); err != nil {
+			return err
+		}
+	}
+
 	return n.DefaultNode.CheckDeploymentConditions(ctx)
 }
 
