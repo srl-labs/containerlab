@@ -45,21 +45,37 @@ func TestSrsimPlatform(t *testing.T) {
 }
 
 func TestReadyFailsFastOnExitedContainer(t *testing.T) {
-	for _, status := range []clabruntime.ContainerStatus{clabruntime.Stopped, clabruntime.NotFound} {
-		t.Run(string(status), func(t *testing.T) {
-			ctrl := gomock.NewController(t)
-			mockRt := clabmocksmockruntime.NewMockContainerRuntime(ctrl)
-			mockRt.EXPECT().GetContainerStatus(gomock.Any(), gomock.Any()).Return(status)
+	ctrl := gomock.NewController(t)
+	mockRt := clabmocksmockruntime.NewMockContainerRuntime(ctrl)
+	mockRt.EXPECT().GetContainerStatus(gomock.Any(), gomock.Any()).Return(clabruntime.Stopped)
 
-			n := newSrosComponentConfigTestNode("sr-1", nil, nil)
-			n.WithRuntime(mockRt)
+	n := newSrosComponentConfigTestNode("sr-1", nil, nil)
+	n.WithRuntime(mockRt)
 
-			start := time.Now()
-			err := n.Ready(context.Background())
-			require.ErrorContains(t, err, "exited while waiting for it to boot")
-			assert.Less(t, time.Since(start), time.Second)
-		})
-	}
+	start := time.Now()
+	err := n.Ready(context.Background())
+	require.ErrorContains(t, err, "exited while waiting for it to boot")
+	assert.Less(t, time.Since(start), time.Second)
+
+	t.Run("transient inspect error keeps polling", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		mockRt := clabmocksmockruntime.NewMockContainerRuntime(ctrl)
+		gomock.InOrder(
+			mockRt.EXPECT().GetContainerStatus(gomock.Any(), gomock.Any()).
+				Return(clabruntime.NotFound),
+			mockRt.EXPECT().GetContainerStatus(gomock.Any(), gomock.Any()).
+				Return(clabruntime.Running).AnyTimes(),
+		)
+		mockRt.EXPECT().Exec(gomock.Any(), gomock.Any(), gomock.Any()).
+			DoAndReturn(func(_ context.Context, _ string, cmd *clabexec.ExecCmd) (*clabexec.ExecResult, error) {
+				return clabexec.NewExecResult(cmd), nil
+			})
+
+		n := newSrosComponentConfigTestNode("sr-1", nil, nil)
+		n.WithRuntime(mockRt)
+
+		require.NoError(t, n.Ready(context.Background()))
+	})
 
 	t.Run("Running", func(t *testing.T) {
 		ctrl := gomock.NewController(t)

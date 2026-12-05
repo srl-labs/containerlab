@@ -970,9 +970,10 @@ func (n *sros) Ready(ctx context.Context) error {
 				err,
 			)
 		default:
-			// an exited container never becomes ready
+			// an exited container never becomes ready. NotFound is not used here, the runtime
+			// reports every failed inspect as NotFound, and those can be transient.
 			switch n.GetContainerStatus(ctx) {
-			case clabruntime.Stopped, clabruntime.NotFound:
+			case clabruntime.Stopped:
 				return fmt.Errorf(
 					"container of SR OS node %s exited while waiting for it to boot, "+
 						"check its logs and cf3/bootlog.txt in the node directory",
