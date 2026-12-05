@@ -921,12 +921,6 @@ func (n *sros) cpmSlot() (string, error) {
 
 // Deploy deploys the SR-SIM kind.
 func (n *sros) Deploy(ctx context.Context, deployParams *clabnodes.DeployParams) error {
-	if n.plat().cvsr {
-		if err := n.checkCVSRCPUSetOverlap(deployParams.Nodes); err != nil {
-			return err
-		}
-	}
-
 	// if it is a chassis with multiple cards (i.e. components)
 	if n.isDistributedBaseNode() {
 		err := n.deployFabric(ctx, deployParams)

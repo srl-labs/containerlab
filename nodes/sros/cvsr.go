@@ -264,6 +264,16 @@ func parseCPUSet(s string) (map[int]struct{}, error) {
 	return cpus, nil
 }
 
+// CheckLabConditions checks that the cpu-sets of the cVSR nodes of the lab do not overlap. It runs
+// before any node of the lab is created.
+func (n *sros) CheckLabConditions(nodes map[string]clabnodes.Node) error {
+	if !n.plat().cvsr {
+		return nil
+	}
+
+	return n.checkCVSRCPUSetOverlap(nodes)
+}
+
 // checkCVSRCPUSetOverlap returns an error when another cVSR node of the lab shares a CPU with
 // this node: the cVSR polls on its CPUs, and the node that loses the CPUs never brings its
 // IOM up.
