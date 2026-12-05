@@ -44,9 +44,11 @@ const (
 	envVSRSecret = "VSR_SECRET"
 	// envVSRBaseMAC is the system base MAC address of the node.
 	envVSRBaseMAC = "VSR_BASE_MAC"
-	// envVSRControlCores is the number of CPU cores for the control plane (system.cpus.controlCores).
+	// envVSRControlCores is the number of CPU cores for the control plane
+	// (system.cpus.controlCores).
 	envVSRControlCores = "VSR_CONTROL_CORES"
-	// envVSRDispatcherCores is the number of dispatcher cores, 0 or 1 (system.cpus.dispatcherCores).
+	// envVSRDispatcherCores is the number of dispatcher cores, 0 or 1
+	// (system.cpus.dispatcherCores).
 	envVSRDispatcherCores = "VSR_DISPATCHER_CORES"
 
 	vsrDefaultDeploymentModel = "route-reflector"
