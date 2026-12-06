@@ -6,7 +6,9 @@ package mikrotik_chr
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -258,4 +260,117 @@ func TestCheckNICIndex(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestFollowCarrier runs follow_carrier against a fake /sys/class/net with qmp, nap
+// and log stubbed. The fake ports are:
+//   - eth1 missing
+//   - eth2 present but not in br2
+//   - eth3 bridged and down
+//   - eth4 and eth5 bridged and up
+func TestFollowCarrier(t *testing.T) {
+	setLink := func(i int, up bool) string {
+		return fmt.Sprintf(`{"execute":"set_link","arguments":{"name":"d%d","up":%t}}`, i, up)
+	}
+	changes := []string{setLink(1, false), setLink(2, false), setLink(3, false), setLink(5, true)}
+	changed := "eth1 missing: RouterOS ether2 link down, eth2 unbridged: RouterOS ether3 link down, " +
+		"eth3 down: RouterOS ether4 link down, eth5 up: RouterOS ether6 link up"
+
+	tests := map[string]struct {
+		before   string // link state the launcher last set, per data NIC
+		failures int    // QMP sessions that return one reply too few
+		sessions [][]string
+		logs     []string
+	}{
+		"changes-in-one-session": {
+			before:   " up up up up down",
+			sessions: [][]string{changes},
+			logs:     []string{"link " + changed},
+		},
+		"unconfirmed-session-is-retried": {
+			before:   " up up up up down",
+			failures: 1,
+			sessions: [][]string{changes, changes},
+			logs:     []string{"QMP set_link not confirmed, trying again: " + changed, "link " + changed},
+		},
+		"no-change-no-session": {
+			before: " down down down up up",
+		},
+	}
+
+	sysnet := t.TempDir()
+	for _, dir := range []string{
+		"eth2", "eth3", "br3/brif/eth3", "eth4", "br4/brif/eth4", "eth5", "br5/brif/eth5",
+	} {
+		if err := os.MkdirAll(filepath.Join(sysnet, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for port, state := range map[string]string{"eth3": "down", "eth4": "up", "eth5": "up"} {
+		if err := os.WriteFile(filepath.Join(sysnet, port, "operstate"), []byte(state+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// The qmp stub records each session's commands; a session after the
+	// configured failures returns one "return" per command plus qmp_capabilities.
+	stubs := `
+qmp() {
+    printf '%s\n' "$@" --- >>"$WORK/sessions"
+    _n=$(( $(cat "$WORK/count" 2>/dev/null || echo 0) + 1 ))
+    echo "$_n" >"$WORK/count"
+    _r=$(( $# + 1 )); [ "$_n" -le "$FAILURES" ] && _r=$#
+    while [ "$_r" -gt 0 ]; do echo '{"return": {}}'; _r=$((_r - 1)); done
+}
+nap() { :; }
+log() { echo "$*" >>"$WORK/log"; }
+SYSNET="$1"; WORK="$2"; FAILURES="$3"; _set="$4"; QEMU_PID=$$
+follow_carrier
+echo "$_set"
+`
+	fn := launcherFunction(t, "follow_carrier")
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			work := t.TempDir()
+			cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", fn+stubs,
+				"chr-launch-test", sysnet, work, fmt.Sprint(tc.failures), tc.before)
+			cmd.Env = []string{"PATH=/usr/bin:/bin"}
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("follow_carrier failed: %v\n%s", err, out)
+			}
+
+			if diff := cmp.Diff(" down down down up up", strings.TrimRight(string(out), "\n")); diff != "" {
+				t.Errorf("link state after follow_carrier (-want +got):\n%s", diff)
+			}
+			var sessions [][]string
+			for _, s := range strings.Split(readFile(t, filepath.Join(work, "sessions")), "---\n") {
+				if s != "" {
+					sessions = append(sessions, strings.Fields(s))
+				}
+			}
+			if diff := cmp.Diff(tc.sessions, sessions); diff != "" {
+				t.Errorf("QMP sessions (-want +got):\n%s", diff)
+			}
+			var logs []string
+			if l := readFile(t, filepath.Join(work, "log")); l != "" {
+				logs = strings.Split(strings.TrimRight(l, "\n"), "\n")
+			}
+			if diff := cmp.Diff(tc.logs, logs); diff != "" {
+				t.Errorf("launcher log (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return ""
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }

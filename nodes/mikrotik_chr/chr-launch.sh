@@ -490,7 +490,7 @@ watch_links() {
     else
         nap() { sleep 0.1; }
     fi
-    # QEMU opens its monitor a moment after it starts; wait up to about 5 s
+    # QEMU opens its monitor a moment after it starts; wait up to about 10 s
     _w=0
     until [ "$(qmp | grep -c '"return"')" -eq 1 ] || [ "$_w" -ge 50 ]; do
         nap
