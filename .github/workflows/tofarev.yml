@@ -12,10 +12,10 @@ jobs:
       github.event.comment.user.type == 'User' &&
       contains(fromJSON('["hellt","flosch62","kaelemc","sacckth"]'), github.event.comment.user.login) &&
       (contains(github.event.comment.body, '@tofarev') || contains(github.event.comment.body, '/tofarev'))
-    uses: hellt/tofarev/.github/workflows/review.yml@d312eccff30ec4eea747bd6d89736015849b1c4c
+    uses: hellt/tofarev/.github/workflows/review.yml@27a0de05bcece9aa9ac7ea13402bb03346de0667
     with:
       bot_repository: hellt/tofarev
-      bot_ref: d312eccff30ec4eea747bd6d89736015849b1c4c
+      bot_ref: 27a0de05bcece9aa9ac7ea13402bb03346de0667
       trusted_config: '{"repository":"srl-labs/containerlab","repositoryId":290960521,"allowedUsers":["hellt","flosch62","kaelemc","sacckth"],"shareSessions":true,"botUserId":${{ vars.TOFAREV_BOT_USER_ID }}}'
     secrets:
       TOFAREV_API_KEY: ${{ secrets.TOFAREV_API_KEY }}
