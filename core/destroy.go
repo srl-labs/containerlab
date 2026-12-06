@@ -722,6 +722,17 @@ func (*CLab) preDestroyNodes(ctx context.Context, nodes []clabnodes.Node, worker
 }
 
 func (c *CLab) deleteNodes(ctx context.Context, workers uint) {
+	deleteNodesConcurrently(ctx, c.Nodes, workers)
+
+	// Host and mgmt-br links must be removed only after node workers finish.
+	// vxlan-stitch teardown deletes veth pairs from containers concurrently with
+	// host-namespace VXLAN interfaces; running both at once races netlink deletes.
+	c.deleteSpecialLinkNodes(ctx)
+}
+
+// deleteNodesConcurrently deletes the nodes with the given number of workers. It returns
+// once every worker has stopped, also when the context is done before all nodes are deleted.
+func deleteNodesConcurrently(ctx context.Context, nodes map[string]clabnodes.Node, workers uint) {
 	wg := new(sync.WaitGroup)
 
 	concurrentChan := make(chan clabnodes.Node)
@@ -758,20 +769,19 @@ func (c *CLab) deleteNodes(ctx context.Context, workers uint) {
 		go workerFunc(i, concurrentChan, wg)
 	}
 
-	// send nodes to workers
-	for _, n := range c.Nodes {
-		concurrentChan <- n
+	// send nodes to workers. The workers stop once the context is done, so the send has
+	// to stop as well, or it would block forever on the unbuffered channel.
+	for _, n := range nodes {
+		select {
+		case concurrentChan <- n:
+		case <-ctx.Done():
+		}
 	}
 
 	// close channel to terminate the workers
 	close(concurrentChan)
 
 	wg.Wait()
-
-	// Host and mgmt-br links must be removed only after node workers finish.
-	// vxlan-stitch teardown deletes veth pairs from containers concurrently with
-	// host-namespace VXLAN interfaces; running both at once races netlink deletes.
-	c.deleteSpecialLinkNodes(ctx)
 }
 
 func (c *CLab) deleteSpecialLinkNodes(ctx context.Context) {
