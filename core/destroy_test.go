@@ -22,9 +22,50 @@ import (
 	clabconstants "github.com/srl-labs/containerlab/constants"
 	claberrors "github.com/srl-labs/containerlab/errors"
 	clablabruntime "github.com/srl-labs/containerlab/labruntime"
+	clabmocksmocknodes "github.com/srl-labs/containerlab/mocks/mocknodes"
+	clabnodes "github.com/srl-labs/containerlab/nodes"
 	clabruntime "github.com/srl-labs/containerlab/runtime"
 	clabtypes "github.com/srl-labs/containerlab/types"
+	"go.uber.org/mock/gomock"
 )
+
+// deleteNodesConcurrently must return once the context is done, even with fewer workers than
+// nodes: the workers stop on ctx.Done(), so an unguarded send to them would block forever.
+// This is the path of the rollback of a cancelled deploy, which destroys with a 20s timeout.
+func TestDeleteNodesConcurrentlyReturnsWhenContextIsDone(t *testing.T) {
+	// an idle worker picks between a pending node and ctx.Done() at random, so the
+	// scenario is repeated to make the hang near-certain without the guarded send
+	for range 20 {
+		ctrl := gomock.NewController(t)
+		ctx, cancel := context.WithCancel(context.Background())
+
+		nodes := map[string]clabnodes.Node{}
+		for _, name := range []string{"n1", "n2", "n3", "n4"} {
+			n := clabmocksmocknodes.NewMockNode(ctrl)
+			n.EXPECT().Delete(gomock.Any()).DoAndReturn(func(context.Context) error {
+				cancel() // the teardown deadline expires during the first deletion
+				return context.Canceled
+			}).AnyTimes()
+			n.EXPECT().Config().Return(&clabtypes.NodeConfig{LongName: name}).AnyTimes()
+			nodes[name] = n
+		}
+
+		done := make(chan struct{})
+		go func() {
+			deleteNodesConcurrently(ctx, nodes, 1)
+			close(done)
+		}()
+
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			cancel()
+			t.Fatal("deleteNodesConcurrently did not return after the context was done")
+		}
+
+		cancel()
+	}
+}
 
 // makeCopyForDestroy must apply WithTopoPath (or WithLabNameOnly) before WithNodeFilter so that
 // filterClabNodes runs against a loaded topology. This mirrors the option order used there.
