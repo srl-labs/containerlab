@@ -22,7 +22,10 @@
 #      forwarded like a cable: LLDP, LACP and 802.1X pass, no MAC learning,
 #      no multicast snooping, no netfilter, no IPv6 of its own). NIC order
 #      in the VM follows the eth index, so container ethN is always RouterOS
-#      ether(N+1), even with gaps
+#      ether(N+1), even with gaps. The RouterOS link follows the container
+#      interface: it is up only while ethN is bridged and has carrier, so a
+#      stopped peer, a parked or missing ethN and an admin down at either end
+#      of the cable take the RouterOS link down within about 0.1 s
 #   4. after boot, over IPv6 link-local on the management bridge (no address is
 #      added to the management network): sets the credentials and the identity,
 #      configures ether1 with the management addresses and keeps their return
@@ -130,8 +133,9 @@ done
 rm -f "$READY_FILE"
 
 FETCH_PORT=8080
-# QEMU's QMP monitors, inside the container only: one re-plugs NICs RouterOS
-# rejected at boot, the other reports guest reboots
+# QEMU's QMP monitors, inside the container only: one sets the data NICs'
+# links and re-plugs NICs RouterOS rejected at boot, the other reports guest
+# reboots
 QMP_PORT=5001
 QMP_EVENT_PORT=5002
 
@@ -416,6 +420,50 @@ bridge_eth() { # bridge_eth <i>: container ethI joins brI beside tapI (brI made 
     ip link set "eth$1" up
     ip link set "br$1" up
 }
+qmp() { # qmp <command>...: run QMP commands (one JSON object each), print the replies
+    # The session stays open QMP_HOLD seconds (default 1) for the replies.
+    { printf '%s\n' '{"execute":"qmp_capabilities"}' "$@"; sleep "${QMP_HOLD:-1}"; } \
+        | timeout 5 nc 127.0.0.1 "$QMP_PORT" 2>/dev/null
+}
+# QEMU keeps tapN up whatever happens to ethN, so RouterOS would keep its link
+# when the peer node stops, either end of the cable is set down, or ethN is
+# parked or gone. The link of data NIC N (QMP set_link on its netdev dN, which
+# also stops tapN passing frames) is therefore up only while ethN is in brN and
+# up with carrier (operstate "up"). busybox has no netlink monitor, so this
+# polls every 100 ms. A change is set at once, all changes of one poll in one
+# QMP session, and a session that does not return every reply is tried again.
+follow_carrier() { # follow_carrier: for about 2 s, keep each data NIC's link on its veth's carrier
+    _p=0
+    while [ "$_p" -lt 20 ] && kill -0 "$QEMU_PID" 2>/dev/null; do
+        set --
+        _new=""; _msg=""; i=1
+        for _was in $_set; do
+            _os=missing
+            [ -e "$SYSNET/eth$i" ] && _os=unbridged
+            [ -e "$SYSNET/br$i/brif/eth$i" ] && read -r _os 2>/dev/null <"$SYSNET/eth$i/operstate"
+            _st=down
+            [ "$_os" = up ] && _st=up
+            _new="$_new $_st"
+            if [ "$_st" != "$_was" ]; then
+                _up=false
+                [ "$_st" = up ] && _up=true
+                set -- "$@" "{\"execute\":\"set_link\",\"arguments\":{\"name\":\"d$i\",\"up\":$_up}}"
+                _msg="$_msg, eth$i $_os: RouterOS ether$((i + 1)) link $_st"
+            fi
+            i=$((i + 1))
+        done
+        if [ $# -gt 0 ]; then
+            if [ "$(qmp "$@" | grep -c '"return"')" -eq $(($# + 1)) ]; then
+                _set="$_new"
+                log "link${_msg#,}"
+            else
+                log "QMP set_link not confirmed, trying again:${_msg#,}"
+            fi
+        fi
+        nap
+        _p=$((_p + 1))
+    done
+}
 # A veth that lands or returns while qemu runs (containerlab restores a link
 # right after a restart --node, a large lab attaches late, a peer node's
 # redeploy recreates the pair) joins its bridge as it appears, so the RouterOS
@@ -425,6 +473,29 @@ bridge_eth() { # bridge_eth <i>: container ethI joins brI beside tapI (brI made 
 # of its bridge, and bridging it then would only fail.
 watch_links() {
     _warned=""
+    # For follow_carrier: replies arrive within 0.1 s (re-plugs keep 1 s), QEMU
+    # starts every NIC with its link up, and a read with a timeout on a fifo
+    # that nobody writes to is a sleep without a fork (the fifo is held open on
+    # an fd, as in rest_raw).
+    QMP_HOLD=0.1
+    _set=""
+    i=1
+    while [ "$i" -le "$max" ]; do _set="$_set up"; i=$((i + 1)); done
+    rm -f "/tmp/chr-links.$$"
+    if mkfifo "/tmp/chr-links.$$" 2>/dev/null; then
+        exec 3<>"/tmp/chr-links.$$"
+        rm -f "/tmp/chr-links.$$"
+        # shellcheck disable=SC3045  # busybox ash: read -t takes fractions of a second
+        nap() { read -r -t 0.1 _ <&3; }
+    else
+        nap() { sleep 0.1; }
+    fi
+    # QEMU opens its monitor a moment after it starts; wait up to about 5 s
+    _w=0
+    until [ "$(qmp | grep -c '"return"')" -eq 1 ] || [ "$_w" -ge 50 ]; do
+        nap
+        _w=$((_w + 1))
+    done
     while kill -0 "$QEMU_PID" 2>/dev/null; do
         i=1
         while [ "$i" -le "$max" ]; do
@@ -442,7 +513,7 @@ watch_links() {
             _warned="$_warned $n"
             log "link eth$n attached after qemu started with $max data NICs: no RouterOS interface for it until the node is restarted"
         done
-        sleep 2
+        follow_carrier
     done
 }
 
@@ -574,10 +645,6 @@ missing_nics() { # indices of the data NICs RouterOS has no interface for
 }
 ether_names() { # ether_names <index>...: the RouterOS names of data NICs
     for _i; do printf 'ether%s ' $((_i + 1)); done
-}
-qmp() { # qmp <command>...: run QMP commands (one JSON object each), print the replies
-    { printf '%s\n' '{"execute":"qmp_capabilities"}' "$@"; sleep 1; } \
-        | timeout 5 nc 127.0.0.1 "$QMP_PORT" 2>/dev/null
 }
 replug_nic() { # replug_nic <index>: unplug data NIC <index>, plug it back at the same address
     qmp "{\"execute\":\"device_del\",\"arguments\":{\"id\":\"nic$1\"}}" >/dev/null
