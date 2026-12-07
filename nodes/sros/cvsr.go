@@ -13,7 +13,6 @@ package sros
 import (
 	"cmp"
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
 	"maps"
@@ -58,10 +57,6 @@ const (
 	vsrLicenseName      = "license.txt"
 	vsrBofName          = "bof.cfg"
 
-	vsrInitScriptName    = "cvsr-init.sh"
-	vsrInitScriptCtrPath = "/clab-cvsr-init.sh"
-	envVSRLinkIntfs      = "CLAB_CVSR_LINK_INTFS"
-
 	cvsrMemoryDefault = "24gb"
 	// cvsrMinCPUs is the smallest cpu-set a cVSR node boots with. The cVSR polls on every CPU
 	// it can see, so each node needs CPUs of its own.
@@ -78,9 +73,6 @@ const (
 
 var (
 	cvsrKindNames = []string{"nokia_cvsr"}
-
-	//go:embed cvsr-init.sh
-	vsrInitScript string
 
 	// vsrDefaultMDAs are the MDAs of a node without components, by MDA slot.
 	vsrDefaultMDAs = []string{vsrMDAm20v, "isa-tunnel-v"}
@@ -152,10 +144,6 @@ func (n *sros) initCVSR(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption)
 		n.Cfg.Memory = cvsrMemoryDefault
 	}
 
-	if n.Cfg.Entrypoint == "" {
-		n.Cfg.Entrypoint = "/bin/sh " + vsrInitScriptCtrPath
-	}
-
 	if n.Cfg.Healthcheck == nil {
 		n.Cfg.Healthcheck = &clabtypes.HealthcheckConfig{
 			Test:        []string{"CMD", livenessCmdVSR},
@@ -172,7 +160,12 @@ func (n *sros) initCVSR(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption)
 
 	n.Cfg.NodeType = vsrNodeType
 
-	return n.validateCVSRConfig()
+	if err := n.validateCVSRConfig(); err != nil {
+		return err
+	}
+
+	n.netnsNode = new(clabnodes.NetnsHolder)
+	return n.netnsNode.Init(n.cvsrNetnsConfig(), clabnodes.WithRuntime(n.Runtime))
 }
 
 // validateCVSRConfig rejects the SR-SIM settings that do not apply to a cVSR, before any file
@@ -180,6 +173,15 @@ func (n *sros) initCVSR(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption)
 func (n *sros) validateCVSRConfig() error {
 	name := n.Cfg.ShortName
 	kc := n.kindSpecificCfg()
+
+	if n.Cfg.Entrypoint != "" {
+		return fmt.Errorf("node %q: a cVSR must use its image entrypoint", name)
+	}
+
+	if mode := n.Cfg.NetworkMode; mode != "" && mode != "bridge" {
+		return fmt.Errorf("node %q: a cVSR needs its own management network namespace; "+
+			"network-mode %q is not supported", name, mode)
+	}
 
 	if err := checkCVSRCPUSet(n.Cfg.CPUSet); err != nil {
 		return fmt.Errorf("node %q: %w", name, err)
@@ -494,14 +496,15 @@ func (n *sros) endpointNames() []string {
 	names := make([]string, 0, len(n.Endpoints))
 
 	for _, ep := range n.Endpoints {
-		names = append(names, ep.GetIfaceName())
+		if !ep.IsRuntimeDiscovered() {
+			names = append(names, ep.GetIfaceName())
+		}
 	}
 
 	return names
 }
 
-// writeVSRValues prepares the cVSR specific files: values.cfg, the license in cf3 and the init
-// script that waits for the linked interfaces.
+// writeVSRValues prepares values.cfg and the license in cf3.
 func (n *sros) writeVSRValues(ctx context.Context) error {
 	if err := n.checkCVSRMgmtAddress(); err != nil {
 		return err
@@ -541,17 +544,8 @@ func (n *sros) writeVSRValues(ctx context.Context) error {
 		return fmt.Errorf("writing values.cfg: %w", err)
 	}
 
-	scriptPath := filepath.Join(n.Cfg.LabDir, vsrInitScriptName)
-	if err := clabutils.CreateFile(scriptPath, vsrInitScript); err != nil {
-		return fmt.Errorf("writing %s: %w", vsrInitScriptName, err)
-	}
-
 	n.Cfg.Binds = append(n.Cfg.Binds,
-		fmt.Sprint(valuesPath, ":", vsrValuesCfgCtrPath, ":ro"),
-		fmt.Sprint(scriptPath, ":", vsrInitScriptCtrPath, ":ro"),
-	)
-
-	n.Cfg.Env[envVSRLinkIntfs] = strings.Join(n.endpointNames(), " ")
+		fmt.Sprint(valuesPath, ":", vsrValuesCfgCtrPath, ":ro"))
 
 	log.FromContext(ctx).Debug("Generated cVSR values.cfg", "node", n.Cfg.ShortName,
 		"path", valuesPath)

@@ -99,6 +99,7 @@ func (p *ParkingNode) DiscoverOwnedEndpoints(ctx context.Context, original Node)
 	ifaceNames, err := listOwnedInterfaceNames(
 		ctx,
 		p,
+		ownershipName(original),
 		trackedIfaceNames(original.GetEndpoints(), p.GetEndpoints()),
 	)
 	if err != nil {
@@ -170,7 +171,12 @@ func (p *ParkingNode) captureCandidates(
 	for _, ep := range trackedEndpoints {
 		tracked[ep.GetIfaceName()] = ep
 	}
-	presentIfaceNames, err := listOwnedInterfaceNames(ctx, src, trackedIfaceNames(trackedEndpoints))
+	presentIfaceNames, err := listOwnedInterfaceNames(
+		ctx,
+		src,
+		ownershipName(src),
+		trackedIfaceNames(trackedEndpoints),
+	)
 	if err != nil {
 		return nil, fmt.Errorf(
 			"failed to discover runtime interfaces for node %q: %w",
@@ -210,6 +216,7 @@ func trackedIfaceNames(endpointSets ...[]Endpoint) map[string]struct{} {
 func listOwnedInterfaceNames(
 	ctx context.Context,
 	node Node,
+	owner string,
 	knownIfaceNames map[string]struct{},
 ) ([]string, error) {
 	var ifaces []string
@@ -221,7 +228,7 @@ func listOwnedInterfaceNames(
 		}
 
 		for _, link := range links {
-			if !isOwnedInterface(link, knownIfaceNames) {
+			if !isParkableInterface(link, owner, knownIfaceNames) {
 				continue
 			}
 
@@ -239,18 +246,35 @@ func listOwnedInterfaceNames(
 	return ifaces, nil
 }
 
-func isOwnedInterface(link netlink.Link, knownIfaceNames map[string]struct{}) bool {
+func isParkableInterface(
+	link netlink.Link,
+	owner string,
+	knownIfaceNames map[string]struct{},
+) bool {
 	name := link.Attrs().Name
 	switch name {
 	case "lo", "eth0":
 		return false
 	}
 
-	if _, known := knownIfaceNames[name]; !known && !hasOwnershipAltName(link) {
+	// Shared namespaces can contain links owned by another node.
+	if hasOwnershipAltName(link) {
+		if HasOwnershipAltNameFor(link, owner, name) {
+			return true
+		}
+
+		// A topology name that cannot be used as a Linux name is an altname.
+		for knownName := range knownIfaceNames {
+			if HasOwnershipAltNameFor(link, owner, knownName) {
+				return true
+			}
+		}
+
 		return false
 	}
 
-	return true
+	_, known := knownIfaceNames[name]
+	return known
 }
 
 func (*ParkingNode) GetLinkEndpointType() LinkEndpointType {

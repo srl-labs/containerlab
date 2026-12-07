@@ -82,6 +82,10 @@ func (n *sros) cleanupParkingNetNS() error {
 
 // GetNSPath retrieves the Namespace Path.
 func (n *sros) GetNSPath(ctx context.Context) (string, error) {
+	if holder := n.cvsrNetns(ctx); holder != nil {
+		return holder.GetNSPath(ctx)
+	}
+
 	if n.isStandaloneNode() || (n.isDistributedCardNode() && n.rootCtrName == "") {
 		return n.DefaultNode.GetNSPath(ctx)
 	} else if n.isDistributedCardNode() {
@@ -103,6 +107,10 @@ func (n *sros) DeleteNetnsSymlink(ctx context.Context) error {
 			errs = append(errs, n.netnsNode.DeleteNetnsSymlink(ctx))
 		}
 		errs = append(errs, clabutils.DeleteNetnsSymlink(ctx, n.Cfg.LongName))
+	}
+
+	if n.plat().cvsr && n.netnsNode != nil {
+		errs = append(errs, n.netnsNode.DeleteNetnsSymlink(ctx))
 	}
 
 	errs = append(errs, n.DefaultNode.DeleteNetnsSymlink(ctx), n.cleanupParkingNetNS())

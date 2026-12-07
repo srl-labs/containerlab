@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/log"
+	clabconstants "github.com/srl-labs/containerlab/constants"
 	clablinks "github.com/srl-labs/containerlab/links"
 	clabmocksmockruntime "github.com/srl-labs/containerlab/mocks/mockruntime"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
@@ -86,7 +87,7 @@ func TestCVSRInit(t *testing.T) {
 	assert.Same(t, cvsrPlatform, n.plat())
 	assert.Equal(t, vsrNodeType, n.Cfg.NodeType)
 	assert.Equal(t, cvsrMemoryDefault, n.Cfg.Memory)
-	assert.Equal(t, "/bin/sh "+vsrInitScriptCtrPath, n.Cfg.Entrypoint)
+	assert.Empty(t, n.Cfg.Entrypoint)
 	assert.Equal(t, []string{"CMD", livenessCmdVSR}, n.Cfg.Healthcheck.Test)
 	assert.Equal(t, "26.10.R1", cvsrPlatform.fallbackVersion)
 	assert.Equal(t, vsrInterfaceHelp, n.InterfaceHelp)
@@ -96,11 +97,84 @@ func TestCVSRInit(t *testing.T) {
 	assert.True(t, n.isStandaloneNode())
 }
 
+func TestCVSRNetnsConfig(t *testing.T) {
+	cfg := newCVSRTestConfig("v1")
+	cfg.Image = "cvsr-image"
+	cfg.Sysctls["kernel.shmmax"] = "4096"
+	n, err := newCVSRTestNode(t, cfg)
+	require.NoError(t, err)
+
+	holder := n.cvsrNetnsConfig()
+	assert.Equal(t, "clab-test-v1-netns", holder.LongName)
+	assert.Equal(t, "v1", holder.Labels[clabconstants.RootNodeName])
+	assert.Equal(t, "true", holder.Labels[clabconstants.InternalNode])
+	assert.Equal(t, cvsrNetnsImage, holder.Image)
+	assert.Empty(t, holder.Entrypoint)
+	assert.Empty(t, holder.CPUSet)
+	assert.Equal(t, cfg.MgmtIPv4Address, holder.MgmtIPv4Address)
+	assert.Contains(t, holder.Sysctls, "net.ipv4.conf.all.rp_filter")
+	assert.NotContains(t, holder.Sysctls, "kernel.shmmax")
+
+	app := n.cvsrContainerConfig()
+	assert.Equal(t, "container:v1-netns", app.NetworkMode)
+	assert.Empty(t, cfg.NetworkMode)
+	assert.Equal(t, "cvsr-image", app.Image)
+	assert.Empty(t, app.Entrypoint)
+	assert.Equal(t, cfg.CPUSet, app.CPUSet)
+	assert.Equal(t, map[string]string{"kernel.shmmax": "4096"}, app.Sysctls)
+	assert.Contains(t, cfg.Sysctls, "net.ipv4.conf.all.rp_filter")
+}
+
+func TestCVSRDeployStagesOnlyHolder(t *testing.T) {
+	n, err := newCVSRTestNode(t, newCVSRTestConfig("v1"))
+	require.NoError(t, err)
+
+	rt := clabmocksmockruntime.NewMockContainerRuntime(gomock.NewController(t))
+	n.WithRuntime(rt)
+	n.netnsNode.WithRuntime(rt)
+	n.Cfg.MgmtIPv4Address = "172.20.20.11"
+
+	gomock.InOrder(
+		rt.EXPECT().CreateContainer(gomock.Any(), gomock.Cond(func(cfg *clabtypes.NodeConfig) bool {
+			return cfg.LongName == "clab-test-v1-netns" && cfg.Image == cvsrNetnsImage &&
+				cfg.MgmtIPv4Address == "172.20.20.11"
+		})).Return("holder-id", nil),
+		rt.EXPECT().StartContainer(gomock.Any(), "holder-id", gomock.Any()).Return(nil, nil),
+	)
+
+	require.NoError(t, n.Deploy(context.Background(), &clabnodes.DeployParams{}))
+	assert.True(t, n.cvsrPendingStart)
+}
+
+func TestCVSRRecreateHolderWithoutWorkload(t *testing.T) {
+	n, err := newCVSRTestNode(t, newCVSRTestConfig("v1"))
+	require.NoError(t, err)
+
+	rt := clabmocksmockruntime.NewMockContainerRuntime(gomock.NewController(t))
+	n.WithRuntime(rt)
+	n.netnsNode.WithRuntime(rt)
+	rt.EXPECT().GetContainerStatus(gomock.Any(), n.Cfg.LongName).Return(clabruntime.NotFound)
+	rt.EXPECT().GetContainerStatus(gomock.Any(), n.netnsNode.Config().LongName).
+		Return(clabruntime.Running)
+
+	plan, err := n.GetReconcilePlan(context.Background(), &clabtypes.TopologyDiff{})
+	require.NoError(t, err)
+	assert.Equal(t, clabtypes.TopologyDiffActionRecreate, plan.Action)
+}
+
 func TestCVSRInitErrors(t *testing.T) {
 	tests := map[string]struct {
 		mutate func(cfg *clabtypes.NodeConfig)
 		want   string
 	}{
+		"entrypoint": {
+			func(c *clabtypes.NodeConfig) { c.Entrypoint = "/bin/sh" },
+			"must use its image entrypoint",
+		},
+		"shared network namespace": {
+			func(c *clabtypes.NodeConfig) { c.NetworkMode = "container:other" },
+			"needs its own management network namespace",
+		},
 		"no cpu-set":  {func(c *clabtypes.NodeConfig) { c.CPUSet = "" }, "requires a cpu-set"},
 		"one cpu":     {func(c *clabtypes.NodeConfig) { c.CPUSet = "4" }, "at least 2 CPUs"},
 		"bad cpu-set": {func(c *clabtypes.NodeConfig) { c.CPUSet = "4-x" }, "invalid cpu-set"},
@@ -326,7 +400,7 @@ func TestCVSRWriteValues(t *testing.T) {
 	require.NoError(t, n.writeVSRValues(context.Background()))
 
 	assert.NoFileExists(t, filepath.Join(cf3, vsrBofName))
-	assert.FileExists(t, filepath.Join(cfg.LabDir, vsrInitScriptName))
+	assert.NoFileExists(t, filepath.Join(cfg.LabDir, "cvsr-init.sh"))
 	lic, err := os.ReadFile(filepath.Join(cf3, vsrLicenseName))
 	require.NoError(t, err)
 	assert.Equal(t, "lic", string(lic))
@@ -346,9 +420,9 @@ func TestCVSRWriteValues(t *testing.T) {
 	assert.NotEmpty(t, v.System.BaseMacAddress)
 	assert.NotEmpty(t, v.System.EmulatedSystemSecret)
 
-	assert.Equal(t, "eth1 eth2", n.Cfg.Env[envVSRLinkIntfs])
-	assert.Contains(t, n.Cfg.Binds,
-		filepath.Join(cfg.LabDir, vsrValuesCfgName)+":"+vsrValuesCfgCtrPath+":ro")
+	assert.Equal(t, []string{
+		filepath.Join(cfg.LabDir, vsrValuesCfgName) + ":" + vsrValuesCfgCtrPath + ":ro",
+	}, n.Cfg.Binds)
 }
 
 // Without mgmt-ipv4 the containerlab IPAM sets the address, prefix length and gateway of the node

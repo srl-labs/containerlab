@@ -228,7 +228,8 @@ type sros struct {
 
 	preDeployParams *clabnodes.PreDeployParams
 
-	netnsNode *clabnodes.NetnsHolder
+	netnsNode        *clabnodes.NetnsHolder
+	cvsrPendingStart bool
 }
 
 func (n *sros) LinkApplyMode(context.Context) clabnodes.LinkApplyMode {
@@ -455,9 +456,6 @@ func (n *sros) PreDeploy(ctx context.Context, params *clabnodes.PreDeployParams)
 		if err := n.createSROSFiles(ctx); err != nil {
 			return err
 		}
-		if n.plat().cvsr {
-			return n.writeVSRValues(ctx)
-		}
 	}
 	return nil
 }
@@ -472,6 +470,12 @@ func (n *sros) DeployEndpoints(ctx context.Context) error {
 
 // PostDeployEndpoints runs SR-SIM endpoint fixups after dataplane links exist.
 func (n *sros) PostDeployEndpoints(ctx context.Context) error {
+	if n.cvsrPendingStart {
+		if err := n.startStagedCVSR(ctx); err != nil {
+			return err
+		}
+	}
+
 	if n.Runtime.Mgmt().Driver == clabtypes.MgmtDriverMacvlan {
 		return nil
 	}
@@ -633,6 +637,14 @@ func (n *sros) PostDeploy(ctx context.Context, params *clabnodes.PostDeployParam
 
 // Delete func for SR-SIM kind.
 func (n *sros) Delete(ctx context.Context) error {
+	if n.plat().cvsr && n.netnsNode != nil {
+		if err := n.DefaultNode.Delete(ctx); err != nil {
+			return err
+		}
+
+		return n.netnsNode.Delete(ctx)
+	}
+
 	// if not distributed, follow default node implementation
 	if n.isStandaloneNode() || n.isDistributedCardNode() {
 		return n.DefaultNode.Delete(ctx)
@@ -921,6 +933,10 @@ func (n *sros) cpmSlot() (string, error) {
 
 // Deploy deploys the SR-SIM kind.
 func (n *sros) Deploy(ctx context.Context, deployParams *clabnodes.DeployParams) error {
+	if n.plat().cvsr {
+		return n.deployCVSRNetns(ctx, deployParams)
+	}
+
 	// if it is a chassis with multiple cards (i.e. components)
 	if n.isDistributedBaseNode() {
 		err := n.deployFabric(ctx, deployParams)
@@ -1042,8 +1058,13 @@ func (n *sros) CheckDeploymentConditions(ctx context.Context) error {
 	}
 
 	if n.plat().cvsr {
-		if err := n.checkCVSRMgmtAddress(); err != nil {
-			return err
+		// During apply, containerlab IPAM has not allocated addresses yet.
+		// The holder checks the address again after allocation.
+		if n.Mgmt == nil || n.Mgmt.Network == "bridge" ||
+			n.Mgmt.IPAM.Provider == clabtypes.IPAMProviderRuntime {
+			if err := n.checkCVSRMgmtAddress(); err != nil {
+				return err
+			}
 		}
 
 		if err := n.checkCVSRHost(ctx); err != nil {
@@ -1237,6 +1258,10 @@ func (n *sros) isCPM(cpm string) bool {
 }
 
 func (n *sros) GetContainers(ctx context.Context) ([]clabruntime.GenericContainer, error) {
+	if n.plat().cvsr && n.netnsNode != nil {
+		return n.getCVSRContainers(ctx)
+	}
+
 	// if not a distributed setup call regular GetContainers
 	if n.isStandaloneNode() || n.isDistributedCardNode() {
 		return n.DefaultNode.GetContainers(ctx)
@@ -1937,6 +1962,17 @@ func (n *sros) GetContainerStatus(ctx context.Context) clabruntime.ContainerStat
 }
 
 func (n *sros) Start(ctx context.Context) error {
+	if holder := n.cvsrNetns(ctx); holder != nil && !n.ShouldSkipLifecycle() {
+		if err := holder.EnsureRunning(ctx, n.Cfg.ShortName); err != nil {
+			return err
+		}
+
+		// The native entrypoint must see parked links on the first boot attempt.
+		if err := n.RestoreEndpoints(ctx); err != nil {
+			return err
+		}
+	}
+
 	if n.isStandaloneNode() || n.isDistributedCardNode() {
 		if err := n.DefaultNode.Start(ctx); err != nil {
 			return err

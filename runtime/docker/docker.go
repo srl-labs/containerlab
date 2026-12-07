@@ -1943,6 +1943,13 @@ func (d *DockerRuntime) processNetworkMode(
 			)
 		}
 
+		if owner, ok := clabruntime.NetworkTarget(ctx, netMode[1]); ok {
+			containerHostConfig.NetworkMode = container.NetworkMode("container:" + owner)
+			containerConfig.Hostname = ""
+
+			return nil
+		}
+
 		// to support using network stack of containers that are scheduled by clab
 		// or containers deployed externally (i.e. by k8s kind)
 		// we first check if container name referenced in network-mode node property exists

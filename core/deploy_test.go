@@ -151,6 +151,62 @@ func TestWaitForApplyNetworkModeTargetInternalTargetAlreadyRunning(t *testing.T)
 	}
 }
 
+type nodeWithNamespaceHolder struct {
+	clabnodes.Node
+	holder clabnodes.Node
+}
+
+func (n nodeWithNamespaceHolder) GetLinkNamespace(context.Context) clabnodes.Node {
+	return n.holder
+}
+
+func TestDeployNodeUsesNamespaceHolderTarget(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	holder := clabmocksmocknodes.NewMockNode(ctrl)
+	rt := clabmocksmockruntime.NewMockContainerRuntime(ctrl)
+	holder.EXPECT().Config().Return(&clabtypes.NodeConfig{LongName: "clab-lab-vsr-netns"}).Times(2)
+	rt.EXPECT().GetContainerStatus(gomock.Any(), "clab-lab-vsr-netns").
+		Return(clabruntime.Running)
+
+	sidecar := clabmocksmocknodes.NewMockNode(ctrl)
+	cfg := &clabtypes.NodeConfig{ShortName: "sidecar", NetworkMode: "container:vsr"}
+	sidecar.EXPECT().Config().Return(cfg).AnyTimes()
+	sidecar.EXPECT().GetShortName().Return(cfg.ShortName)
+	sidecar.EXPECT().PreDeploy(gomock.Any(), gomock.Any()).Return(nil)
+	sidecar.EXPECT().Deploy(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(ctx context.Context, _ *clabnodes.DeployParams) error {
+			got, ok := clabruntime.NetworkTarget(ctx, "vsr")
+			if !ok || got != "clab-lab-vsr-netns" {
+				t.Errorf("namespace target = %q, want clab-lab-vsr-netns", got)
+			}
+			return nil
+		})
+	sidecar.EXPECT().UpdateConfigWithRuntimeInfo(gomock.Any()).Return(nil)
+
+	c := &CLab{
+		Config: &Config{Name: "lab"},
+		Nodes: map[string]clabnodes.Node{
+			"vsr":     nodeWithNamespaceHolder{holder: holder},
+			"sidecar": sidecar,
+		},
+		Runtimes: map[string]clabruntime.ContainerRuntime{
+			clabruntimedocker.RuntimeName: rt,
+		},
+		globalRuntimeName: clabruntimedocker.RuntimeName,
+	}
+
+	ctx := context.Background()
+	if err := c.waitForApplyNetworkModeTarget(ctx, "sidecar"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.deployNode(ctx, sidecar); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.NetworkMode != "container:vsr" {
+		t.Fatalf("deploy changed topology network-mode to %q", cfg.NetworkMode)
+	}
+}
+
 func TestWaitForApplyNetworkModeTargetExternalTargetDelegates(t *testing.T) {
 	t.Parallel()
 

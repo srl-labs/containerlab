@@ -37,10 +37,10 @@ SR-SIM only:
 
 cVSR only:
 
-- **`cvsr.go`**: Init and validation, cpu-set and lab checks, the PreDeploy steps that write `values.cfg` and the license, and the readiness probe
+- **`cvsr.go`**: Init and validation, cpu-set and lab checks, and writes `values.cfg` and the license
+- **`cvsr_netns.go`**: Namespace holder and native cVSR startup after local link attachment
 - **`vsr_values.go`**: Builds the `values.cfg` JSON the cVSR entrypoint reads, validates the MDA list, and maps ports to `ethN` interfaces
 - **`cvsr_host.go`**: Host checks: kernel modules, cpu-set placement on the host, hyper-threading, and macvlan MTU
-- **`cvsr-init.sh`**: Container entrypoint wrapper that waits for the linked interfaces before it starts the cVSR
 
 ---
 
@@ -172,7 +172,7 @@ The cVSR differs from SR-SIM in how the hardware is described. The container rea
 
 `cvsrPlatform` sets the image title `vsr`, a 3 minute ready timeout, `LinkApplyModeRecreate`, the `cvsr` flag, and `preferIPv4Mgmt`. `initCVSR` then:
 
-- sets a 24 GB default memory, the `/bin/sh /clab-cvsr-init.sh` entrypoint, and `NodeType` `vsr-i`;
+- sets a 24 GB default memory and `NodeType` `vsr-i`, and preserves the image entrypoint;
 - disables the certificate issue by default and maps the SR OS sysctls;
 - sets a default healthcheck that runs `/opt/nokia/liveness_probe` every 10 seconds, with a start period equal to the ready timeout. A healthcheck set in the topology is kept.
 
@@ -201,12 +201,12 @@ The cVSR reads its management address from `values.cfg` at boot, so the address 
 
 ### values.cfg, license and BOF
 
-`writeVSRValues` runs in PreDeploy, after the usual SR-SIM file creation:
+`writeVSRValues` runs after local link attachment, before the cVSR container is created:
 
 1. Removes `cf3/bof.cfg`. The entrypoint writes it only when it is missing, and the BOF is generated from `values.cfg` on every deploy.
 2. Copies the license to `cf3/license.txt` on every deploy. The entrypoint only copies a license when cf3 has none, so a renewed license would otherwise never reach the node.
 3. Builds `values.cfg` with `vsrValuesParams` and `buildVSRValues`. It holds the hostname, the `eth0` management interface with the IPv4 address and prefix (and the IPv6 address when set), the default route through the management gateway, DNS, the base MAC and emulated secret (derived per node by `vsrDeriveIdentity`, or set with the `VSR_*` variables), the deployment model, the MDA list, `worker.resources.cpu` set to the cpu-set size, and `system.cpus` when the control or dispatcher cores are set.
-4. Writes `values.cfg` and `cvsr-init.sh` into the lab directory, bind-mounts them read-only, and sets `CLAB_CVSR_LINK_INTFS` to the linked interfaces.
+4. Writes `values.cfg` into the lab directory and bind-mounts it read-only.
 
 `buildVSRValues` always writes the `network` key, even with no data links. Without it the entrypoint switches to DPDK mode, which does not work with veth interfaces.
 
@@ -218,7 +218,7 @@ The cVSR reads its management address from `values.cfg` at boot, so the address 
 
 ### Readiness
 
-`Ready` uses `/opt/nokia/startup_probe` instead of the SR-SIM CPM and IOM checks. `cvsr-init.sh` waits up to 300 seconds for every linked interface and then starts the entrypoint through `tini`. If an interface does not appear, it logs the timeout and starts anyway.
+`Ready` uses `/opt/nokia/startup_probe` instead of the SR-SIM CPM and IOM checks. The namespace holder owns management and the local dataplane links. Containerlab starts the cVSR with the stock entrypoint after those interfaces exist; neither peer carrier nor a shell wrapper is needed.
 
 ### Image check and Podman
 

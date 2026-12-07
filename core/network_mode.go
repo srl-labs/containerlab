@@ -1,6 +1,23 @@
 package core
 
-import "fmt"
+import (
+	"context"
+	"fmt"
+
+	clabnodes "github.com/srl-labs/containerlab/nodes"
+)
+
+func namespaceOwner(ctx context.Context, node clabnodes.Node) clabnodes.Node {
+	if n, ok := node.(interface {
+		GetLinkNamespace(context.Context) clabnodes.Node
+	}); ok {
+		if holder := n.GetLinkNamespace(ctx); holder != nil {
+			return holder
+		}
+	}
+
+	return node
+}
 
 // networkModeNodeOrder orders selected nodes before their namespace dependents.
 // References outside the selection are handled by the caller.

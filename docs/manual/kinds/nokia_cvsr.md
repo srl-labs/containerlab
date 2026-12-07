@@ -58,7 +58,11 @@ Data interfaces are named after the SR OS port, `1/<mda>/<port>`, or with the Li
 | `m20-v`, `m20-v`                  | `eth1`  | `eth20`  | `eth21` | -       |
 | `isa-ms-v`, `m20-v`, `m20-v`      | -       | -        | `eth1`  | `eth21` |
 
-The ports of a node must be contiguous from `1/1/1`: every port up to the highest one you link must be linked too, otherwise the deploy fails. For example, linking `1/1/1` and `1/1/3` without `1/1/2` is rejected. The node waits for all its links to be attached before SR OS starts.
+The ports of a node must be contiguous from `1/1/1`: every port up to the highest one you link must be linked too, otherwise the deploy fails. For example, linking `1/1/1` and `1/1/3` without `1/1/2` is rejected.
+
+Containerlab attaches the management interface and the local ends of the data links to a lightweight network namespace holder (`<node>-netns`, using `alpine:3`). The cVSR container joins that same namespace and starts with its image's entrypoint; `entrypoint` overrides are not supported. The remote ends of links do not have to be up for the cVSR to start.
+
+A cVSR needs its own management network namespace. Other nodes can share it with `network-mode: container:<cvsr-node>`.
 
 `eth0` is the management interface, it can't be used in links.
 
