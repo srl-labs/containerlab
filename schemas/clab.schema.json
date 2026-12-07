@@ -1200,8 +1200,23 @@
                     "if": {
                         "properties": {
                             "kind": {
+                                "pattern": "^(bridge|ovs-bridge)$"
+                            }
+                        },
+                        "required": [
+                            "kind"
+                        ]
+                    },
+                    "then": {
+                        "$ref": "#/definitions/kind-specific-config-bridge"
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "kind": {
                                 "not": {
-                                    "pattern": "^(nokia_srsim|nokia_sros|nokia_srlinux|cisco_iol|nvidia_cumulusvx|arista_ceos|frr|frrouting|k8s-kind|mikrotik_chr)$"
+                                    "pattern": "^(nokia_srsim|nokia_sros|nokia_srlinux|cisco_iol|nvidia_cumulusvx|arista_ceos|frr|frrouting|k8s-kind|mikrotik_chr|bridge|ovs-bridge)$"
                                 }
                             }
                         },
@@ -2686,6 +2701,11 @@
                         "required": [
                             "port-speeds"
                         ]
+                    },
+                    {
+                        "required": [
+                            "l2-transparency"
+                        ]
                     }
                 ]
             },
@@ -2790,6 +2810,11 @@
                         "required": [
                             "port-speeds"
                         ]
+                    },
+                    {
+                        "required": [
+                            "l2-transparency"
+                        ]
                     }
                 ]
             },
@@ -2885,6 +2910,11 @@
                         "required": [
                             "port-speeds"
                         ]
+                    },
+                    {
+                        "required": [
+                            "l2-transparency"
+                        ]
                     }
                 ]
             },
@@ -2969,6 +2999,11 @@
                         "required": [
                             "port-speeds"
                         ]
+                    },
+                    {
+                        "required": [
+                            "l2-transparency"
+                        ]
                     }
                 ]
             },
@@ -3050,6 +3085,11 @@
                     {
                         "required": [
                             "port-speeds"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "l2-transparency"
                         ]
                     }
                 ]
@@ -3138,6 +3178,11 @@
                         "required": [
                             "port-speeds"
                         ]
+                    },
+                    {
+                        "required": [
+                            "l2-transparency"
+                        ]
                     }
                 ]
             },
@@ -3225,6 +3270,11 @@
                         "required": [
                             "port-speeds"
                         ]
+                    },
+                    {
+                        "required": [
+                            "l2-transparency"
+                        ]
                     }
                 ]
             },
@@ -3306,6 +3356,11 @@
                     {
                         "required": [
                             "port-speeds"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "l2-transparency"
                         ]
                     }
                 ]
@@ -3394,10 +3449,107 @@
                         "required": [
                             "wait"
                         ]
+                    },
+                    {
+                        "required": [
+                            "l2-transparency"
+                        ]
                     }
                 ]
             },
             "description": "kind-specific config keys of the mikrotik_chr kind"
+        },
+        "kind-specific-config-bridge": {
+            "not": {
+                "anyOf": [
+                    {
+                        "required": [
+                            "components"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "config-mode"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "gen-component-config"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "sfm"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "inject-ssh-keys"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "custom-prompt"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "eda-default-grpc-server"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "pid-offset"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "mgmt-intf"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "bootstrap-config"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "port-count"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "breakouts"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "copy-to-flash"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "daemons"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "kubeconfig"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "wait"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "port-speeds"
+                        ]
+                    }
+                ]
+            },
+            "description": "bridge and ovs-bridge kinds"
         },
         "kind-specific-config-other": {
             "not": {
@@ -3485,6 +3637,11 @@
                     {
                         "required": [
                             "port-speeds"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "l2-transparency"
                         ]
                     }
                 ]
@@ -3944,7 +4101,7 @@
                                     "$ref": "#/definitions/node-config"
                                 },
                                 {
-                                    "$ref": "#/definitions/kind-specific-config-other"
+                                    "$ref": "#/definitions/kind-specific-config-bridge"
                                 }
                             ]
                         },
@@ -3954,7 +4111,7 @@
                                     "$ref": "#/definitions/node-config"
                                 },
                                 {
-                                    "$ref": "#/definitions/kind-specific-config-other"
+                                    "$ref": "#/definitions/kind-specific-config-bridge"
                                 }
                             ]
                         },

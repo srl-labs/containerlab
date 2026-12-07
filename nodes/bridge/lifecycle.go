@@ -158,6 +158,17 @@ func lookupBridge(name string) (netlink.Link, error) {
 	return link, nil
 }
 
+// LabUsesBridge reports whether lab is recorded as a user of the host bridge name, which holds
+// for the bridges containerlab created for it.
+func LabUsesBridge(name, lab string) (bool, error) {
+	link, err := lookupBridge(name)
+	if err != nil || link == nil {
+		return false, err
+	}
+
+	return slices.Contains(link.Attrs().AltNames, userAltName(lab, name)), nil
+}
+
 // ensureHostBridge creates the host bridge name when it does not exist, brings it up when it
 // is down and records lab as a user of the host bridges containerlab created. Bridges created
 // outside of containerlab are otherwise left as they are.

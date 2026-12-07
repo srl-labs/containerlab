@@ -197,9 +197,19 @@ func TestDestroyReleasesHostBridgesOfTopologyAndState(t *testing.T) {
 	}
 }
 
+// captureLabUsesBridge sets whether the host bridges record the lab as a user.
+func captureLabUsesBridge(t *testing.T, uses bool) {
+	t.Helper()
+
+	orig := labUsesBridge
+	labUsesBridge = func(string, string) (bool, error) { return uses, nil }
+	t.Cleanup(func() { labUsesBridge = orig })
+}
+
 // A lab without a deployed topology in its state, such as one an earlier release deployed, has
-// deployed the ports of its topology.
+// deployed the ports of its topology when its bridge records the lab as a user.
 func TestDestroyLabWithoutStateReleasesThePortsOfItsTopology(t *testing.T) {
+	captureLabUsesBridge(t, true)
 	topo, labDir := writeBridgeLab(t, "brnostate")
 	if err := os.Remove(filepath.Join(labDir, ".state.clab.yaml")); err != nil {
 		t.Fatal(err)
@@ -207,6 +217,21 @@ func TestDestroyLabWithoutStateReleasesThePortsOfItsTopology(t *testing.T) {
 
 	got := destroyWrittenBridgeLab(t, "brnostate", topo, labDir, true, false)
 	if want := []string{"brnostate/br-topo:br-topo=p1"}; !slices.Equal(got, want) {
+		t.Fatalf("released bridges = %v, want %v", got, want)
+	}
+}
+
+// A lab without a deployed topology whose bridge does not record it as a user may never have
+// been deployed: the ports of its topology may belong to another lab.
+func TestDestroyLabWithoutStateOrBridgeUserRecordsNoPorts(t *testing.T) {
+	captureLabUsesBridge(t, false)
+	topo, labDir := writeBridgeLab(t, "brnever")
+	if err := os.Remove(filepath.Join(labDir, ".state.clab.yaml")); err != nil {
+		t.Fatal(err)
+	}
+
+	got := destroyWrittenBridgeLab(t, "brnever", topo, labDir, false, false)
+	if want := []string{"brnever/br-topo:br-topo="}; !slices.Equal(got, want) {
 		t.Fatalf("released bridges = %v, want %v", got, want)
 	}
 }
@@ -516,14 +541,71 @@ func TestReleaseRemovedBridgesPassesThePortsOfTheDeployedTopology(t *testing.T) 
 		state:          &LabState{Topology: deployed},
 		removedBridges: map[string]string{"br-host": "", "ovs-gone": ""},
 	}
-	if err := c.releaseRemovedBridges(context.Background(), plan); err != nil {
-		t.Fatalf("releaseRemovedBridges() error = %v", err)
-	}
+	c.releaseRemovedBridges(context.Background(), plan)
 
 	if want := []string{"brapply/br-host:br-host=h-p1"}; !slices.Equal(*hostBridges, want) {
 		t.Fatalf("released bridges = %v, want %v", *hostBridges, want)
 	}
 	if want := []string{"brapply/ovs-gone=o-p1"}; !slices.Equal(*ovsBridges, want) {
+		t.Fatalf("released OVS bridges = %v, want %v", *ovsBridges, want)
+	}
+}
+
+// A removed bridge node keeps its bridge when another node of the topology still uses it, as
+// for a node renamed to share the bridge, and its release does not stop the other releases.
+func TestReleaseRemovedBridgesKeepsBridgesOfDesiredNodes(t *testing.T) {
+	hostBridges := captureReleasedBridges(t)
+
+	deployed := clabtypes.NewTopology()
+	deployed.Nodes["br1|a"] = &clabtypes.NodeDefinition{Kind: "bridge"}
+	deployed.Nodes["br2"] = &clabtypes.NodeDefinition{Kind: "bridge"}
+
+	kept := &clabtypes.NodeConfig{
+		ShortName: "br1|b", Kind: "bridge", IsRootNamespaceBased: true,
+	}
+	ctrl := gomock.NewController(t)
+	node := clabmocksmocknodes.NewMockNode(ctrl)
+	node.EXPECT().Config().Return(kept).AnyTimes()
+
+	c := &CLab{
+		Config: &Config{Name: "brkeep", Topology: clabtypes.NewTopology()},
+		Nodes:  map[string]clabnodes.Node{"br1|b": node},
+	}
+	plan := &applyPlan{
+		state:          &LabState{Topology: deployed},
+		removedBridges: map[string]string{"br1|a": "", "br2": ""},
+	}
+	c.releaseRemovedBridges(context.Background(), plan)
+
+	if want := []string{"brkeep/br2:br2="}; !slices.Equal(*hostBridges, want) {
+		t.Fatalf("released bridges = %v, want %v", *hostBridges, want)
+	}
+}
+
+// A bridge that fails to release is logged, the other removed bridges are still released.
+func TestReleaseRemovedBridgesContinuesAfterAFailure(t *testing.T) {
+	ovsBridges := captureReleasedOVSBridges(t)
+	orig := releaseHostBridge
+	releaseHostBridge = func(context.Context, string, string, map[string][]string) error {
+		return errors.New("lock timeout")
+	}
+	t.Cleanup(func() { releaseHostBridge = orig })
+
+	deployed := clabtypes.NewTopology()
+	deployed.Nodes["br-a"] = &clabtypes.NodeDefinition{Kind: "bridge"}
+	deployed.Nodes["ovs-b"] = &clabtypes.NodeDefinition{Kind: "ovs-bridge"}
+
+	c := &CLab{
+		Config: &Config{Name: "brfail", Topology: clabtypes.NewTopology()},
+		Nodes:  map[string]clabnodes.Node{},
+	}
+	plan := &applyPlan{
+		state:          &LabState{Topology: deployed},
+		removedBridges: map[string]string{"br-a": "", "ovs-b": ""},
+	}
+	c.releaseRemovedBridges(context.Background(), plan)
+
+	if want := []string{"brfail/ovs-b="}; !slices.Equal(*ovsBridges, want) {
 		t.Fatalf("released OVS bridges = %v, want %v", *ovsBridges, want)
 	}
 }

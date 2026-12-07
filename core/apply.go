@@ -248,10 +248,9 @@ func (c *CLab) apply(
 	}
 
 	// the ports of removed bridges are gone with their stale endpoints, deleted nodes and the
-	// links moved to other nodes
-	if err := c.releaseRemovedBridges(ctx, plan); err != nil {
-		return nil, err
-	}
+	// links moved to other nodes; a failure to clean up a bridge that left the topology leaves
+	// the lab as it is, as it does for destroy
+	c.releaseRemovedBridges(ctx, plan)
 
 	if err := c.deployLinks(ctx, plan.addedLinks, deployNodeNames); err != nil {
 		return nil, err
