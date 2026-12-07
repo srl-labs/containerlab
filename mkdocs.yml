@@ -429,9 +429,10 @@ extra_css:
   # load it so the diagrams.net SVGs render in their intended font, not a fallback
   - https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap
   - stylesheets/extra.css
-  # the topology viewer component the clab_topology macro draws with. The version is
-  # the one vendored for `containerlab graph`, see GRAPH_VIEWER_VERSION in the Makefile
-  - https://unpkg.com/@containerlab/clab-viewer@0.4.0/dist/component.css
+  # the topology viewer component the clab_topology macro draws with. Its version is set
+  # here and in extra_javascript below; `containerlab graph` vendors its own copy, see
+  # GRAPH_VIEWER_VERSION in the Makefile
+  - https://unpkg.com/@containerlab/clab-viewer@0.5.1/dist/component.css
 
 extra_javascript:
   # instant-reinit.js must load BEFORE the diagrams.net viewer so it can define
@@ -441,7 +442,7 @@ extra_javascript:
   # navigation; instant-reinit.js re-renders it on page swaps.
   - javascripts/instant-reinit.js
   - https://viewer.diagrams.net/js/viewer-static.min.js
-  - path: https://unpkg.com/@containerlab/clab-viewer@0.4.0/dist/component.mjs
+  - path: https://unpkg.com/@containerlab/clab-viewer@0.5.1/dist/component.mjs
     type: module
 
 # Extensions
