@@ -85,7 +85,7 @@ Labs can also be built and operated from a GUI. Draw a topology on a canvas, dep
 [:octicons-arrow-right-24: containerlab.app](https://containerlab.app/) &nbsp; [:octicons-arrow-right-24: Try it in the browser](https://containerlab.app/sandbox/)
 
 <figure class="clab-shot" markdown>
-![The SR Linux streaming telemetry lab running in the Containerlab GUI](images/gui/home-gui-light.webp#only-light){ width="2400" height="1260" loading=lazy data-gallery="gui-light" }![The SR Linux streaming telemetry lab running in the Containerlab GUI](images/gui/home-gui-dark.webp#only-dark){ width="2400" height="1260" loading=lazy data-gallery="gui-dark" }
+![The SR Linux streaming telemetry lab running in the Containerlab GUI](images/gui/home-gui-light.webp){ .only-light width="2400" height="1260" loading=lazy data-gallery="gui-light" }![The SR Linux streaming telemetry lab running in the Containerlab GUI](images/gui/home-gui-dark.webp){ .only-dark width="2400" height="1260" loading=lazy data-gallery="gui-dark" }
 <figcaption markdown>The [SR Linux streaming telemetry lab](https://github.com/srl-labs/srl-telemetry-lab) running in the GUI.</figcaption>
 </figure>
 </section>

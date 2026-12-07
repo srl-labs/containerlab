@@ -10,7 +10,7 @@ Containerlab labs can be built and operated from a GUI as well as from the CLI. 
 The GUI is developed in the [containerlab-app](https://github.com/srl-labs/containerlab-app) repository and is documented at **[containerlab.app](https://containerlab.app/)**.
 
 <figure markdown>
-![The SR Linux streaming telemetry lab running in the Containerlab GUI](../images/gui/home-gui-light.webp#only-light){ width="2400" height="1260" data-gallery="gui-light" }![The SR Linux streaming telemetry lab running in the Containerlab GUI](../images/gui/home-gui-dark.webp#only-dark){ width="2400" height="1260" data-gallery="gui-dark" }
+![The SR Linux streaming telemetry lab running in the Containerlab GUI](../images/gui/home-gui-light.webp){ .only-light width="2400" height="1260" data-gallery="gui-light" }![The SR Linux streaming telemetry lab running in the Containerlab GUI](../images/gui/home-gui-dark.webp){ .only-dark width="2400" height="1260" data-gallery="gui-dark" }
 <figcaption markdown>The [SR Linux streaming telemetry lab](https://github.com/srl-labs/srl-telemetry-lab) running in the GUI.</figcaption>
 </figure>
 

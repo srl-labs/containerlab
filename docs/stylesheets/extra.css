@@ -575,10 +575,11 @@ div.highlight.code-scroll-sm pre>code {
   font-style: normal;
 }
 
-/* the section-wide `display: block` for images would otherwise un-hide the
-   screenshot variant meant for the other color scheme */
-[data-md-color-scheme="default"] .clab-home .clab-section img[src$="#only-dark"],
-[data-md-color-scheme="slate"] .clab-home .clab-section img[src$="#only-light"] {
+/* a screenshot comes in a variant per color scheme, marked with a class:
+   the `#only-light` and `#only-dark` URL suffixes of the theme end up in the
+   links to the images and fail the link check */
+[data-md-color-scheme="default"] .md-typeset img.only-dark,
+[data-md-color-scheme="slate"] .md-typeset img.only-light {
   display: none;
 }
 
