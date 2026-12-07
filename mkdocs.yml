@@ -96,6 +96,7 @@ nav:
       - Image management: manual/images.md
       - Labs and Codespaces: manual/codespaces.md
       - Containerlab GUI: manual/gui.md
+      - Containerlab TUI: manual/tui.md
       - API Server: manual/api-server.md
       - Link Impairments: manual/impairments.md
       - Share lab access: manual/share-access.md
