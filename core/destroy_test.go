@@ -1263,11 +1263,18 @@ topology:
 // TestMakeCopyForDestroyKeepsTopologyEnv verifies that the destroy copy expands the topology
 // with the env vars the lab was deployed with, not with the process environment.
 func TestMakeCopyForDestroyKeepsTopologyEnv(t *testing.T) {
-	registerMgmtResolveRuntime()
-	setMgmtResolveBehavior(t, &mgmtResolveBehavior{})
-	t.Setenv("LAB_SUFFIX", "process")
+	tests := map[string]ClabOption{
+		"topology_env":      WithTopologyEnv([]string{"LAB_SUFFIX=given"}),
+		"topology_file_env": WithTopologyFileEnv([]string{"LAB_SUFFIX=given"}),
+	}
 
-	topo := writeTopo(t, `
+	for name, envOpt := range tests {
+		t.Run(name, func(t *testing.T) {
+			registerMgmtResolveRuntime()
+			setMgmtResolveBehavior(t, &mgmtResolveBehavior{})
+			t.Setenv("LAB_SUFFIX", "process")
+
+			topo := writeTopo(t, `
 name: env-${LAB_SUFFIX:=unset}
 topology:
   nodes:
@@ -1276,24 +1283,26 @@ topology:
       image: alpine
 `)
 
-	c, err := NewContainerLab(
-		WithTimeout(time.Minute),
-		WithTopologyEnv([]string{"LAB_SUFFIX=given"}),
-		WithTopoPath(topo, nil),
-		WithRuntime("mgmtresolvetest", &clabruntime.RuntimeConfig{}),
-		WithSkippedBindsPathsCheck(),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+			c, err := NewContainerLab(
+				WithTimeout(time.Minute),
+				envOpt,
+				WithTopoPath(topo, nil),
+				WithRuntime("mgmtresolvetest", &clabruntime.RuntimeConfig{}),
+				WithSkippedBindsPathsCheck(),
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
 
-	cc, err := c.makeCopyForDestroy(context.Background(), topo, "", *NewDestroyOptions())
-	if err != nil {
-		t.Fatalf("makeCopyForDestroy failed: %v", err)
-	}
+			cc, err := c.makeCopyForDestroy(context.Background(), topo, "", *NewDestroyOptions())
+			if err != nil {
+				t.Fatalf("makeCopyForDestroy failed: %v", err)
+			}
 
-	if d := cmp.Diff("env-given", cc.Config.Name); d != "" {
-		t.Fatalf("lab name mismatch (-want +got):\n%s", d)
+			if d := cmp.Diff("env-given", cc.Config.Name); d != "" {
+				t.Fatalf("lab name mismatch (-want +got):\n%s", d)
+			}
+		})
 	}
 }
 
