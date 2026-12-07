@@ -16,9 +16,7 @@
 
 This lab consists of one Cisco ASAv firewall connected to two Alpine Linux nodes.
 
-```
-client1<---->ASAv<---->client2
-```
+-{{ clab_topology(file="lab-examples/asav01/asav01.clab.yml", annotations="docs/diagrams/asav01/asav01.clab.yml.annotations.json", title="Cisco ASAv between two Linux clients", height=240, fit_padding=0.4) }}-
 
 ## Configuration
 

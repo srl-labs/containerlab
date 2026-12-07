@@ -14,7 +14,7 @@ With such approach users are allowed to spread the load between multiple VMs and
 
 For the sake of the demonstration the topology used in this lab consists of just two virtualized routers [packaged in a container format](../manual/vrnetlab.md) - Nokia SR OS and Juniper vMX. Although the routers are running on different VMs, they logically form a back-to-back connection over a pair of interfaces aggregated in a logical bundle.
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:7,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/multinode.drawio&quot;}"></div>
+-{{ clab_topology(file="docs/diagrams/vxlan01/vxlan-logical.clab.yml", annotations="docs/diagrams/vxlan01/vxlan-logical.clab.yml.annotations.json", title="SR OS on VM1 and vMX on VM2, connected back-to-back over a LAG of two links", height=250, fit_padding=0.06) }}-
 
 Upon succesful lab deployment and configuration, the routers will be able to exchange LACP frames, thus proving a transparent L2 connectivity and will be able to ping each other.
 
@@ -47,7 +47,7 @@ Both topology files leverage [host link](../manual/network.md#host-links) featur
 
 This will effectively make two veth pairs. Let us consider the first veth pair where one end of a it will be placed inside the container' namespace and named `eth1`, the other end will stay in the container host root namespace and will be named `sros-eth1`.  
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:8,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/multinode.drawio&quot;}"></div>
+-{{ clab_topology(file="lab-examples/vxlan01/vxlan-sros.clab.yml", annotations="docs/diagrams/vxlan01/vxlan-sros.clab.yml.annotations.json", title="Host links of the SR OS node on VM1", height=490, fit_padding=0.07) }}-
 
 Same picture will be on VM2 with vMX interfaces exposed to a container host.
 
@@ -70,7 +70,7 @@ At this moment there is no connectivity between the routers, as the datapath is 
 
 We do this by provisioning VxLAN tunnels that will _stitch_ the interfaces of our routers.
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:9,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/multinode.drawio&quot;}"></div>
+-{{ clab_topology(file="docs/diagrams/vxlan01/vxlan-logical.clab.yml", annotations="docs/diagrams/vxlan01/vxlan-logical.clab.yml.tunnels.annotations.json", title="VxLAN tunnels that stitch the interfaces of SR OS and vMX", height=250, fit_padding=0.06) }}-
 
 Logically we make our interface appear to be connected in a point-to-point fashion. To make these tunnels we leverage containerlab' [`tools vxlan create`](../cmd/tools/vxlan/create.md) command, that will create the VxLAN tunnel and the necessary redirection rules to forward traffic back-and-forth to a relevant host interface.
 
@@ -93,7 +93,7 @@ The above set of commands will create the necessary VxLAN tunnels and the datapa
 
 At this moment, the connectivity diagrams becomes complete and can be depicted as follows:
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:10,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/multinode.drawio&quot;}"></div>
+-{{ clab_topology(file="docs/diagrams/vxlan01/vxlan-two-vms.clab.yml", annotations="docs/diagrams/vxlan01/vxlan-two-vms.clab.yml.annotations.json", title="Datapath between SR OS on VM1 and vMX on VM2", height=580, fit_padding=0.06) }}-
 
 ### native vxlan stitching
 

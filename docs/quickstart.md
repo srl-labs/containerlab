@@ -19,7 +19,7 @@ Once installed, containerlab manages the labs defined in the so-called topology 
 
 In this quickstart we will be using [one of the provided labs](lab-examples/srl-ceos.md) which consists of [Nokia SR Linux](manual/kinds/srl.md) and [Arista cEOS](manual/kinds/ceos.md) nodes connected one to another.
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:2,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/srlceos01.drawio&quot;}"></div>
+-{{ clab_topology(file="lab-examples/srlceos01/srlceos01.clab.yml", annotations="docs/diagrams/srlceos01/srlceos01.clab.yml.logical.annotations.json", title="SR Linux and cEOS lab", height=280, fit_padding=0.09) }}-
 
 The lab topology is defined in the [srlceos01.clab.yml](https://github.com/srl-labs/containerlab/blob/main/lab-examples/srlceos01/srlceos01.clab.yml) file. To make use of this lab example, we need to fetch the clab file:
 

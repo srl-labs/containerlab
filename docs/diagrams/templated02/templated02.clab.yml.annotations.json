@@ -1,0 +1,527 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "super-spine1",
+      "position": {
+        "x": -114,
+        "y": -34
+      },
+      "icon": "spine",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-3"
+    },
+    {
+      "id": "super-spine2",
+      "position": {
+        "x": 58,
+        "y": -34
+      },
+      "icon": "spine",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-3"
+    },
+    {
+      "id": "spine1-1",
+      "position": {
+        "x": -355,
+        "y": 162
+      },
+      "icon": "spine",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-1"
+    },
+    {
+      "id": "spine1-2",
+      "position": {
+        "x": -182,
+        "y": 162
+      },
+      "icon": "spine",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-1"
+    },
+    {
+      "id": "leaf1-1",
+      "position": {
+        "x": -430,
+        "y": 358
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-1"
+    },
+    {
+      "id": "leaf1-2",
+      "position": {
+        "x": -322,
+        "y": 358
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-1"
+    },
+    {
+      "id": "leaf1-3",
+      "position": {
+        "x": -214,
+        "y": 358
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-1"
+    },
+    {
+      "id": "leaf1-4",
+      "position": {
+        "x": -106,
+        "y": 358
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-1"
+    },
+    {
+      "id": "spine2-1",
+      "position": {
+        "x": 126,
+        "y": 162
+      },
+      "icon": "spine",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-2"
+    },
+    {
+      "id": "spine2-2",
+      "position": {
+        "x": 299,
+        "y": 162
+      },
+      "icon": "spine",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-2"
+    },
+    {
+      "id": "leaf2-1",
+      "position": {
+        "x": 50,
+        "y": 358
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-2"
+    },
+    {
+      "id": "leaf2-2",
+      "position": {
+        "x": 158,
+        "y": 358
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-2"
+    },
+    {
+      "id": "leaf2-3",
+      "position": {
+        "x": 266,
+        "y": 358
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-2"
+    },
+    {
+      "id": "leaf2-4",
+      "position": {
+        "x": 374,
+        "y": 358
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-2"
+    }
+  ],
+  "groupStyleAnnotations": [
+    {
+      "id": "group-1",
+      "name": "Pod 1",
+      "level": "1",
+      "position": {
+        "x": -472,
+        "y": 126
+      },
+      "width": 463,
+      "height": 335,
+      "backgroundColor": "#0ea5e9",
+      "backgroundOpacity": 9,
+      "borderColor": "#0ea5e9",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "#2b9fd6",
+      "labelPosition": "top-left",
+      "zIndex": -5
+    },
+    {
+      "id": "group-2",
+      "name": "Pod 2",
+      "level": "1",
+      "position": {
+        "x": 9,
+        "y": 126
+      },
+      "width": 463,
+      "height": 335,
+      "backgroundColor": "#0ea5e9",
+      "backgroundOpacity": 9,
+      "borderColor": "#0ea5e9",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "#2b9fd6",
+      "labelPosition": "top-right",
+      "zIndex": -5
+    },
+    {
+      "id": "group-3",
+      "name": "Super spines \u00b7 super_spines.num: 2",
+      "level": "1",
+      "position": {
+        "x": -156,
+        "y": -70
+      },
+      "width": 312,
+      "height": 139,
+      "backgroundColor": "#8b5cf6",
+      "backgroundOpacity": 9,
+      "borderColor": "#8b5cf6",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "#8f7cf0",
+      "labelPosition": "top-center",
+      "zIndex": -5
+    }
+  ],
+  "freeTextAnnotations": [
+    {
+      "id": "text-1",
+      "text": "Pods \u00b7 pods.num: 2",
+      "position": {
+        "x": -338,
+        "y": 474
+      },
+      "width": 130,
+      "fontSize": 12,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-2",
+      "text": "Spines of a pod \u00b7 pods.spines.num: 2",
+      "position": {
+        "x": -174,
+        "y": 474
+      },
+      "width": 238,
+      "fontSize": 12,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-3",
+      "text": "Leaves of a pod \u00b7 pods.leaves.num: 4",
+      "position": {
+        "x": 98,
+        "y": 474
+      },
+      "width": 240,
+      "fontSize": 12,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    }
+  ],
+  "freeShapeAnnotations": [
+    {
+      "id": "shape-1",
+      "shapeType": "rectangle",
+      "position": {
+        "x": 0,
+        "y": -96
+      },
+      "width": 1,
+      "height": 1,
+      "fillColor": "#000000",
+      "fillOpacity": 0,
+      "borderColor": "#000000",
+      "borderWidth": 0,
+      "borderStyle": "solid",
+      "cornerRadius": 0,
+      "zIndex": -9
+    }
+  ],
+  "edgeAnnotations": [
+    {
+      "source": "super-spine1",
+      "sourceEndpoint": "e1-1",
+      "target": "spine1-1",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 16
+    },
+    {
+      "source": "super-spine1",
+      "sourceEndpoint": "e1-2",
+      "target": "spine1-2",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "super-spine1",
+      "sourceEndpoint": "e1-3",
+      "target": "spine2-1",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 16
+    },
+    {
+      "source": "super-spine1",
+      "sourceEndpoint": "e1-4",
+      "target": "spine2-2",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 19
+    },
+    {
+      "source": "super-spine2",
+      "sourceEndpoint": "e1-1",
+      "target": "spine1-1",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 19
+    },
+    {
+      "source": "super-spine2",
+      "sourceEndpoint": "e1-2",
+      "target": "spine1-2",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 16
+    },
+    {
+      "source": "super-spine2",
+      "sourceEndpoint": "e1-3",
+      "target": "spine2-1",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "super-spine2",
+      "sourceEndpoint": "e1-4",
+      "target": "spine2-2",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 16
+    },
+    {
+      "source": "spine1-1",
+      "sourceEndpoint": "e1-3",
+      "target": "leaf1-1",
+      "targetEndpoint": "e1-49",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine1-1",
+      "sourceEndpoint": "e1-4",
+      "target": "leaf1-2",
+      "targetEndpoint": "e1-49",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine1-1",
+      "sourceEndpoint": "e1-5",
+      "target": "leaf1-3",
+      "targetEndpoint": "e1-49",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine1-1",
+      "sourceEndpoint": "e1-6",
+      "target": "leaf1-4",
+      "targetEndpoint": "e1-49",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 16
+    },
+    {
+      "source": "spine1-2",
+      "sourceEndpoint": "e1-3",
+      "target": "leaf1-1",
+      "targetEndpoint": "e1-50",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 16
+    },
+    {
+      "source": "spine1-2",
+      "sourceEndpoint": "e1-4",
+      "target": "leaf1-2",
+      "targetEndpoint": "e1-50",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine1-2",
+      "sourceEndpoint": "e1-5",
+      "target": "leaf1-3",
+      "targetEndpoint": "e1-50",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine1-2",
+      "sourceEndpoint": "e1-6",
+      "target": "leaf1-4",
+      "targetEndpoint": "e1-50",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine2-1",
+      "sourceEndpoint": "e1-3",
+      "target": "leaf2-1",
+      "targetEndpoint": "e1-49",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine2-1",
+      "sourceEndpoint": "e1-4",
+      "target": "leaf2-2",
+      "targetEndpoint": "e1-49",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine2-1",
+      "sourceEndpoint": "e1-5",
+      "target": "leaf2-3",
+      "targetEndpoint": "e1-49",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine2-1",
+      "sourceEndpoint": "e1-6",
+      "target": "leaf2-4",
+      "targetEndpoint": "e1-49",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 16
+    },
+    {
+      "source": "spine2-2",
+      "sourceEndpoint": "e1-3",
+      "target": "leaf2-1",
+      "targetEndpoint": "e1-50",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 16
+    },
+    {
+      "source": "spine2-2",
+      "sourceEndpoint": "e1-4",
+      "target": "leaf2-2",
+      "targetEndpoint": "e1-50",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine2-2",
+      "sourceEndpoint": "e1-5",
+      "target": "leaf2-3",
+      "targetEndpoint": "e1-50",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine2-2",
+      "sourceEndpoint": "e1-6",
+      "target": "leaf2-4",
+      "targetEndpoint": "e1-50",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "on-select",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56
+  }
+}

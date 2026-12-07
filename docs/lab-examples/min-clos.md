@@ -9,9 +9,9 @@
 ## Description
 This labs provides a lightweight folded CLOS fabric topology using a minimal set of nodes: two leaves and a single spine.
 
-<center><div class="mxgraph" style="max-width:100%;border:1px solid transparent;" data-mxgraph="{&quot;page&quot;:5,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/containerlab.drawio&quot;}"></div></center>
+-{{ clab_topology(file="lab-examples/clos01/clos01.clab.yml", annotations="docs/diagrams/clos01/clos01.clab.yml.annotations.json", title="Minimal Clos fabric: a spine, two leaves and two clients", height=580, fit_padding=0.07) }}-
 
-The topology is additionally equipped with the Linux containers connected to leaves to facilitate use cases which require access side emulation.
+The topology is additionally equipped with the Linux containers connected to leaves to facilitate use cases which require access side emulation. Connections of the nodes to the containerlab [management network](../manual/network.md#management-network) are not shown in the diagram.
 
 ## Use cases
 With this lightweight CLOS topology a user can exhibit the following scenarios:

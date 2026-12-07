@@ -1,0 +1,39 @@
+# This file exists only for the diagram of docs/lab-examples/templated01.md and is not meant to be deployed.
+# It is what containerlab renders from the template lab-examples/templated01/templated01.clab.gotmpl with the
+# variables of templated01.clab_vars.yaml (spines.num: 2, leaves.num: 4). Deploy the lab with the template itself.
+name: templated01
+
+topology:
+  defaults:
+    kind: nokia_srlinux
+  kinds:
+    nokia_srlinux:
+      image: ghcr.io/nokia/srlinux
+
+  nodes:
+    # spines
+    spine1:
+      type: ixrd3
+    spine2:
+      type: ixrd3
+    # leaves
+    leaf1:
+      type: ixrd3
+    leaf2:
+      type: ixrd3
+    leaf3:
+      type: ixrd3
+    leaf4:
+      type: ixrd3
+
+  links:
+    # spine1
+    - endpoints: ["spine1:e1-1", "leaf1:e1-1"]
+    - endpoints: ["spine1:e1-2", "leaf2:e1-1"]
+    - endpoints: ["spine1:e1-3", "leaf3:e1-1"]
+    - endpoints: ["spine1:e1-4", "leaf4:e1-1"]
+    # spine2
+    - endpoints: ["spine2:e1-1", "leaf1:e1-2"]
+    - endpoints: ["spine2:e1-2", "leaf2:e1-2"]
+    - endpoints: ["spine2:e1-3", "leaf3:e1-2"]
+    - endpoints: ["spine2:e1-4", "leaf4:e1-2"]

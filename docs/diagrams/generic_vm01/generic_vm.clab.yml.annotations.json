@@ -1,0 +1,77 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "ubuntu",
+      "position": {
+        "x": -178,
+        "y": -34
+      },
+      "icon": "vm",
+      "iconColor": "#64748b",
+      "box": {
+        "borderColor": "#64748b",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "srl",
+      "position": {
+        "x": 122,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      }
+    }
+  ],
+  "freeTextAnnotations": [
+    {
+      "id": "ubuntu-platform",
+      "text": "Generic VM",
+      "position": {
+        "x": -250,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "srl-platform",
+      "text": "Nokia SR Linux",
+      "position": {
+        "x": 50,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    }
+  ],
+  "edgeAnnotations": [
+    {
+      "source": "srl",
+      "sourceEndpoint": "e1-1",
+      "target": "ubuntu",
+      "targetEndpoint": "eth1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "show-all",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56
+  }
+}

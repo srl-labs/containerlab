@@ -1,0 +1,94 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "srl",
+      "position": {
+        "x": -178,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "cevo",
+      "position": {
+        "x": 122,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#7ab02c",
+      "box": {
+        "borderColor": "#7ab02c",
+        "borderWidth": 1
+      }
+    }
+  ],
+  "freeTextAnnotations": [
+    {
+      "id": "srl-platform",
+      "text": "Nokia SR Linux",
+      "position": {
+        "x": -250,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "cevo-platform",
+      "text": "Juniper cJunosEvolved",
+      "position": {
+        "x": 50,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    }
+  ],
+  "edgeAnnotations": [
+    {
+      "source": "srl",
+      "sourceEndpoint": "e1-1",
+      "target": "cevo",
+      "targetEndpoint": "eth4",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "srl",
+      "sourceEndpoint": "e1-2",
+      "target": "cevo",
+      "targetEndpoint": "eth5",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "srl",
+      "sourceEndpoint": "e1-3",
+      "target": "cevo",
+      "targetEndpoint": "eth6",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "show-all",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56,
+    "linkStyle": "elbow"
+  }
+}

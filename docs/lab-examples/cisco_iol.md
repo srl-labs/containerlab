@@ -11,10 +11,7 @@
 
 This lab consists of two Cisco IOL routers connected through a Cisco IOL L2 switch.
 
-```mermaid
-graph LR
-    r1[r1] <--> sw[sw] <--> r2[r2]
-```
+-{{ clab_topology(file="lab-examples/cisco_iol/cisco_iol.clab.yml", annotations="docs/diagrams/cisco_iol/cisco_iol.clab.yml.annotations.json", title="Two Cisco IOL routers connected through an IOL L2 switch", height=240, fit_padding=0.4) }}-
 
 The [IOL images](../manual/kinds/cisco_iol.md) are built with [vrnetlab](../manual/vrnetlab.md). The routers use the regular IOL image, the switch uses the L2 image and is marked with `type: l2` in the topology file.
 

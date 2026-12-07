@@ -1,0 +1,201 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "spine1",
+      "position": {
+        "x": -103,
+        "y": -34
+      },
+      "icon": "spine",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-1"
+    },
+    {
+      "id": "spine2",
+      "position": {
+        "x": 47,
+        "y": -34
+      },
+      "icon": "spine",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-1"
+    },
+    {
+      "id": "leaf1",
+      "position": {
+        "x": -253,
+        "y": 166
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-2"
+    },
+    {
+      "id": "leaf2",
+      "position": {
+        "x": -103,
+        "y": 166
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-2"
+    },
+    {
+      "id": "leaf3",
+      "position": {
+        "x": 47,
+        "y": 166
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-2"
+    },
+    {
+      "id": "leaf4",
+      "position": {
+        "x": 197,
+        "y": 166
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-2"
+    }
+  ],
+  "groupStyleAnnotations": [
+    {
+      "id": "group-1",
+      "name": "Spines \u00b7 spines.num: 2",
+      "level": "1",
+      "position": {
+        "x": -152,
+        "y": -78
+      },
+      "width": 305,
+      "height": 155,
+      "backgroundColor": "#0ea5e9",
+      "backgroundOpacity": 9,
+      "borderColor": "#0ea5e9",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "#2b9fd6",
+      "labelPosition": "top-left",
+      "zIndex": -5
+    },
+    {
+      "id": "group-2",
+      "name": "Leaves \u00b7 leaves.num: 4",
+      "level": "1",
+      "position": {
+        "x": -302,
+        "y": 122
+      },
+      "width": 605,
+      "height": 155,
+      "backgroundColor": "#8b5cf6",
+      "backgroundOpacity": 9,
+      "borderColor": "#8b5cf6",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "#8f7cf0",
+      "labelPosition": "bottom-left",
+      "zIndex": -5
+    }
+  ],
+  "edgeAnnotations": [
+    {
+      "source": "spine1",
+      "sourceEndpoint": "e1-1",
+      "target": "leaf1",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine1",
+      "sourceEndpoint": "e1-2",
+      "target": "leaf2",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine1",
+      "sourceEndpoint": "e1-3",
+      "target": "leaf3",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine1",
+      "sourceEndpoint": "e1-4",
+      "target": "leaf4",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "spine2",
+      "sourceEndpoint": "e1-1",
+      "target": "leaf1",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "spine2",
+      "sourceEndpoint": "e1-2",
+      "target": "leaf2",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine2",
+      "sourceEndpoint": "e1-3",
+      "target": "leaf3",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine2",
+      "sourceEndpoint": "e1-4",
+      "target": "leaf4",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "on-select",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56
+  }
+}

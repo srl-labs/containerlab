@@ -10,6 +10,8 @@
 
 A single BNG Blaster node with `eth1` connected to `eth2`. The A10NSP interface `eth1` emulates a PPPoE server and `eth2` the PPPoE clients, so the lab needs no device under test. Replace one side with a BNG to test it.
 
+-{{ clab_topology(file="lab-examples/bngblaster01/bngblaster01.clab.yml", annotations="docs/diagrams/bngblaster01/bngblaster01.clab.yml.annotations.json", title="BNG Blaster node with eth1 connected to eth2", height=240, fit_padding=0.64) }}-
+
 The [startup-config](../manual/kinds/rtbrick_bngblaster.md#startup-configuration) `pppoe.json` establishes 10 PPPoE sessions with session traffic and traffic streams, and the test starts automatically once both links are attached. `run.json` enables the report with session and stream details and logging.
 
 ## Use cases

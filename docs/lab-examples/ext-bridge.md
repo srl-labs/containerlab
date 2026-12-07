@@ -9,7 +9,7 @@
 ## Description
 This lab consists of three Nokia SR Linux nodes connected to a linux bridge.
 
-<center><div class="mxgraph" style="max-width:100%;border:1px solid transparent;" data-mxgraph="{&quot;page&quot;:8,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/containerlab.drawio&quot;}"></div></center>
+-{{ clab_topology(file="lab-examples/br01/br01.clab.yml", annotations="docs/diagrams/br01/br01.clab.yml.annotations.json", title="Three SR Linux nodes connected to the Linux bridge br-clab", height=400, fit_padding=0.07) }}-
 
 !!!note
     `containerlab` **will not** create/remove the bridge interface on your behalf.

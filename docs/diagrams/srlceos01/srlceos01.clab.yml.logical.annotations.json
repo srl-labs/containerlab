@@ -1,0 +1,147 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "srl",
+      "position": {
+        "x": -178,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "ceos",
+      "position": {
+        "x": 122,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#6366f1",
+      "box": {
+        "borderColor": "#6366f1",
+        "borderWidth": 1
+      }
+    }
+  ],
+  "freeTextAnnotations": [
+    {
+      "id": "text-1",
+      "text": "docker network: **clab**",
+      "position": {
+        "x": -220,
+        "y": -156
+      },
+      "width": 260,
+      "fontSize": 12,
+      "fontColor": "#2f9e5b",
+      "backgroundColor": "transparent",
+      "textAlign": "left",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "srl-platform",
+      "text": "Nokia SR Linux",
+      "position": {
+        "x": -250,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "ceos-platform",
+      "text": "Arista cEOS",
+      "position": {
+        "x": 50,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    }
+  ],
+  "freeShapeAnnotations": [
+    {
+      "id": "shape-1",
+      "shapeType": "rectangle",
+      "position": {
+        "x": -220,
+        "y": -126
+      },
+      "width": 440,
+      "height": 6,
+      "fillColor": "#22a559",
+      "fillOpacity": 1,
+      "borderColor": "#22a559",
+      "borderWidth": 0,
+      "borderStyle": "solid",
+      "cornerRadius": 3,
+      "zIndex": 1
+    },
+    {
+      "id": "shape-2",
+      "shapeType": "line",
+      "position": {
+        "x": -150,
+        "y": -120
+      },
+      "endPosition": {
+        "x": -150,
+        "y": -50
+      },
+      "borderColor": "#22a559",
+      "borderWidth": 2,
+      "borderStyle": "solid",
+      "lineStartArrow": false,
+      "lineEndArrow": false,
+      "zIndex": 2
+    },
+    {
+      "id": "shape-3",
+      "shapeType": "line",
+      "position": {
+        "x": 150,
+        "y": -120
+      },
+      "endPosition": {
+        "x": 150,
+        "y": -50
+      },
+      "borderColor": "#22a559",
+      "borderWidth": 2,
+      "borderStyle": "solid",
+      "lineStartArrow": false,
+      "lineEndArrow": false,
+      "zIndex": 2
+    }
+  ],
+  "edgeAnnotations": [
+    {
+      "source": "srl",
+      "sourceEndpoint": "ethernet-1/1",
+      "target": "ceos",
+      "targetEndpoint": "eth1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 35
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "show-all",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56
+  }
+}

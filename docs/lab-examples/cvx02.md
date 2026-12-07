@@ -11,7 +11,7 @@
 
 The lab consists of Cumulus Linux connected to a `linux` container playing the role of an end-host. Both nodes are also connected to the clab docker network over their management `eth0` interfaces.
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:1,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/cvx.drawio&quot;}"></div>
+-{{ clab_topology(file="lab-examples/cvx02/topo.clab.yml", annotations="docs/diagrams/cvx02/topo.clab.yml.annotations.json", title="Cumulus VX and Linux host lab, its management network and the addresses of the link", height=590, fit_padding=0.16) }}-
 
 ## Configuration
 

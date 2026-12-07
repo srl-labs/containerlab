@@ -43,7 +43,9 @@ pods:
 
 ```
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:1,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/clab-lab-examples-templated.drawio&quot;}"></div>
+With these variables the template renders two super spines and two pods of two spines and four leaves each:
+
+-{{ clab_topology(file="docs/diagrams/templated02/templated02.clab.yml", annotations="docs/diagrams/templated02/templated02.clab.yml.annotations.json", title="5-stage Clos fabric of two super spines and two pods that the template renders", height=510, fit_padding=0.06) }}-
 
 ## Configuration
 

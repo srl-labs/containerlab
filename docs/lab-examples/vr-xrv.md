@@ -12,7 +12,9 @@ A lab consists of an SR Linux node connected with Cisco XRv via a point-to-point
 
 Cisco XRv VM is launched as a container, using [vrnetlab integration](../manual/vrnetlab.md).
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:0,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/vr03.drawio&quot;}"></div>
+-{{ clab_topology(file="lab-examples/vr03/vr03.clab.yml", annotations="docs/diagrams/vr03/vr03.clab.yml.annotations.json", title="SR Linux and XRv lab and its management network", height=590, fit_padding=0.17) }}-
+
+Below the link, the diagram shows the names that the interfaces `e1-1` and `eth1` have in the network operating systems: `ethernet-1/1` in SR Linux and `Gi0/0/0/0` in XRv.
 
 ## Use cases
 This lab allows users to launch basic interoperability scenarios between Nokia SR Linux and Cisco XRv network operating systems.

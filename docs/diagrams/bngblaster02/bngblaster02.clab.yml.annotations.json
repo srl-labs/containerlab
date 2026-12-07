@@ -1,0 +1,227 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "bngblaster",
+      "position": {
+        "x": -228,
+        "y": -34
+      },
+      "icon": "server",
+      "iconColor": "#ec4899",
+      "box": {
+        "borderColor": "#ec4899",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "frr",
+      "position": {
+        "x": 172,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#f97316",
+      "box": {
+        "borderColor": "#f97316",
+        "borderWidth": 1
+      }
+    }
+  ],
+  "freeTextAnnotations": [
+    {
+      "id": "text-1",
+      "text": "IS-IS level 1 adjacency",
+      "position": {
+        "x": -95,
+        "y": -56
+      },
+      "width": 190,
+      "fontSize": 12,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-2",
+      "text": "10.0.1.0/24",
+      "position": {
+        "x": -45,
+        "y": -36
+      },
+      "width": 90,
+      "fontSize": 12,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-3",
+      "text": ".1",
+      "position": {
+        "x": -138,
+        "y": -36
+      },
+      "width": 30,
+      "fontSize": 12,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-4",
+      "text": ".2",
+      "position": {
+        "x": 108,
+        "y": -36
+      },
+      "width": 30,
+      "fontSize": 12,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-5",
+      "text": "10.0.2.0/24",
+      "position": {
+        "x": -45,
+        "y": 16
+      },
+      "width": 90,
+      "fontSize": 12,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-6",
+      "text": ".1",
+      "position": {
+        "x": -138,
+        "y": 16
+      },
+      "width": 30,
+      "fontSize": 12,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-7",
+      "text": ".2",
+      "position": {
+        "x": 108,
+        "y": 16
+      },
+      "width": 30,
+      "fontSize": 12,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-8",
+      "text": "Traffic streams",
+      "position": {
+        "x": -60,
+        "y": 53
+      },
+      "width": 120,
+      "fontSize": 12,
+      "fontColor": "#d6456a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "bngblaster-platform",
+      "text": "BNG Blaster",
+      "position": {
+        "x": -300,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "frr-platform",
+      "text": "FRRouting",
+      "position": {
+        "x": 100,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    }
+  ],
+  "freeShapeAnnotations": [
+    {
+      "id": "shape-1",
+      "shapeType": "line",
+      "position": {
+        "x": -102,
+        "y": 47
+      },
+      "endPosition": {
+        "x": 102,
+        "y": 47
+      },
+      "borderColor": "#e11d48",
+      "borderWidth": 2,
+      "borderStyle": "solid",
+      "lineStartArrow": false,
+      "lineEndArrow": true,
+      "lineArrowSize": 10,
+      "zIndex": 2
+    }
+  ],
+  "edgeAnnotations": [
+    {
+      "source": "bngblaster",
+      "sourceEndpoint": "eth1",
+      "target": "frr",
+      "targetEndpoint": "eth1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "bngblaster",
+      "sourceEndpoint": "eth2",
+      "target": "frr",
+      "targetEndpoint": "eth2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "show-all",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56,
+    "linkStyle": "elbow"
+  }
+}

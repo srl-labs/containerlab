@@ -1,0 +1,215 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "sros",
+      "position": {
+        "x": -278,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "vmx",
+      "position": {
+        "x": 222,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#7ab02c",
+      "box": {
+        "borderColor": "#7ab02c",
+        "borderWidth": 1
+      }
+    }
+  ],
+  "groupStyleAnnotations": [
+    {
+      "id": "panel-1",
+      "name": "VM1 (10.0.0.18)",
+      "level": "1",
+      "position": {
+        "x": -340,
+        "y": -84
+      },
+      "width": 210,
+      "height": 182,
+      "backgroundColor": "#64748b",
+      "backgroundOpacity": 7,
+      "borderColor": "#64748b",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "#74839a",
+      "labelPosition": "top-left",
+      "zIndex": -8
+    },
+    {
+      "id": "panel-2",
+      "name": "VM2 (10.0.0.20)",
+      "level": "1",
+      "position": {
+        "x": 130,
+        "y": -84
+      },
+      "width": 210,
+      "height": 182,
+      "backgroundColor": "#64748b",
+      "backgroundOpacity": 7,
+      "borderColor": "#64748b",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "#74839a",
+      "labelPosition": "top-left",
+      "zIndex": -8
+    }
+  ],
+  "freeTextAnnotations": [
+    {
+      "id": "text-1",
+      "text": "VxLAN (VNI 10)",
+      "position": {
+        "x": -54,
+        "y": -57
+      },
+      "width": 108,
+      "fontSize": 12,
+      "fontColor": "#d6456a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-2",
+      "text": "VxLAN (VNI 20)",
+      "position": {
+        "x": -54,
+        "y": 33
+      },
+      "width": 108,
+      "fontSize": 12,
+      "fontColor": "#8f7cf0",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "sros-platform",
+      "text": "Nokia SR OS",
+      "position": {
+        "x": -350,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "vmx-platform",
+      "text": "Juniper vMX",
+      "position": {
+        "x": 150,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "#74839a",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    }
+  ],
+  "freeShapeAnnotations": [
+    {
+      "id": "shape-1",
+      "shapeType": "rectangle",
+      "position": {
+        "x": -340,
+        "y": -110
+      },
+      "width": 1,
+      "height": 1,
+      "fillColor": "#000000",
+      "fillOpacity": 0,
+      "borderColor": "#000000",
+      "borderWidth": 0,
+      "borderStyle": "solid",
+      "cornerRadius": 0,
+      "zIndex": -9
+    },
+    {
+      "id": "shape-2",
+      "shapeType": "line",
+      "position": {
+        "x": -130,
+        "y": -26
+      },
+      "endPosition": {
+        "x": 130,
+        "y": -26
+      },
+      "borderColor": "#e11d48",
+      "borderWidth": 2,
+      "borderStyle": "solid",
+      "lineStartArrow": true,
+      "lineEndArrow": true,
+      "lineArrowSize": 10,
+      "zIndex": 2
+    },
+    {
+      "id": "shape-3",
+      "shapeType": "line",
+      "position": {
+        "x": -130,
+        "y": 28
+      },
+      "endPosition": {
+        "x": 130,
+        "y": 28
+      },
+      "borderColor": "#8b5cf6",
+      "borderWidth": 2,
+      "borderStyle": "solid",
+      "lineStartArrow": true,
+      "lineEndArrow": true,
+      "lineArrowSize": 10,
+      "zIndex": 2
+    }
+  ],
+  "edgeAnnotations": [
+    {
+      "source": "sros",
+      "sourceEndpoint": "1/1/1",
+      "target": "vmx",
+      "targetEndpoint": "ge-0/0/0",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 26
+    },
+    {
+      "source": "sros",
+      "sourceEndpoint": "1/1/2",
+      "target": "vmx",
+      "targetEndpoint": "ge-0/0/1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 26
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "show-all",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56,
+    "linkStyle": "elbow"
+  }
+}

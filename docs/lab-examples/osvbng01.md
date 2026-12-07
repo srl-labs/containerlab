@@ -13,10 +13,7 @@ This lab demonstrates a minimal BNG (Broadband Network Gateway) topology using [
 
 The topology simulates a real-world broadband access network with QinQ IPoE subscriber sessions using DHCPv4 and DHCPv6.
 
-```
-subscribers:eth1 <----> bng1:eth1 (access)
-                        bng1:eth2 (core) <----> corerouter1:eth1
-```
+-{{ clab_topology(file="lab-examples/osvbng01/osvbng01.clab.yml", annotations="docs/diagrams/osvbng01/osvbng01.clab.yml.annotations.json", title="Subscribers, osvbng and the core router: the access and the core link", height=240, fit_padding=0.06) }}-
 
 - **subscribers** - BNG Blaster container simulating subscribers with Q-in-Q tagged IPoE sessions over DHCPv4/DHCPv6
 - **bng1** - osvbng node performing subscriber termination with OSPF/OSPFv3 towards the core

@@ -11,6 +11,8 @@
 
 A lab consists of an SR Linux node connected with Cisco XRd via a point-to-point ethernet link. Both nodes are also connected with their management interfaces to the `containerlab` docker network.
 
+-{{ clab_topology(file="lab-examples/srlxrd01/srlxrd01.clab.yml", annotations="docs/diagrams/srlxrd01/srlxrd01.clab.yml.annotations.json", title="SR Linux and XRd lab", height=240, fit_padding=0.45) }}-
+
 ## Use cases
 
 This lab allows users to launch basic interoperability scenarios between Nokia SR Linux and Cisco XRd operating systems.

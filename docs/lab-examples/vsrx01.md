@@ -11,9 +11,7 @@
 
 This lab consists of one Juniper vSRX router connected to two Alpine Linux nodes.
 
-```
-client1<---->vSRX<---->client2
-```
+-{{ clab_topology(file="lab-examples/vsrx01/vsrx01.yml", annotations="docs/diagrams/vsrx01/vsrx01.yml.annotations.json", title="Juniper vSRX between two Linux clients", height=240, fit_padding=0.4) }}-
 
 ### Configuration
 
