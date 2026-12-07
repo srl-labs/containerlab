@@ -1,3 +1,5 @@
+# Multi-node labs
+
 |                               |                                                                                                   |
 | ----------------------------- | ------------------------------------------------------------------------------------------------- |
 | **Description**               | A lab demonstrating multi-node (multi-vm) capabilities                                            |

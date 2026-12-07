@@ -1,3 +1,5 @@
+# External bridge capability
+
 |                               |                                                                      |
 | ----------------------------- | -------------------------------------------------------------------- |
 | **Description**               | Connecting nodes via linux bridges                                   |

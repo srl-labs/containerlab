@@ -1,3 +1,5 @@
+# 3-nodes Clos fabric
+
 |                               |                                                                      |
 | ----------------------------- | -------------------------------------------------------------------- |
 | **Description**               | A minimal CLOS topology with two leafs and a spine                   |

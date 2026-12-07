@@ -1,3 +1,5 @@
+# 5-stage Clos fabric
+
 |                               |                                                                      |
 | ----------------------------- | -------------------------------------------------------------------- |
 | **Description**               | A 5-stage CLOS topology based on Nokia SR Linux                      |
