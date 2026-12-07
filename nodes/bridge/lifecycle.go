@@ -300,12 +300,23 @@ func deleteLabPorts(
 // ownedByLab reports whether port carries the ownership marker lab gave it as a port of one of
 // the bridge nodes in nodePorts.
 func ownedByLab(port netlink.Link, lab string, nodePorts map[string][]string) bool {
+	// the marker hashes the topology interface name, which differs from the kernel name when
+	// the topology name is not a valid interface name
 	name := port.Attrs().Name
 	for node, recorded := range nodePorts {
 		if clablinks.HasLabOwnershipAltNameFor(
-			port, lab, node, name, slices.Contains(recorded, name),
+			port,
+			lab,
+			node,
+			name,
+			slices.Contains(recorded, name),
 		) {
 			return true
+		}
+		for _, topoName := range recorded {
+			if clablinks.HasLabOwnershipAltNameFor(port, lab, node, topoName, true) {
+				return true
+			}
 		}
 	}
 

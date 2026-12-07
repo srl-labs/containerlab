@@ -131,7 +131,8 @@ Only a subset of topology changes can be reconciled:
   [Linux bridges](../manual/kinds/bridge.md#bridge-lifecycle)
 - configuration drift that would require recreating an externally managed node is rejected
 - nodes with `auto-remove` enabled are not supported
-- `network-mode: container:<...>` users/providers are not supported
+- `network-mode: container:<...>` users/providers are not supported, except for
+  [bridge nodes in a container namespace](../manual/kinds/bridge.md#bridges-in-container-namespace)
 - existing node definition reconciliation is limited to fields captured in the state file
 - existing link parameter/type changes with the same runtime interface names are not applied in
   place; use `redeploy` for those changes

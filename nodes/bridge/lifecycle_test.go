@@ -205,13 +205,23 @@ func TestReleaseHostBridgeDeletesThePortsOfTheLab(t *testing.T) {
 	addMarkedDummy(t, "othernode", "br-a", "lab1\x00br-c")
 	addMarkedDummy(t, "plain", "br-a", "")
 
-	if err := ReleaseHostBridge(
-		ctx, "br-a", "lab1", map[string][]string{"br-a": {"legacy", "own"}},
+	// a port whose topology name is not a valid interface name keeps a random kernel name,
+	// while its marker hashes the topology name
+	const longName = "br-a-eth1-with-a-long-name"
+	addPort(t, "clab-rnd01", "br-a")
+	if err := netlink.LinkAddAltName(
+		mustLink(t, "clab-rnd01"), ownershipMarker("lab1\x00br-a", longName),
 	); err != nil {
 		t.Fatal(err)
 	}
 
-	for _, gone := range []string{"own", "peer", "legacy"} {
+	if err := ReleaseHostBridge(
+		ctx, "br-a", "lab1", map[string][]string{"br-a": {"legacy", "own", longName}},
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, gone := range []string{"own", "peer", "legacy", "clab-rnd01"} {
 		if _, err := netlink.LinkByName(gone); err == nil {
 			t.Errorf("port %q of the lab was kept", gone)
 		}

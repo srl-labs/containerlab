@@ -209,6 +209,16 @@ func (n *ovs) HasBridgePort(ifaceName string) (bool, error) {
 	return bridge == n.Cfg.ShortName, nil
 }
 
+// BridgePorts lists the ports of the bridge in a single call.
+func (n *ovs) BridgePorts() ([]string, error) {
+	out, err := ovsVsctl("list-ports", n.Cfg.ShortName)
+	if err != nil {
+		return nil, fmt.Errorf("list ports of OVS bridge %q: %w (%s)", n.Cfg.ShortName, err, out)
+	}
+
+	return strings.Fields(string(out)), nil
+}
+
 // DeleteBridgePort removes the OVS port containerlab tagged for one topology interface. Untagged
 // ports may belong to the operator, so only Delete removes a port by its name.
 func (n *ovs) DeleteBridgePort(endpoint string) error {

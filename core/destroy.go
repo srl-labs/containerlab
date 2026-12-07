@@ -506,10 +506,11 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 		c.deleteContainersDirect(ctx, containers)
 	}
 
+	// the tool containers carry the lab label, so they go before the bridges are released
+	c.deleteToolContainers(ctx)
+
 	// the ports of the host bridges that are not gone with the nodes are deleted by the release
 	c.releaseHostBridges(ctx)
-
-	c.deleteToolContainers(ctx)
 
 	log.FromContext(ctx).Info("Removing host entries", "path", "/etc/hosts")
 

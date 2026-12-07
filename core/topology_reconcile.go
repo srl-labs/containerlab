@@ -34,6 +34,7 @@ type applyEndpointRef struct {
 }
 
 type applyPlan struct {
+	bridgePorts        map[string]map[string]struct{}
 	currentNodes       map[string]*runtimeNodeGroup
 	addedNodeSet       map[string]struct{}
 	deletedNodeSet     map[string]struct{}
@@ -988,7 +989,8 @@ func (p *applyPlan) linkIntact(link clablinks.Link) bool {
 		return false
 	}
 
-	if bridgeMasterMismatch(endpoints[0], left) || bridgeMasterMismatch(endpoints[1], right) {
+	if p.bridgeMasterMismatch(endpoints[0], left) ||
+		p.bridgeMasterMismatch(endpoints[1], right) {
 		return false
 	}
 
@@ -1010,6 +1012,32 @@ type bridgePortChecker interface {
 // mgmt-net link moved to another management network. mgmt-net endpoints whose
 // management network bridge is not resolved are not checked.
 func bridgeMasterMismatch(ep clablinks.Endpoint, live clablinks.OwnedInterface) bool {
+	return bridgeMasterMismatchCached(ep, live, nil)
+}
+
+// bridgePortLister is implemented by bridge nodes that list all their ports in one call, so a
+// plan does not look up each port separately.
+type bridgePortLister interface {
+	BridgePorts() ([]string, error)
+}
+
+// bridgeMasterMismatch is the package function using the port sets cached in the plan.
+func (p *applyPlan) bridgeMasterMismatch(
+	ep clablinks.Endpoint,
+	live clablinks.OwnedInterface,
+) bool {
+	if p.bridgePorts == nil {
+		p.bridgePorts = map[string]map[string]struct{}{}
+	}
+
+	return bridgeMasterMismatchCached(ep, live, p.bridgePorts)
+}
+
+func bridgeMasterMismatchCached(
+	ep clablinks.Endpoint,
+	live clablinks.OwnedInterface,
+	cache map[string]map[string]struct{},
+) bool {
 	node := ep.GetNode()
 	switch node.GetLinkEndpointType() {
 	case clablinks.LinkEndpointTypeBridgeNS:
@@ -1017,6 +1045,24 @@ func bridgeMasterMismatch(ep clablinks.Endpoint, live clablinks.OwnedInterface) 
 	case clablinks.LinkEndpointTypeBridge:
 		if clablinks.IsUnresolvedMgmtBridgeEndpoint(ep) {
 			return false
+		}
+		if lister, ok := node.(bridgePortLister); ok && cache != nil {
+			name := node.GetShortName()
+			set, cached := cache[name]
+			if !cached {
+				ports, err := lister.BridgePorts()
+				if err != nil {
+					// a port that can't be looked up is attached again
+					return true
+				}
+				set = make(map[string]struct{}, len(ports))
+				for _, port := range ports {
+					set[port] = struct{}{}
+				}
+				cache[name] = set
+			}
+			_, attached := set[live.Name]
+			return !attached
 		}
 		if checker, ok := node.(bridgePortChecker); ok {
 			// a port that can't be looked up is attached again
