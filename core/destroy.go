@@ -179,6 +179,10 @@ func (c *CLab) makeCopyForDestroy(
 		newOpts = append(newOpts, WithTopologyEnv(c.topologyEnv))
 	}
 
+	if c.topologyFileEnv != nil {
+		newOpts = append(newOpts, WithTopologyFileEnv(c.topologyFileEnv))
+	}
+
 	// Try to load topology file if it exists, otherwise use lab name only.
 	// This allows destroying labs even when the topology file has been deleted.
 	// WithTopoPath / WithLabNameOnly must run before WithNodeFilter so filterClabNodes

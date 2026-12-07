@@ -294,8 +294,35 @@ func WithTopologyEnv(env []string) ClabOption {
 			return errors.New("topology env must be set before the topology is loaded")
 		}
 
+		if c.topologyFileEnv != nil {
+			return errors.New("topology env can't be combined with topology file env")
+		}
+
 		// copy into a non-nil slice, so that an empty env doesn't fall back to the process env
 		c.topologyEnv = append(make([]string, 0, len(env)), env...)
+
+		return nil
+	}
+}
+
+// WithTopologyFileEnv sets the env vars (key=value entries) that are used instead of the
+// process environment to expand env vars in the topology file. Unlike WithTopologyEnv, it
+// doesn't apply to the startup config templates and __IMPORT_ENVS, which lab runtimes
+// evaluate downstream, so it works with every runtime; with local runtimes, WithTopologyEnv
+// also covers them. It can't be combined with WithTopologyEnv, and it must precede the
+// options that load the topology.
+func WithTopologyFileEnv(env []string) ClabOption {
+	return func(c *CLab) error {
+		if c.TopoPaths.TopologyFileIsSet() {
+			return errors.New("topology file env must be set before the topology is loaded")
+		}
+
+		if c.topologyEnv != nil {
+			return errors.New("topology file env can't be combined with topology env")
+		}
+
+		// copy into a non-nil slice, so that an empty env doesn't fall back to the process env
+		c.topologyFileEnv = append(make([]string, 0, len(env)), env...)
 
 		return nil
 	}
