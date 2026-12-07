@@ -638,11 +638,7 @@ func (n *sros) PostDeploy(ctx context.Context, params *clabnodes.PostDeployParam
 // Delete func for SR-SIM kind.
 func (n *sros) Delete(ctx context.Context) error {
 	if n.plat().cvsr && n.netnsNode != nil {
-		if err := n.DefaultNode.Delete(ctx); err != nil {
-			return err
-		}
-
-		return n.netnsNode.Delete(ctx)
+		return errors.Join(n.DefaultNode.Delete(ctx), n.netnsNode.Delete(ctx))
 	}
 
 	// if not distributed, follow default node implementation

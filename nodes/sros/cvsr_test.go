@@ -108,8 +108,8 @@ func TestCVSRNetnsConfig(t *testing.T) {
 	assert.Equal(t, "clab-test-v1-netns", holder.LongName)
 	assert.Equal(t, "v1", holder.Labels[clabconstants.RootNodeName])
 	assert.Equal(t, "true", holder.Labels[clabconstants.InternalNode])
-	assert.Equal(t, cvsrNetnsImage, holder.Image)
-	assert.Empty(t, holder.Entrypoint)
+	assert.Equal(t, "cvsr-image", holder.Image)
+	assert.Equal(t, "/bin/sh", holder.Entrypoint)
 	assert.Empty(t, holder.CPUSet)
 	assert.Equal(t, cfg.MgmtIPv4Address, holder.MgmtIPv4Address)
 	assert.Contains(t, holder.Sysctls, "net.ipv4.conf.all.rp_filter")
@@ -136,7 +136,7 @@ func TestCVSRDeployStagesOnlyHolder(t *testing.T) {
 
 	gomock.InOrder(
 		rt.EXPECT().CreateContainer(gomock.Any(), gomock.Cond(func(cfg *clabtypes.NodeConfig) bool {
-			return cfg.LongName == "clab-test-v1-netns" && cfg.Image == cvsrNetnsImage &&
+			return cfg.LongName == "clab-test-v1-netns" && cfg.Image == n.Cfg.Image &&
 				cfg.MgmtIPv4Address == "172.20.20.11"
 		})).Return("holder-id", nil),
 		rt.EXPECT().StartContainer(gomock.Any(), "holder-id", gomock.Any()).Return(nil, nil),
@@ -245,6 +245,12 @@ func TestCVSRInitErrors(t *testing.T) {
 		"base mac": {func(c *clabtypes.NodeConfig) {
 			c.Env[envVSRBaseMAC] = "fa:ac:ff"
 		}, "6-byte MAC address"},
+		"deployment model": {func(c *clabtypes.NodeConfig) {
+			c.Env[envVSRDeploymentModel] = "turbo"
+		}, "invalid deployment model"},
+		"secret too short": {func(c *clabtypes.NodeConfig) {
+			c.Env[envVSRSecret] = "12345678"
+		}, "invalid emulated system secret"},
 	}
 
 	for name, tt := range tests {

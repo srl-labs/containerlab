@@ -225,6 +225,19 @@ func (n *sros) validateCVSRConfig() error {
 		}
 	}
 
+	if model := n.Cfg.Env[envVSRDeploymentModel]; !slices.Contains(
+		vsrValidDeploymentModels,
+		model,
+	) {
+		return fmt.Errorf("node %q: invalid deployment model %q, valid values are %q", name,
+			model, vsrValidDeploymentModels[1:])
+	}
+
+	if secret := n.Cfg.Env[envVSRSecret]; secret != "" && !vsrSecretRegexp.MatchString(secret) {
+		return fmt.Errorf("node %q: invalid emulated system secret: must be 12-128 characters "+
+			"out of a-z A-Z 0-9 !@#$%%^&*", name)
+	}
+
 	if _, err := n.cvsrMDAs(); err != nil {
 		return err
 	}
@@ -510,6 +523,16 @@ func (n *sros) writeVSRValues(ctx context.Context) error {
 		return err
 	}
 
+	params, err := n.vsrValuesParams()
+	if err != nil {
+		return err
+	}
+
+	values, err := buildVSRValues(params)
+	if err != nil {
+		return fmt.Errorf("node %q: %w", n.Cfg.ShortName, err)
+	}
+
 	cf3Path := filepath.Join(n.Cfg.LabDir, configCf3)
 
 	// the entrypoint writes bof.cfg only when it is missing, and clab owns all of its inputs
@@ -527,16 +550,6 @@ func (n *sros) writeVSRValues(ctx context.Context) error {
 			clabconstants.PermissionsFileDefault); err != nil {
 			return fmt.Errorf("copying license %q to %q: %w", n.Cfg.License, dst, err)
 		}
-	}
-
-	params, err := n.vsrValuesParams()
-	if err != nil {
-		return err
-	}
-
-	values, err := buildVSRValues(params)
-	if err != nil {
-		return fmt.Errorf("node %q: %w", n.Cfg.ShortName, err)
 	}
 
 	valuesPath := filepath.Join(n.Cfg.LabDir, vsrValuesCfgName)

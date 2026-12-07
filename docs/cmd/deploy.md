@@ -77,6 +77,7 @@ The currently declared modes per kind:
 | ----------------------- | ---------- | -------------------------------------------------------------- |
 | `nokia_srlinux`         | `live`     | SR Linux detects hot-plugged interfaces                        |
 | `nokia_srsim`           | `live`     | SR-SIM detects hot-plugged interfaces                          |
+| `nokia_cvsr`            | `recreate` | Data interfaces are wired into a namespace holder before start |
 | `linux`                 | `live`     | Plain Linux containers see new interfaces immediately          |
 | `arista_ceos`           | `restart`  | cEOS requires a restart to enumerate new interfaces            |
 | vrnetlab-based VM kinds | `recreate` | VM NIC wiring is fixed at VM boot; live changes cannot work    |

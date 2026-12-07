@@ -21,28 +21,13 @@ import (
 	"github.com/vishvananda/netlink"
 )
 
-const (
-	cvsrNetnsImage = "alpine:3"
-	cvsrNetnsType  = "cvsr-netns"
-)
-
-func (n *sros) GetImages(ctx context.Context) map[string]string {
-	images := n.DefaultNode.GetImages(ctx)
-	if n.plat().cvsr {
-		images["network namespace holder image"] = cvsrNetnsImage
-	}
-
-	return images
-}
+const cvsrNetnsType = "cvsr-netns"
 
 func (n *sros) cvsrNetnsConfig() *clabtypes.NodeConfig {
 	cfg := n.newNetnsConfig()
 	cfg.Labels[clabconstants.NodeType] = cvsrNetnsType
 	cfg.NodeType = cvsrNetnsType
-	cfg.Image = cvsrNetnsImage
 	cfg.Hostname = n.Cfg.GetHostname()
-	cfg.Entrypoint = ""
-	cfg.Cmd = "sleep infinity"
 	maps.DeleteFunc(
 		cfg.Sysctls,
 		func(key, _ string) bool { return !strings.HasPrefix(key, "net.") },

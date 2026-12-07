@@ -176,7 +176,7 @@ The cVSR differs from SR-SIM in how the hardware is described. The container rea
 - disables the certificate issue by default and maps the SR OS sysctls;
 - sets a default healthcheck that runs `/opt/nokia/liveness_probe` every 10 seconds, with a start period equal to the ready timeout. A healthcheck set in the topology is kept.
 
-`validateCVSRConfig` rejects SR-SIM-only settings before any file is written: classic or mixed config modes, an SFM, more than one component, component fields other than `mda`, `NOKIA_SROS_*` variables, and a malformed `VSR_BASE_MAC`.
+`validateCVSRConfig` rejects SR-SIM-only settings before any file is written: classic or mixed config modes, an SFM, more than one component, component fields other than `mda`, `NOKIA_SROS_*` variables, a malformed `VSR_BASE_MAC`, an invalid `VSR_DEPLOYMENT_MODEL`, and a malformed `VSR_SECRET`.
 
 ### Management address
 
@@ -201,7 +201,7 @@ The cVSR reads its management address from `values.cfg` at boot, so the address 
 
 ### values.cfg, license and BOF
 
-`writeVSRValues` runs after local link attachment, before the cVSR container is created:
+`writeVSRValues` runs after local link attachment, before the cVSR container is created. It builds `values.cfg` first (step 3), so a rejected value leaves `cf3` untouched:
 
 1. Removes `cf3/bof.cfg`. The entrypoint writes it only when it is missing, and the BOF is generated from `values.cfg` on every deploy.
 2. Copies the license to `cf3/license.txt` on every deploy. The entrypoint only copies a license when cf3 has none, so a renewed license would otherwise never reach the node.
