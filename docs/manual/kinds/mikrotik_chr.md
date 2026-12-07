@@ -93,7 +93,7 @@ Sparse interface numbering also consumes VM resources for the intervening ports;
 
 A RouterOS data interface has link only while its container interface is up and has carrier, as with a cable. The link goes down when the peer node stops ([`containerlab stop`](../../cmd/stop.md)), when either end of the link is set down (`ip link set ethN down` in the node or in its peer), and while the container interface is missing: an unlinked port in a gap, a node whose links containerlab has parked, or a node restarted through Docker. It comes back with the link.
 
-The launcher polls the container interfaces every 100 ms and sets the link of the guest NIC through QEMU's monitor (QMP, port 5001 inside the container). RouterOS's link status (`/interface ethernet monitor`) follows within about 0.1 s. RouterOS 7.26beta7 updates the interface's `running` flag once per second, and its addresses answer only once that flag is set, so both follow up to a second later. The launcher holds that port for 0.1 s per change; another client of the port waits for it, and the launcher waits for the other client in the same way.
+In steady state, the launcher polls the container interfaces every 100 ms and sets the guest NIC link through QEMU's monitor (QMP, port 5001 inside the container). It also reapplies carrier after recreating a NIC. QEMU serves one client on that port at a time. A session that overlaps another client, including a NIC re-plug, can miss replies. The launcher retries pending carrier updates after a short delay, so changes can take longer while the monitor is busy or unavailable. RouterOS 7.26beta7 updates the interface's `running` flag once per second, and its addresses answer only once that flag is set.
 
 ### Port speed
 
