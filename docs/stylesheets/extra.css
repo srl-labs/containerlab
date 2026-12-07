@@ -513,28 +513,6 @@ div.highlight.code-scroll-sm pre>code {
 }
 
 /* diagrams & video ---------------------------------------------------------- */
-.clab-diagram {
-  margin: 1.4rem 0 0;
-  text-align: center;
-}
-
-/* the diagrams.net viewer pins .mxgraph to an inline pixel width/height; cap it
-   to the column, let the SVG viewBox drive proportional scaling, and center the
-   figure with auto margins */
-.clab-diagram .mxgraph {
-  display: block;
-  width: 100%;
-  height: auto !important;
-  margin: 0 auto;
-  border: 1px solid transparent;
-}
-
-.clab-diagram .mxgraph svg {
-  width: 100% !important;
-  height: auto !important;
-  max-width: 100%;
-}
-
 .clab-section .iframe-container {
   max-width: 44rem;
   height: auto;
@@ -573,6 +551,22 @@ div.highlight.code-scroll-sm pre>code {
   margin: 0.8rem auto 0;
   color: var(--md-default-fg-color--light);
   font-style: normal;
+}
+
+/* the platforms diagram is drawn on the page without a frame, as wide as the
+   column. Its height follows its width, so that it fills the figure on every screen */
+.clab-platforms {
+  container-type: inline-size;
+}
+
+.clab-platforms clab-topology {
+  --clab-height: clamp(190px, 54vw, 670px);
+}
+
+@supports (height: 1cqw) {
+  .clab-platforms clab-topology {
+    --clab-height: 54cqw;
+  }
 }
 
 /* a screenshot comes in a variant per color scheme, marked with a class:

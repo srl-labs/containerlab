@@ -2,6 +2,18 @@
 Mkdocs-macros module
 """
 
+import json
+from html import escape
+from pathlib import Path
+
+import yaml
+from pygments import highlight
+from pygments.formatters import HtmlFormatter
+from pygments.lexers import YamlLexer
+
+# the repository, which the paths given to the clab_topology macro are relative to
+REPO_DIR = Path(__file__).resolve().parent.parent
+
 
 def define_env(env):
     """
@@ -59,3 +71,63 @@ def define_env(env):
 """
 
         return video_tmpl
+
+    @env.macro
+    def clab_topology(file, annotations="", title="", view="topology", height=None, **options):
+        """
+        Topology macro: draws a topology file with the containerlab topology viewer, the
+        `<clab-topology>` component of the @containerlab/clab-viewer package that
+        mkdocs.yml loads. The markup is the one the docs of containerlab.app generate.
+
+        `file` and `annotations` are paths in the repository. The annotations file is
+        the `<topology file>.annotations.json` the Containerlab GUI saves a layout in;
+        without it the viewer arranges the nodes itself. `height` is the height of the
+        diagram in pixels; without it the `--clab-height` CSS property sets the height,
+        460 pixels by default. Further options of the component are given with
+        underscores, ie. `link_labels="hide"`, see https://containerlab.app/viewer/reference/
+        """
+
+        source = (REPO_DIR / file).read_text(encoding="utf-8")
+
+        topology = yaml.safe_load(source)
+        if not isinstance(topology, dict) or not isinstance(topology.get("topology"), dict):
+            raise ValueError(f"{file} is not a containerlab topology")
+
+        attrs = {
+            "title": title or str(topology.get("name", "Network topology")),
+            "view": view,
+            "filename": Path(file).name,
+        }
+
+        if height:
+            attrs["height"] = str(height)
+
+        for name, value in sorted(options.items()):
+            if isinstance(value, bool):
+                value = "true" if value else "false"
+
+            attrs[name.replace("_", "-")] = str(value)
+
+        if annotations:
+            layout = json.loads((REPO_DIR / annotations).read_text(encoding="utf-8"))
+            attrs["annotations"] = json.dumps(layout, separators=(",", ":"))
+
+        # Every line is highlighted on its own, so that selecting a node can reveal its
+        # lines in the YAML. Line breaks are written as character references: the markup
+        # stays on one line and passes through Markdown as it is.
+        lexer, formatter = YamlLexer(), HtmlFormatter(nowrap=True)
+        newline = "&#10;"
+        code = newline.join(
+            f'<span class="clab-code-line" data-line="{i}">'
+            f'{highlight(line, lexer, formatter).rstrip(chr(10)) or " "}</span>'
+            for i, line in enumerate(source.rstrip("\n").split("\n"), 1)
+        )
+        attributes = " ".join(f'{k}="{escape(v, quote=True)}"' for k, v in attrs.items())
+
+        return (
+            f'<div class="clab-example"><clab-topology class="no-copy" data-clab-generated {attributes}>'
+            f'<pre data-clab-source hidden>{escape(source).replace(chr(10), newline)}</pre>'
+            f'<pre class="clab-source"><code>{code}</code></pre>'
+            "<span data-clab-end hidden></span>"
+            "</clab-topology></div>"
+        )

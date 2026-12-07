@@ -68,13 +68,12 @@ Containerlab provides a CLI for orchestrating and managing container-based netwo
 </section>
 
 <section class="clab-section" markdown>
-## Topology wiring
-
 Container orchestration tools like docker-compose are not a good fit for this purpose, as they do not allow a user to easily create connections between the containers which define a topology.
 
-<div class="clab-diagram" markdown>
-<div class="mxgraph" data-mxgraph="{&quot;page&quot;:0,&quot;zoom&quot;:2,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/index.md&quot;}"></div>
-</div>
+<figure class="clab-shot" markdown>
+-{{ clab_topology(file="lab-examples/clos02/clos02.clab.yml", annotations="docs/diagrams/clos02.clab.yml.annotations.json", title="5-stage Clos fabric", view="split", height=540, zoom=False, fit_padding=0.08) }}-
+<figcaption markdown>The [5-stage Clos fabric](lab-examples/min-5clos.md) lab example and its topology file. Select a node to find it in the YAML.</figcaption>
+</figure>
 </section>
 
 <section class="clab-section" markdown>
@@ -135,9 +134,10 @@ Labs can also be built and operated from a GUI. Draw a topology on a canvas, dep
 
 Containerlab focuses on the containerized Network Operating Systems which are typically used to test network features and designs. It can also launch traditional virtual machine based routers using [vrnetlab or boxen integration](manual/vrnetlab.md), and it can wire arbitrary linux containers into a lab.
 
-<div class="clab-diagram" markdown>
-<div class="mxgraph" data-mxgraph="{&quot;page&quot;:1,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/index.md&quot;}"></div>
-</div>
+<figure class="clab-shot clab-platforms" markdown>
+-{{ clab_topology(file="docs/diagrams/multivendor.clab.yml", annotations="docs/diagrams/multivendor.clab.yml.annotations.json", title="Multi-vendor lab", borderless=True, hover_cards=True, link_hover=True, zoom=False, pan=False, fit_padding=0.03) }}-
+<figcaption>A lab can mix all three. Hover a node to see its kind and image.</figcaption>
+</figure>
 
 <div class="grid cards clab-card-grid" markdown>
 

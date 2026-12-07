@@ -1,0 +1,211 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "superspine1",
+      "position": {
+        "x": 155.0,
+        "y": 0
+      },
+      "icon": "super-spine",
+      "iconColor": "#2f7df6",
+      "groupId": "superspines"
+    },
+    {
+      "id": "superspine2",
+      "position": {
+        "x": 355.0,
+        "y": 0
+      },
+      "icon": "super-spine",
+      "iconColor": "#2f7df6",
+      "groupId": "superspines"
+    },
+    {
+      "id": "spine1",
+      "position": {
+        "x": 0,
+        "y": 180
+      },
+      "icon": "spine",
+      "iconColor": "#2f7df6",
+      "groupId": "pod1"
+    },
+    {
+      "id": "leaf1",
+      "position": {
+        "x": 0,
+        "y": 330
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "groupId": "pod1"
+    },
+    {
+      "id": "client1",
+      "position": {
+        "x": 0,
+        "y": 480
+      },
+      "icon": "server",
+      "iconColor": "#f59e0b",
+      "groupId": "pod1"
+    },
+    {
+      "id": "spine2",
+      "position": {
+        "x": 150,
+        "y": 180
+      },
+      "icon": "spine",
+      "iconColor": "#2f7df6",
+      "groupId": "pod1"
+    },
+    {
+      "id": "leaf2",
+      "position": {
+        "x": 150,
+        "y": 330
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "groupId": "pod1"
+    },
+    {
+      "id": "client2",
+      "position": {
+        "x": 150,
+        "y": 480
+      },
+      "icon": "server",
+      "iconColor": "#f59e0b",
+      "groupId": "pod1"
+    },
+    {
+      "id": "spine3",
+      "position": {
+        "x": 360,
+        "y": 180
+      },
+      "icon": "spine",
+      "iconColor": "#2f7df6",
+      "groupId": "pod2"
+    },
+    {
+      "id": "leaf3",
+      "position": {
+        "x": 360,
+        "y": 330
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "groupId": "pod2"
+    },
+    {
+      "id": "client3",
+      "position": {
+        "x": 360,
+        "y": 480
+      },
+      "icon": "server",
+      "iconColor": "#f59e0b",
+      "groupId": "pod2"
+    },
+    {
+      "id": "spine4",
+      "position": {
+        "x": 510,
+        "y": 180
+      },
+      "icon": "spine",
+      "iconColor": "#2f7df6",
+      "groupId": "pod2"
+    },
+    {
+      "id": "leaf4",
+      "position": {
+        "x": 510,
+        "y": 330
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "groupId": "pod2"
+    },
+    {
+      "id": "client4",
+      "position": {
+        "x": 510,
+        "y": 480
+      },
+      "icon": "server",
+      "iconColor": "#f59e0b",
+      "groupId": "pod2"
+    }
+  ],
+  "groupStyleAnnotations": [
+    {
+      "id": "superspines",
+      "name": "SUPER SPINES",
+      "level": "1",
+      "position": {
+        "x": 107.0,
+        "y": -48
+      },
+      "width": 352,
+      "height": 160,
+      "backgroundColor": "#0ea5e9",
+      "backgroundOpacity": 9,
+      "borderColor": "#0ea5e9",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "#2b9fd6",
+      "labelPosition": "top-left",
+      "zIndex": -5
+    },
+    {
+      "id": "pod1",
+      "name": "POD 1",
+      "level": "1",
+      "position": {
+        "x": -48,
+        "y": 132
+      },
+      "width": 302,
+      "height": 468,
+      "backgroundColor": "#0ea5e9",
+      "backgroundOpacity": 9,
+      "borderColor": "#0ea5e9",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "#2b9fd6",
+      "labelPosition": "top-left",
+      "zIndex": -5
+    },
+    {
+      "id": "pod2",
+      "name": "POD 2",
+      "level": "1",
+      "position": {
+        "x": 312,
+        "y": 132
+      },
+      "width": 302,
+      "height": 468,
+      "backgroundColor": "#0ea5e9",
+      "backgroundOpacity": 9,
+      "borderColor": "#0ea5e9",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "#2b9fd6",
+      "labelPosition": "top-left",
+      "zIndex": -5
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "hide",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56
+  }
+}
