@@ -71,7 +71,7 @@ Containerlab provides a CLI for orchestrating and managing container-based netwo
 Container orchestration tools like docker-compose are not a good fit for this purpose, as they do not allow a user to easily create connections between the containers which define a topology.
 
 <figure class="clab-shot" markdown>
--{{ clab_topology(file="lab-examples/clos02/clos02.clab.yml", annotations="docs/diagrams/clos02.clab.yml.annotations.json", title="5-stage Clos fabric", view="split", height=540, zoom=False, fit_padding=0.08) }}-
+-{{ clab_topology(file="lab-examples/clos02/clos02.clab.yml", annotations="docs/diagrams/clos02/clos02.clab.yml.annotations.json", title="5-stage Clos fabric", view="split", height=540, heading=True, footer=True, fit_padding=0.08) }}-
 <figcaption markdown>The [5-stage Clos fabric](lab-examples/min-5clos.md) lab example and its topology file. Select a node to find it in the YAML.</figcaption>
 </figure>
 </section>
@@ -135,7 +135,7 @@ Labs can also be built and operated from a GUI. Draw a topology on a canvas, dep
 Containerlab focuses on the containerized Network Operating Systems which are typically used to test network features and designs. It can also launch traditional virtual machine based routers using [vrnetlab or boxen integration](manual/vrnetlab.md), and it can wire arbitrary linux containers into a lab.
 
 <figure class="clab-shot clab-platforms" markdown>
--{{ clab_topology(file="docs/diagrams/multivendor.clab.yml", annotations="docs/diagrams/multivendor.clab.yml.annotations.json", title="Multi-vendor lab", borderless=True, hover_cards=True, link_hover=True, zoom=False, pan=False, fit_padding=0.03) }}-
+-{{ clab_topology(file="docs/diagrams/multivendor.clab.yml", annotations="docs/diagrams/multivendor.clab.yml.annotations.json", title="Multi-vendor lab", borderless=True, hover_cards=True, link_hover=True, pan=False, fit_padding=0.03) }}-
 <figcaption>A lab can mix all three. Hover a node to see its kind and image.</figcaption>
 </figure>
 

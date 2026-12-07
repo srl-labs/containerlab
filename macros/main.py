@@ -85,7 +85,13 @@ def define_env(env):
         diagram in pixels; without it the `--clab-height` CSS property sets the height,
         460 pixels by default. Further options of the component are given with
         underscores, ie. `link_labels="hide"`, see https://containerlab.app/viewer/reference/
+
+        A diagram comes without the title bar and the footer of the component, and the
+        mouse wheel scrolls the page and not the diagram, unless `heading`, `footer` or
+        `zoom` are given as True.
         """
+
+        options = {"heading": False, "footer": False, "zoom": False, **options}
 
         source = (REPO_DIR / file).read_text(encoding="utf-8")
 
