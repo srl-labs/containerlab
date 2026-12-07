@@ -209,5 +209,11 @@ Do not forget to check out the [Lab examples](lab-examples/lab-examples.md) sect
 
 Containerlab CLI has a rich set of commands and flags. Check out the [**Command reference**](cmd/deploy.md) section to get familiar with all the commands and their usage.
 
+## Containerlab GUI
+
+Everything you did in this quickstart from the command line can also be done from the [Containerlab GUI](manual/gui.md). Open the `srlceos01.clab.yml` file there to see the lab on a canvas, deploy and destroy it from the toolbar, and connect to the nodes with a right click.
+
+The GUI comes as a [VS Code extension](https://containerlab.app/install/vscode/), a [web app](https://containerlab.app/install/web/) and a [desktop app](https://containerlab.app/install/desktop/), and works with the same topology files as the CLI. Head over to [containerlab.app](https://containerlab.app/) to get started, or [try the topology editor in your browser](https://containerlab.app/sandbox/) without installing anything.
+
 [^1]: For other installation options such as package managers, manual binary downloads or instructions to get containerlab for non-RHEL/Debian distros, refer to the [installation guide](install.md).
 

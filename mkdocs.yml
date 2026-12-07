@@ -95,11 +95,7 @@ nav:
       - Inventory: manual/inventory.md
       - Image management: manual/images.md
       - Labs and Codespaces: manual/codespaces.md
-      - Containerlab GUI:
-          - manual/gui/index.md
-          - VS Code Extension: manual/gui/vsc-extension.md
-          - Desktop: manual/gui/desktop.md
-          - Web: manual/gui/web.md
+      - Containerlab GUI: manual/gui.md
       - API Server: manual/api-server.md
       - Link Impairments: manual/impairments.md
       - Share lab access: manual/share-access.md

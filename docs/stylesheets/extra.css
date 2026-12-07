@@ -549,6 +549,39 @@ div.highlight.code-scroll-sm pre>code {
   margin-inline: auto;
 }
 
+/* screenshot ------------------------------------------------------------------ */
+/* spans the section like the diagrams */
+.md-typeset .clab-shot {
+  width: auto;
+  max-width: none;
+  margin: 1.4rem 0 0;
+}
+
+.clab-shot>p {
+  margin: 0;
+}
+
+.clab-shot img {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--clab-border);
+  border-radius: 8px;
+}
+
+.md-typeset .clab-shot figcaption {
+  max-width: none;
+  margin: 0.8rem auto 0;
+  color: var(--md-default-fg-color--light);
+  font-style: normal;
+}
+
+/* the section-wide `display: block` for images would otherwise un-hide the
+   screenshot variant meant for the other color scheme */
+[data-md-color-scheme="default"] .clab-home .clab-section img[src$="#only-dark"],
+[data-md-color-scheme="slate"] .clab-home .clab-section img[src$="#only-light"] {
+  display: none;
+}
+
 /* cards -------------------------------------------------------------------- */
 .clab-card-grid.grid.cards {
   margin-top: 1.2rem;

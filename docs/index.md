@@ -78,6 +78,19 @@ Container orchestration tools like docker-compose are not a good fit for this pu
 </section>
 
 <section class="clab-section" markdown>
+## Containerlab GUI
+
+Labs can also be built and operated from a GUI. Draw a topology on a canvas, deploy it, and open a shell, the logs or a packet capture on any node. The GUI comes as a [VS Code extension](https://containerlab.app/install/vscode/), a [web app](https://containerlab.app/install/web/) and a [desktop app](https://containerlab.app/install/desktop/), and works on the same `*.clab.yml` files as the CLI.
+
+[:octicons-arrow-right-24: containerlab.app](https://containerlab.app/) &nbsp; [:octicons-arrow-right-24: Try it in the browser](https://containerlab.app/sandbox/)
+
+<figure class="clab-shot" markdown>
+![The SR Linux streaming telemetry lab running in the Containerlab GUI](images/gui/home-gui-light.webp#only-light){ width="2400" height="1260" loading=lazy data-gallery="gui-light" }![The SR Linux streaming telemetry lab running in the Containerlab GUI](images/gui/home-gui-dark.webp#only-dark){ width="2400" height="1260" loading=lazy data-gallery="gui-dark" }
+<figcaption markdown>The [SR Linux streaming telemetry lab](https://github.com/srl-labs/srl-telemetry-lab) running in the GUI.</figcaption>
+</figure>
+</section>
+
+<section class="clab-section" markdown>
 ## Common workflows
 
 <div class="grid cards clab-card-grid" markdown>
@@ -90,13 +103,13 @@ Container orchestration tools like docker-compose are not a good fit for this pu
 
     [:octicons-arrow-right-24: Commands](cmd/deploy.md)
 
-- :material-monitor-dashboard:{ .lg .middle } __GUI__
+- :simple-wireshark:{ .lg .middle } __Packet capture__
 
     ---
 
-    VS Code extension, desktop application and web UI.
+    Capturing traffic on lab interfaces with Wireshark and Edgeshark.
 
-    [:octicons-arrow-right-24: GUI](manual/gui/index.md)
+    [:octicons-arrow-right-24: Packet capture](manual/wireshark.md)
 
 - :material-lan:{ .lg .middle } __Networking__
 
