@@ -185,6 +185,10 @@ func (c *CLab) deploy( //nolint: funlen
 		return c.deployWithLabRuntime(ctx, options)
 	}
 
+	if err := c.checkLabConditions(); err != nil {
+		return nil, err
+	}
+
 	var err error
 
 	err = c.ResolveLinks()

@@ -550,10 +550,25 @@ func (c *CLab) processNodeLicense(nodeCfg *clabtypes.NodeConfig) error {
 	return nil
 }
 
-// labConditionsChecker is implemented by nodes that have to check their configuration against
-// the other nodes of the lab.
+// labConditionsChecker validates node configuration against the rest of the lab before any
+// deployment resources are prepared.
 type labConditionsChecker interface {
 	CheckLabConditions(nodes map[string]clabnodes.Node) error
+}
+
+func (c *CLab) checkLabConditions() error {
+	for _, name := range sortedNodeNames(c.Nodes) {
+		checker, ok := c.Nodes[name].(labConditionsChecker)
+		if !ok {
+			continue
+		}
+
+		if err := checker.CheckLabConditions(c.Nodes); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // checkTopologyDefinition runs topology checks and returns any errors found.
@@ -571,18 +586,6 @@ func (c *CLab) checkTopologyDefinition(ctx context.Context) error {
 	for _, node := range c.Nodes {
 		err := node.CheckDeploymentConditions(ctx)
 		if err != nil {
-			return err
-		}
-	}
-
-	// Check the conditions that span the nodes of the lab, before any node is created
-	for _, node := range c.Nodes {
-		checker, ok := node.(labConditionsChecker)
-		if !ok {
-			continue
-		}
-
-		if err := checker.CheckLabConditions(c.Nodes); err != nil {
 			return err
 		}
 	}

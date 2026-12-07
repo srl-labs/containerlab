@@ -138,6 +138,10 @@ func (c *CLab) apply(
 		return result, nil
 	}
 
+	if err := c.checkLabConditions(); err != nil {
+		return nil, err
+	}
+
 	if err := c.setMgmtBridgeFromRuntime(currentNodes); err != nil {
 		return nil, err
 	}
