@@ -214,7 +214,7 @@
       "borderWidth": 1,
       "borderStyle": "solid",
       "borderRadius": 18,
-      "labelColor": "#2b9fd6",
+      "labelColor": "light-dark(#195f80, #38a5d8)",
       "labelPosition": "top-left",
       "zIndex": -5
     },
@@ -234,7 +234,7 @@
       "borderWidth": 1,
       "borderStyle": "solid",
       "borderRadius": 18,
-      "labelColor": "#2b9fd6",
+      "labelColor": "light-dark(#195f80, #38a5d8)",
       "labelPosition": "top-right",
       "zIndex": -5
     },
@@ -254,7 +254,7 @@
       "borderWidth": 1,
       "borderStyle": "solid",
       "borderRadius": 18,
-      "labelColor": "#8f7cf0",
+      "labelColor": "light-dark(#5033e8, #9f8ef2)",
       "labelPosition": "top-center",
       "zIndex": -5
     }
@@ -269,7 +269,7 @@
       },
       "width": 130,
       "fontSize": 12,
-      "fontColor": "#74839a",
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
       "backgroundColor": "transparent",
       "textAlign": "center",
       "fontFamily": "sans-serif",
@@ -284,7 +284,7 @@
       },
       "width": 238,
       "fontSize": 12,
-      "fontColor": "#74839a",
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
       "backgroundColor": "transparent",
       "textAlign": "center",
       "fontFamily": "sans-serif",
@@ -299,7 +299,7 @@
       },
       "width": 240,
       "fontSize": 12,
-      "fontColor": "#74839a",
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
       "backgroundColor": "transparent",
       "textAlign": "center",
       "fontFamily": "sans-serif",

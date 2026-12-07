@@ -214,7 +214,7 @@
       "borderWidth": 1,
       "borderStyle": "solid",
       "borderRadius": 18,
-      "labelColor": "#2b9fd6",
+      "labelColor": "light-dark(#195f80, #38a5d8)",
       "labelPosition": "top-left",
       "zIndex": -5
     },
@@ -234,7 +234,7 @@
       "borderWidth": 1,
       "borderStyle": "solid",
       "borderRadius": 18,
-      "labelColor": "#2b9fd6",
+      "labelColor": "light-dark(#195f80, #38a5d8)",
       "labelPosition": "top-left",
       "zIndex": -5
     },
@@ -254,7 +254,7 @@
       "borderWidth": 1,
       "borderStyle": "solid",
       "borderRadius": 18,
-      "labelColor": "#2b9fd6",
+      "labelColor": "light-dark(#195f80, #38a5d8)",
       "labelPosition": "top-right",
       "zIndex": -5
     }
