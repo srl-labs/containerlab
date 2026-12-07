@@ -21,9 +21,7 @@ tags:
 [![Discord](https://img.shields.io/discord/860500297297821756?style=flat-square&label=discord&logo=discord&color=00c9ff&labelColor=bec8d2)](https://discord.gg/vAyddtaEV9)
 </p>
 
-With the growing number of containerized Network Operating Systems grows the demand to run them in user-defined lab topologies.
-
-Containerlab provides a CLI for orchestrating and managing container-based networking labs. It starts the containers, builds a virtual wiring between them to create lab topologies of users choice and manages labs lifecycle.
+Containerlab provides a CLI and GUI for orchestrating and managing container-based networking labs. It starts the containers, builds a virtual wiring between them to create lab topologies of users choice and manages labs lifecycle.
 </div>
 </section>
 
@@ -90,7 +88,8 @@ Labs can also be built and operated from a GUI. Draw a topology on a canvas, dep
 </section>
 
 <section class="clab-section" markdown>
-## Common workflows
+
+
 
 <div class="grid cards clab-card-grid" markdown>
 
@@ -177,16 +176,7 @@ Containerlab focuses on the containerized Network Operating Systems which are ty
 </section>
 
 <section class="clab-section" markdown>
-## Overview video
 
-This short clip demonstrates containerlab features and explains its purpose:
-
-<div class="iframe-container">
-  <iframe type="text/html" src="https://www.youtube.com/embed/xdi7rwdJgkg" title="Containerlab overview" frameborder="0" allowfullscreen></iframe>
-</div>
-</section>
-
-<section class="clab-section" markdown>
 ## Use cases
 
 - __Labs and demos__  
@@ -195,6 +185,9 @@ This short clip demonstrates containerlab features and explains its purpose:
     Because of the containerlab's single-binary packaging and code-based lab definition files, CI systems can spin up containerlab topologies in a single command.
 - __Telemetry validation__  
     Containerlab labs can be used together with telemetry stacks to validate collection, transport and visualization workflows.
+
+> Check how community members use various Containerlab features in our [Community](./community.md) section.  
+> Have a cool use case that you want to be featured there? Chat with us in our Discord.
 
 ## Join us
 
