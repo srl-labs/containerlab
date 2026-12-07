@@ -6,8 +6,6 @@ Containerlab comes with a full-screen terminal UI, the TUI, to watch and operate
 containerlab tui
 ```
 
-A bare `containerlab` in a terminal opens the UI as well.
-
 <figure markdown>
 ![The list of labs in the Containerlab TUI](../images/tui/labs.webp){ width="2024" height="1330" }
 <figcaption>The list of labs: the deployed labs first, then the topology files that are not deployed.</figcaption>

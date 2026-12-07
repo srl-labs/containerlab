@@ -289,9 +289,6 @@ Like for other commands, the flags can be set with environment variables: `CLAB_
 # open the UI
 containerlab tui
 
-# the same, a bare command in a terminal opens the UI
-containerlab
-
 # open the UI on the nodes of one lab, with the colors for a light terminal
 containerlab tui --name srl02 --theme light
 
