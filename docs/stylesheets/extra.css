@@ -569,6 +569,17 @@ div.highlight.code-scroll-sm pre>code {
   }
 }
 
+/* split view: the YAML pane is as wide as its longest line, so that it does not
+   scroll sideways, and the diagram gets the rest, at least 45% of the width. The
+   scrollbar of a file longer than the pane has a place of its own */
+clab-topology[data-view="split"] {
+  --clab-split: minmax(45%, 1fr) minmax(30%, max-content);
+}
+
+clab-topology pre.clab-source {
+  scrollbar-gutter: stable;
+}
+
 /* a screenshot comes in a variant per color scheme, marked with a class:
    the `#only-light` and `#only-dark` URL suffixes of the theme end up in the
    links to the images and fail the link check */

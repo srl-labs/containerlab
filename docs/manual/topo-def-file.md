@@ -10,7 +10,7 @@ tags:
 
 Containerlab builds labs based on the topology information that users pass to it. This topology information is expressed as a code contained in the _topology definition file_ which structure is the prime focus of this document.
 
--{{diagram(url='srl-labs/containerlab/diagrams/containerlab.drawio', page='4', title='', zoom='1.5')}}-
+-{{ clab_topology(file="lab-examples/clos01/clos01.clab.yml", annotations="docs/diagrams/clos01/clos01.clab.yml.split.annotations.json", title="A topology definition file and the lab it defines", view="split", leading_comment=False, height=540, fit_padding=0.08) }}-
 
 ## Topology definition components
 
@@ -39,7 +39,8 @@ Containerlab provides a [JSON schema file](https://github.com/srl-labs/container
 ///
 
 This topology results in the two nodes being started up and interconnected with each other using a single point-to-point interface:
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:0,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/srlceos01.drawio&quot;}"></div>
+
+-{{ clab_topology(file="lab-examples/srlceos01/srlceos01.clab.yml", annotations="docs/diagrams/srlceos01/srlceos01.clab.yml.annotations.json", title="SR Linux and cEOS lab and its management network", height=590, fit_padding=0.17) }}-
 
 Let's touch on the key components of the topology definition file used in this example.
 

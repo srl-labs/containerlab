@@ -3,7 +3,7 @@
     {
       "id": "srl",
       "position": {
-        "x": -178,
+        "x": -158,
         "y": -34
       },
       "icon": "router",
@@ -16,7 +16,7 @@
     {
       "id": "ceos",
       "position": {
-        "x": 122,
+        "x": 102,
         "y": -34
       },
       "icon": "router",
@@ -32,12 +32,12 @@
       "id": "text-1",
       "text": "docker network: **clab**",
       "position": {
-        "x": -220,
+        "x": -200,
         "y": -156
       },
       "width": 260,
       "fontSize": 12,
-      "fontColor": "#2f9e5b",
+      "fontColor": "light-dark(#1e653a, #34b065)",
       "backgroundColor": "transparent",
       "textAlign": "left",
       "fontFamily": "sans-serif",
@@ -47,12 +47,12 @@
       "id": "srl-platform",
       "text": "Nokia SR Linux",
       "position": {
-        "x": -250,
+        "x": -185,
         "y": 52
       },
-      "width": 200,
+      "width": 110,
       "fontSize": 11,
-      "fontColor": "#74839a",
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
       "backgroundColor": "transparent",
       "textAlign": "center",
       "fontFamily": "sans-serif",
@@ -62,12 +62,12 @@
       "id": "ceos-platform",
       "text": "Arista cEOS",
       "position": {
-        "x": 50,
+        "x": 75,
         "y": 52
       },
-      "width": 200,
+      "width": 110,
       "fontSize": 11,
-      "fontColor": "#74839a",
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
       "backgroundColor": "transparent",
       "textAlign": "center",
       "fontFamily": "sans-serif",
@@ -79,10 +79,10 @@
       "id": "shape-1",
       "shapeType": "rectangle",
       "position": {
-        "x": -220,
+        "x": -200,
         "y": -126
       },
-      "width": 440,
+      "width": 400,
       "height": 6,
       "fillColor": "#22a559",
       "fillOpacity": 1,
@@ -96,11 +96,11 @@
       "id": "shape-2",
       "shapeType": "line",
       "position": {
-        "x": -150,
+        "x": -130,
         "y": -120
       },
       "endPosition": {
-        "x": -150,
+        "x": -130,
         "y": -50
       },
       "borderColor": "#22a559",
@@ -114,11 +114,11 @@
       "id": "shape-3",
       "shapeType": "line",
       "position": {
-        "x": 150,
+        "x": 130,
         "y": -120
       },
       "endPosition": {
-        "x": 150,
+        "x": 130,
         "y": -50
       },
       "borderColor": "#22a559",

@@ -73,7 +73,7 @@ def define_env(env):
         return video_tmpl
 
     @env.macro
-    def clab_topology(file, annotations="", title="", view="topology", height=None, **options):
+    def clab_topology(file, annotations="", title="", view="topology", height=None, leading_comment=True, **options):
         """
         Topology macro: draws a topology file with the containerlab topology viewer, the
         `<clab-topology>` component of the @containerlab/clab-viewer package that
@@ -89,11 +89,21 @@ def define_env(env):
         A diagram comes without the title bar and the footer of the component, and the
         mouse wheel scrolls the page and not the diagram, unless `heading`, `footer` or
         `zoom` are given as True.
+
+        `view="split"` shows the diagram next to the YAML. `leading_comment=False`
+        leaves out the comment lines the file starts with, ie. the link to its page of
+        the docs: that line is longer than the YAML pane of a split view is wide.
         """
 
         options = {"heading": False, "footer": False, "zoom": False, **options}
 
         source = (REPO_DIR / file).read_text(encoding="utf-8")
+
+        if not leading_comment:
+            lines = source.split("\n")
+            while lines and (not lines[0].strip() or lines[0].lstrip().startswith("#")):
+                del lines[0]
+            source = "\n".join(lines)
 
         topology = yaml.safe_load(source)
         if not isinstance(topology, dict) or not isinstance(topology.get("topology"), dict):
