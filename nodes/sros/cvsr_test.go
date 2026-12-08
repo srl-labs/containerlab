@@ -84,7 +84,11 @@ func TestCVSRPlatformJoinsSharedMethods(t *testing.T) {
 	assert.False(t, cvsrPlatform.requireSlot)
 	assert.False(t, cvsrPlatform.mountLicense)
 	assert.False(t, cvsrPlatform.chassisInfo)
-	assert.Equal(t, []readyProbe{{cmd: readyCmdVSR, label: "STARTUP PROBE"}}, cvsrPlatform.readyProbes)
+	assert.Equal(
+		t,
+		[]readyProbe{{cmd: readyCmdVSR, label: "STARTUP PROBE"}},
+		cvsrPlatform.readyProbes,
+	)
 	assert.NotNil(t, cvsrPlatform.checkDeploy)
 	assert.NotNil(t, cvsrPlatform.onEndpoints)
 	assert.NotNil(t, cvsrPlatform.beforeStart)
