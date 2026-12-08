@@ -101,6 +101,12 @@ func (c *CLab) Destroy(ctx context.Context, options ...DestroyOption) (err error
 				log.FromContext(ctx).
 					Warnf("failed to clear deployed topology from state file: %v", err)
 			}
+
+			// A deploy that failed before it created a container, or a destroy
+			// interrupted after removing them, leaves the management networks behind.
+			// DeleteNet keeps the networks that are still in use and, on docker, the
+			// ones containerlab didn't create.
+			c.deleteMgmtNetworks(ctx, opts.keepMgmtNet)
 		}
 		return nil
 	}
@@ -532,9 +538,15 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 		}
 	}
 
-	// delete every defined management network, including extra networks
-	// that apply may have left without nodes, and networks a previous
-	// deployment recorded in the lab state but the topology no longer defines
+	c.deleteMgmtNetworks(ctx, keepMgmtNet)
+
+	return nil
+}
+
+// deleteMgmtNetworks deletes every defined management network, including extra
+// networks that apply may have left without nodes, and networks a previous
+// deployment recorded in the lab state but the topology no longer defines.
+func (c *CLab) deleteMgmtNetworks(ctx context.Context, keepMgmtNet bool) {
 	for _, m := range c.mgmtNetworksForCleanup(ctx) {
 		if m.Network == "bridge" || keepMgmtNet {
 			continue
@@ -553,7 +565,11 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 			)
 			continue
 		}
-		if err = rt.DeleteNet(ctx); err != nil {
+		if rt == nil {
+			// a lab without a runtime deployed nothing
+			continue
+		}
+		if err := rt.DeleteNet(ctx); err != nil {
 			switch {
 			case err.Error() == fmt.Sprintf("Error: No such network: %s", m.Network):
 			case strings.Contains(err.Error(), fmt.Sprintf(" network %s not found", m.Network)):
@@ -562,8 +578,6 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 			}
 		}
 	}
-
-	return nil
 }
 
 func (c *CLab) addMgmtNetworksFromContainers(containers []clabruntime.GenericContainer) {
