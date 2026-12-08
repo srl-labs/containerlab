@@ -327,6 +327,6 @@ ip netns exec $netns_name ip link
 
 [^1]: Install `tshark` if you don't have it, or edit the script to use `tcpdump` instead.
 [^2]: It is more than just a UI for Wireshark, but in the context of pcap capture we focus on this feature solely.
-[^3]: https://github.com/siemens/cshargextcap/issues/14#issuecomment-1932267889
+[^3]: <https://github.com/siemens/cshargextcap/issues/14#issuecomment-1932267889>
 [^4]: If you granted your Terminal app full permission to the disk you could use `cp` instead of a Finder, but if you see "operation not permitted" error, then try using Finder when copying the file.
 [^5]: You may be asked to allow running the application downloaded from Internet as per MacOS security policy.
