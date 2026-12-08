@@ -87,13 +87,57 @@ var (
 		productName:     "cVSR",
 		imageTitle:      vsrImageTitle,
 		readyTimeout:    3 * time.Minute,
+		readyProbes:     []readyProbe{{cmd: readyCmdVSR, label: "STARTUP PROBE"}},
 		interfaceHelp:   vsrInterfaceHelp,
 		linkApplyMode:   clabnodes.LinkApplyModeRecreate,
 		fallbackVersion: cvsrDefaultVersion,
 		cvsr:            true,
 		preferIPv4Mgmt:  true,
+		checkDeploy:     cvsrCheckDeploy,
+		onEndpoints:     cvsrOnEndpoints,
+		beforeStart:     cvsrBeforeStart,
 	}
 )
+
+// cvsrCheckDeploy applies the cVSR host and address checks from CheckDeploymentConditions.
+func cvsrCheckDeploy(n *sros, ctx context.Context) error {
+	// During apply, containerlab IPAM has not allocated addresses yet.
+	// The holder checks the address again after allocation.
+	if n.Mgmt == nil || n.Mgmt.Network == "bridge" ||
+		n.Mgmt.IPAM.Provider == clabtypes.IPAMProviderRuntime {
+		if err := n.checkCVSRMgmtAddress(); err != nil {
+			return err
+		}
+	}
+
+	return n.checkCVSRHost(ctx)
+}
+
+// cvsrOnEndpoints starts the cVSR once its dataplane links exist. Deploy only creates the
+// network namespace holder.
+func cvsrOnEndpoints(n *sros, ctx context.Context) error {
+	if !n.cvsrPendingStart {
+		return nil
+	}
+
+	return n.startStagedCVSR(ctx)
+}
+
+// cvsrBeforeStart brings the network namespace holder up and restores parked links into it
+// before the image entrypoint runs.
+func cvsrBeforeStart(n *sros, ctx context.Context) error {
+	holder := n.cvsrNetns(ctx)
+	if holder == nil || n.ShouldSkipLifecycle() {
+		return nil
+	}
+
+	if err := holder.EnsureRunning(ctx, n.Cfg.ShortName); err != nil {
+		return err
+	}
+
+	// The native entrypoint must see parked links on the first boot attempt.
+	return n.RestoreEndpoints(ctx)
+}
 
 func registerCVSR(r *clabnodes.NodeRegistry) {
 	nrea := clabnodes.NewNodeRegistryEntryAttributes(

@@ -80,6 +80,16 @@ func addContiguousEndpoints(t *testing.T, n *sros, count int) {
 	addTestEndpoints(t, n, names...)
 }
 
+func TestCVSRPlatformJoinsSharedMethods(t *testing.T) {
+	assert.False(t, cvsrPlatform.requireSlot)
+	assert.False(t, cvsrPlatform.mountLicense)
+	assert.False(t, cvsrPlatform.chassisInfo)
+	assert.Equal(t, []readyProbe{{cmd: readyCmdVSR, label: "STARTUP PROBE"}}, cvsrPlatform.readyProbes)
+	assert.NotNil(t, cvsrPlatform.checkDeploy)
+	assert.NotNil(t, cvsrPlatform.onEndpoints)
+	assert.NotNil(t, cvsrPlatform.beforeStart)
+}
+
 func TestCVSRInit(t *testing.T) {
 	n, err := newCVSRTestNode(t, newCVSRTestConfig("v1"))
 	require.NoError(t, err)

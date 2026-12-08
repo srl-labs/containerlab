@@ -432,7 +432,7 @@ func (n *sros) PreDeploy(ctx context.Context, params *clabnodes.PreDeployParams)
 		clabutils.CreateDirectory(path.Join(n.Cfg.LabDir, n.Cfg.Env[envNokiaSrosSlot]),
 			clabconstants.PermissionsOpen)
 		slot := n.Cfg.Env[envNokiaSrosSlot]
-		if slot == "" && !n.plat().cvsr {
+		if slot == "" && n.plat().requireSlot {
 			return fmt.Errorf("fail to init node because Env var %q is set to %q",
 				envNokiaSrosSlot, n.Cfg.Env[envNokiaSrosSlot])
 		}
@@ -446,7 +446,7 @@ func (n *sros) PreDeploy(ctx context.Context, params *clabnodes.PreDeployParams)
 			fmt.Sprint(cf3Path, ":", cf3Dir, "/:rw"),
 		)
 
-		if n.Cfg.License != "" && !n.plat().cvsr && (n.isCPM("") || n.isStandaloneNode()) {
+		if n.srsimLicenseBind() {
 			// we mount a fixed path node.Labdir/license.key as the license referenced in topo file
 			// will be copied to that path
 			n.Cfg.Binds = append(n.Cfg.Binds, fmt.Sprint(
@@ -470,8 +470,8 @@ func (n *sros) DeployEndpoints(ctx context.Context) error {
 
 // PostDeployEndpoints runs SR-SIM endpoint fixups after dataplane links exist.
 func (n *sros) PostDeployEndpoints(ctx context.Context) error {
-	if n.cvsrPendingStart {
-		if err := n.startStagedCVSR(ctx); err != nil {
+	if hook := n.plat().onEndpoints; hook != nil {
+		if err := hook(n, ctx); err != nil {
 			return err
 		}
 	}
@@ -961,11 +961,6 @@ func (n *sros) Ready(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, n.plat().readyTimeout)
 	defer cancel()
 	var err error
-	readyCmds := []string{readyCmdCpm, readyCmdBoth, readyCmdIom}
-	readyCmdsStrings := []string{"CPM", "BOTH", "IOM"}
-	if n.plat().cvsr {
-		readyCmds, readyCmdsStrings = []string{readyCmdVSR}, []string{"STARTUP PROBE"}
-	}
 	log.FromContext(ctx).Debug("Waiting for SR OS node to boot...", "node", n.Cfg.ShortName)
 	for {
 		select {
@@ -987,13 +982,13 @@ func (n *sros) Ready(ctx context.Context) error {
 				)
 			}
 			// check if cpm is running
-			for k, cmd := range readyCmds {
-				cmd, _ := clabexec.NewExecCmdFromString(cmd)
+			for _, probe := range n.plat().readyProbes {
+				cmd, _ := clabexec.NewExecCmdFromString(probe.cmd)
 				execResult, err := n.RunExec(ctx, cmd)
 				if err != nil || (execResult != nil && execResult.GetReturnCode() != 0) {
 					logMsg := fmt.Sprintf(
 						"status check %s failed on %s retrying",
-						readyCmdsStrings[k],
+						probe.label,
 						n.Cfg.ShortName,
 					)
 					if err != nil {
@@ -1053,17 +1048,8 @@ func (n *sros) CheckDeploymentConditions(ctx context.Context) error {
 		return err
 	}
 
-	if n.plat().cvsr {
-		// During apply, containerlab IPAM has not allocated addresses yet.
-		// The holder checks the address again after allocation.
-		if n.Mgmt == nil || n.Mgmt.Network == "bridge" ||
-			n.Mgmt.IPAM.Provider == clabtypes.IPAMProviderRuntime {
-			if err := n.checkCVSRMgmtAddress(); err != nil {
-				return err
-			}
-		}
-
-		if err := n.checkCVSRHost(ctx); err != nil {
+	if hook := n.plat().checkDeploy; hook != nil {
+		if err := hook(n, ctx); err != nil {
 			return err
 		}
 	}
@@ -1081,7 +1067,7 @@ func (n *sros) createSROSFiles(ctx context.Context) error {
 
 	var err error
 
-	if n.Cfg.License != "" && !n.plat().cvsr && (n.isCPM("") || n.isStandaloneNode()) {
+	if n.srsimLicenseBind() {
 		// copy license file to node specific directory in lab
 		licPath := filepath.Join(n.Cfg.LabDir, "license.key")
 		if err := clabutils.CopyFile(context.Background(), n.Cfg.License, licPath,
@@ -1136,8 +1122,7 @@ func (n *sros) createSROSFiles(ctx context.Context) error {
 // (via graph driver, same as srosVersionFromImage) and writes it under n.Cfg.LabDir
 // with the same filename (chassis_info.json).
 func (n *sros) writeChassisInfoToLabDir(ctx context.Context) error {
-	// the cVSR image has no chassis_info.json
-	if n.plat().cvsr {
+	if !n.plat().chassisInfo {
 		return nil
 	}
 	imageInspect, err := n.Runtime.InspectImage(ctx, n.Cfg.Image)
@@ -1958,13 +1943,8 @@ func (n *sros) GetContainerStatus(ctx context.Context) clabruntime.ContainerStat
 }
 
 func (n *sros) Start(ctx context.Context) error {
-	if holder := n.cvsrNetns(ctx); holder != nil && !n.ShouldSkipLifecycle() {
-		if err := holder.EnsureRunning(ctx, n.Cfg.ShortName); err != nil {
-			return err
-		}
-
-		// The native entrypoint must see parked links on the first boot attempt.
-		if err := n.RestoreEndpoints(ctx); err != nil {
+	if hook := n.plat().beforeStart; hook != nil {
+		if err := hook(n, ctx); err != nil {
 			return err
 		}
 	}

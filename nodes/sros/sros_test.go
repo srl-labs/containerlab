@@ -38,9 +38,13 @@ func TestSrsimPlatform(t *testing.T) {
 		productName:     "SR-SIM",
 		imageTitle:      "srsim",
 		readyTimeout:    time.Minute,
+		readyProbes:     srsimReadyProbes,
 		interfaceHelp:   InterfaceHelp,
 		linkApplyMode:   clabnodes.LinkApplyModeLive,
 		fallbackVersion: "25.7.R1",
+		requireSlot:     true,
+		mountLicense:    true,
+		chassisInfo:     true,
 	}, srsimPlatform)
 }
 
