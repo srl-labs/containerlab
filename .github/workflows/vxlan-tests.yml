@@ -22,6 +22,7 @@ jobs:
           - "01*.robot"
           - "02*.robot"
           - "03*.robot"
+          - "04*.robot"
     steps:
       - name: Checkout
         uses: actions/checkout@v7

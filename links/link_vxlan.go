@@ -365,3 +365,52 @@ func (l *LinkVxlan) GetRuntimeEndpoints() []Endpoint {
 func (*LinkVxlan) GetType() LinkType {
 	return LinkTypeVxlan
 }
+
+// VxlanParams are the tunnel parameters of a vxlan interface.
+type VxlanParams struct {
+	VNI     int
+	Remote  net.IP
+	DstPort int
+	SrcPort int
+}
+
+// Equal reports whether p and other describe the same tunnel.
+func (p VxlanParams) Equal(other VxlanParams) bool {
+	return p.VNI == other.VNI &&
+		p.Remote.Equal(other.Remote) &&
+		p.DstPort == other.DstPort &&
+		p.SrcPort == other.SrcPort
+}
+
+func vxlanParamsOf(vxlan *netlink.Vxlan) *VxlanParams {
+	return &VxlanParams{
+		VNI:     vxlan.VxlanId,
+		Remote:  vxlan.Group,
+		DstPort: vxlan.Port,
+		SrcPort: vxlan.PortLow,
+	}
+}
+
+// VxlanTunnel returns the endpoint that is the vxlan interface of a vxlan or
+// vxlan-stitch link, and the tunnel parameters the link defines for it. The
+// endpoint is nil for other links.
+func VxlanTunnel(l Link) (Endpoint, VxlanParams) {
+	var vxlan *LinkVxlan
+
+	switch link := l.(type) {
+	case *LinkVxlan:
+		vxlan = link
+	case *VxlanStitched:
+		vxlan = link.vxlanLink
+	}
+	if vxlan == nil {
+		return nil, VxlanParams{}
+	}
+
+	return vxlan.localEndpoint, VxlanParams{
+		VNI:     vxlan.remoteEndpoint.vni,
+		Remote:  vxlan.remoteEndpoint.remote,
+		DstPort: vxlan.remoteEndpoint.dstPort,
+		SrcPort: vxlan.remoteEndpoint.srcPort,
+	}
+}
