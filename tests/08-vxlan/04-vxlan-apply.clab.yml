@@ -28,6 +28,7 @@ topology:
       remote: {{ if .changeParams }}10.255.61.2{{ else }}10.255.60.1{{ end }}
       vni: {{ if .changeParams }}601{{ else }}501{{ end }}
       dst-port: {{ if .changeParams }}14801{{ else }}14800{{ end }}
+      src-port: {{ if .changeParams }}15002{{ else }}15000{{ end }}
 
     - type: vxlan
       endpoint:

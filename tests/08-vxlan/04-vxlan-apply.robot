@@ -35,6 +35,8 @@ Deploy ${lab-name} lab
     Node Interface Should Exist    l2    eth1
     Node Interface Should Exist    l2    1-1-c2-1
     Node Interface Should Exist    l2    eth9
+    Host Interface Details Should Contain    vx-l1_eth1    srcport 15000 15001
+    Host Interface Details Should Contain    vx-l1_eth1    dstport 14800
 
 Dry-run of the unchanged topology reports no changes
     ${rc}    ${output} =    Apply Topology    ${initial-vars}    --dry-run
@@ -82,6 +84,7 @@ Apply changes vxlan parameters
     Should Be Equal As Integers    ${rc}    0
     Host Interface Details Should Contain    vx-l1_eth1    vxlan id 601 remote 10.255.61.2
     Host Interface Details Should Contain    vx-l1_eth1    dstport 14801
+    Host Interface Details Should Contain    vx-l1_eth1    srcport 15002 15003
     Host Interface Should Exist    ve-l1_eth1
     Node Interface Should Exist    l1    eth1
     Node Interface Details Should Contain    l2    eth1    vxlan id 604 remote 10.255.61.4
@@ -146,16 +149,17 @@ Setup
     # skipping this test suite for podman for now
     Skip If    '${runtime}' == 'podman'
     Run Clab Command    destroy --name ${lab-name} --cleanup
-    Remove Leftover VxLAN Interfaces
+    Remove Leftover Host Interfaces
 
 Teardown
     Run Clab Command    destroy --name ${lab-name} --cleanup
-    Remove Leftover VxLAN Interfaces
+    Remove Leftover Host Interfaces
 
-Remove Leftover VxLAN Interfaces
+Remove Leftover Host Interfaces
     # host interfaces that a failed test case leaks would break the next run
     FOR    ${interface}    IN
     ...    vx-l1_eth1    vx-l1_1-1-c3-1    vx-${long-node}_e1-1    vx-l3_eth1
+    ...    ve-l1_eth1    ve-l1_1-1-c3-1    ve-${long-node}_e1-1    ve-l3_eth1
         Run    sudo ip link delete ${interface}
     END
 
