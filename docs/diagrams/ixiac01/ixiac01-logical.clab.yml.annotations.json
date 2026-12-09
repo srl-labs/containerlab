@@ -1,0 +1,387 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "r1",
+      "position": {
+        "x": -328,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#e11d48",
+      "box": {
+        "borderColor": "#e11d48",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "srl",
+      "position": {
+        "x": -28,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "r2",
+      "position": {
+        "x": 272,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#e11d48",
+      "box": {
+        "borderColor": "#e11d48",
+        "borderWidth": 1
+      }
+    }
+  ],
+  "groupStyleAnnotations": [
+    {
+      "id": "panel-1",
+      "name": "ixia-c eth1",
+      "level": "1",
+      "position": {
+        "x": -388,
+        "y": -106
+      },
+      "width": 172,
+      "height": 184,
+      "backgroundColor": "#64748b",
+      "backgroundOpacity": 7,
+      "borderColor": "#64748b",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "transparent",
+      "labelPosition": "top-left",
+      "zIndex": -8
+    },
+    {
+      "id": "panel-2",
+      "name": "ixia-c eth2",
+      "level": "1",
+      "position": {
+        "x": 216,
+        "y": -106
+      },
+      "width": 172,
+      "height": 184,
+      "backgroundColor": "#64748b",
+      "backgroundOpacity": 7,
+      "borderColor": "#64748b",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "transparent",
+      "labelPosition": "top-left",
+      "zIndex": -8
+    }
+  ],
+  "freeTextAnnotations": [
+    {
+      "id": "text-1",
+      "text": "10.10.10.0/24",
+      "position": {
+        "x": -355,
+        "y": -99
+      },
+      "width": 110,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-2",
+      "text": "ixia-c eth1",
+      "position": {
+        "x": -355,
+        "y": 82
+      },
+      "width": 110,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-3",
+      "text": "20.20.20.0/24",
+      "position": {
+        "x": 245,
+        "y": -99
+      },
+      "width": 110,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-4",
+      "text": "ixia-c eth2",
+      "position": {
+        "x": 245,
+        "y": 82
+      },
+      "width": 110,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-5",
+      "text": "1.1.1.1/24",
+      "position": {
+        "x": -214,
+        "y": -38
+      },
+      "width": 80,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-6",
+      "text": "1.1.1.2/24",
+      "position": {
+        "x": -130,
+        "y": -38
+      },
+      "width": 80,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-7",
+      "text": "2.2.2.2/24",
+      "position": {
+        "x": 50,
+        "y": -38
+      },
+      "width": 80,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-8",
+      "text": "2.2.2.1/24",
+      "position": {
+        "x": 134,
+        "y": -38
+      },
+      "width": 80,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-9",
+      "text": "Traffic flow",
+      "position": {
+        "x": -55,
+        "y": -153
+      },
+      "width": 110,
+      "fontSize": 12,
+      "fontColor": "light-dark(#a72546, #e27b96)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "r1-platform",
+      "text": "Emulated router",
+      "position": {
+        "x": -400,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "srl-platform",
+      "text": "Nokia SR Linux",
+      "position": {
+        "x": -100,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "r2-platform",
+      "text": "Emulated router",
+      "position": {
+        "x": 200,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    }
+  ],
+  "freeShapeAnnotations": [
+    {
+      "id": "shape-1",
+      "shapeType": "line",
+      "position": {
+        "x": -300,
+        "y": -50
+      },
+      "endPosition": {
+        "x": -300,
+        "y": -74
+      },
+      "borderColor": "#74839a",
+      "borderWidth": 2,
+      "borderStyle": "solid",
+      "lineStartArrow": false,
+      "lineEndArrow": false,
+      "lineArrowSize": 10,
+      "zIndex": 2
+    },
+    {
+      "id": "shape-2",
+      "shapeType": "line",
+      "position": {
+        "x": -336,
+        "y": -74
+      },
+      "endPosition": {
+        "x": -264,
+        "y": -74
+      },
+      "borderColor": "#74839a",
+      "borderWidth": 3,
+      "borderStyle": "solid",
+      "lineStartArrow": false,
+      "lineEndArrow": false,
+      "lineArrowSize": 10,
+      "zIndex": 2
+    },
+    {
+      "id": "shape-3",
+      "shapeType": "line",
+      "position": {
+        "x": 300,
+        "y": -50
+      },
+      "endPosition": {
+        "x": 300,
+        "y": -74
+      },
+      "borderColor": "#74839a",
+      "borderWidth": 2,
+      "borderStyle": "solid",
+      "lineStartArrow": false,
+      "lineEndArrow": false,
+      "lineArrowSize": 10,
+      "zIndex": 2
+    },
+    {
+      "id": "shape-4",
+      "shapeType": "line",
+      "position": {
+        "x": 264,
+        "y": -74
+      },
+      "endPosition": {
+        "x": 336,
+        "y": -74
+      },
+      "borderColor": "#74839a",
+      "borderWidth": 3,
+      "borderStyle": "solid",
+      "lineStartArrow": false,
+      "lineEndArrow": false,
+      "lineArrowSize": 10,
+      "zIndex": 2
+    },
+    {
+      "id": "shape-5",
+      "shapeType": "line",
+      "position": {
+        "x": -300,
+        "y": -124
+      },
+      "endPosition": {
+        "x": 300,
+        "y": -124
+      },
+      "borderColor": "#e11d48",
+      "borderWidth": 2,
+      "borderStyle": "dashed",
+      "lineStartArrow": false,
+      "lineEndArrow": true,
+      "lineArrowSize": 10,
+      "zIndex": 2
+    }
+  ],
+  "edgeAnnotations": [
+    {
+      "source": "r1",
+      "sourceEndpoint": "eth",
+      "target": "srl",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "srl",
+      "sourceEndpoint": "e1-2",
+      "target": "r2",
+      "targetEndpoint": "eth",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "show-all",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56
+  }
+}

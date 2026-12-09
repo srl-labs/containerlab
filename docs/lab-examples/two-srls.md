@@ -1,3 +1,5 @@
+# Two Nokia SR Linux nodes
+
 |                               |                                                                      |
 | ----------------------------- | -------------------------------------------------------------------- |
 | **Description**               | Two Nokia SR Linux nodes                                             |
@@ -10,7 +12,7 @@
 ## Description
 A lab consists of two SR Linux nodes connected via a point-to-point link over `e1-1` interfaces. Both nodes are also connected with their management interfaces to the `clab` docker network.
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:7,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/srl02.drawio&quot;}"></div>
+-{{ clab_topology(file="lab-examples/srl02/srl02.clab.yml", annotations="docs/diagrams/srl02/srl02.clab.yml.annotations.json", title="Two SR Linux nodes, their management network and the addresses of the link", height=590, fit_padding=0.16) }}-
 
 ## Configuration
 The nodes of this lab have been provided with a startup configuration using [`startup-config`](../manual/kinds/srl.md#user-defined-startup-config) directive. The startup configuration adds loopback and interfaces addressing as per the diagram above.

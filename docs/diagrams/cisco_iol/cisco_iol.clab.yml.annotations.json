@@ -1,0 +1,113 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "r1",
+      "position": {
+        "x": -288,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#0aa5d3",
+      "box": {
+        "borderColor": "#0aa5d3",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "sw",
+      "position": {
+        "x": -28,
+        "y": -34
+      },
+      "icon": "switch",
+      "iconColor": "#0aa5d3",
+      "box": {
+        "borderColor": "#0aa5d3",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "r2",
+      "position": {
+        "x": 232,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#0aa5d3",
+      "box": {
+        "borderColor": "#0aa5d3",
+        "borderWidth": 1
+      }
+    }
+  ],
+  "freeTextAnnotations": [
+    {
+      "id": "text-1",
+      "text": "Cisco IOL",
+      "position": {
+        "x": -310,
+        "y": 52
+      },
+      "width": 100,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-2",
+      "text": "Cisco IOL L2",
+      "position": {
+        "x": -50,
+        "y": 52
+      },
+      "width": 100,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-3",
+      "text": "Cisco IOL",
+      "position": {
+        "x": 210,
+        "y": 52
+      },
+      "width": 100,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    }
+  ],
+  "edgeAnnotations": [
+    {
+      "source": "r1",
+      "sourceEndpoint": "Ethernet0/1",
+      "target": "sw",
+      "targetEndpoint": "Ethernet0/1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 33
+    },
+    {
+      "source": "r2",
+      "sourceEndpoint": "Ethernet0/1",
+      "target": "sw",
+      "targetEndpoint": "Ethernet0/2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 33
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "show-all",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56
+  }
+}

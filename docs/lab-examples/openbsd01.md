@@ -1,3 +1,5 @@
+# OpenBSD
+
 |                               |                                                                        |
 | ----------------------------- | ---------------------------------------------------------------------- |
 | **Description**               | A OpenBSD connected to two Alpine Linux Hosts                          |
@@ -11,9 +13,7 @@
 
 This lab consists of one OpenBSD router connected to two Alpine Linux nodes.
 
-```
-client1<---->OpenBSD<---->client2
-```
+-{{ clab_topology(file="lab-examples/openbsd01/openbsd01.yml", annotations="docs/diagrams/openbsd01/openbsd01.yml.annotations.json", title="OpenBSD between two Linux clients", height=240, fit_padding=0.4) }}-
 
 ## Configuration
 

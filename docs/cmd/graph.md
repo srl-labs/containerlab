@@ -35,7 +35,7 @@ The viewer draws the topology definition as containerlab renders it, so [templat
 
 #### Layout
 
-The viewer uses the same layout as the [Containerlab GUI](../manual/gui/index.md). When you arrange a topology there, the positions, icons, groups and text notes are saved in a `<topology file>.annotations.json` file next to the topology file, and `graph` draws the topology exactly as you arranged it.
+The viewer uses the same layout as the [Containerlab GUI](../manual/gui.md). When you arrange a topology there, the positions, icons, groups and text notes are saved in a `<topology file>.annotations.json` file next to the topology file, and `graph` draws the topology exactly as you arranged it.
 
 Without an annotations file the viewer arranges the nodes in layers, following the links of the topology.
 

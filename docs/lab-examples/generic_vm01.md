@@ -1,3 +1,5 @@
+# Generic VM
+
 |                               |                                                                         |
 | ----------------------------- | ----------------------------------------------------------------------- |
 | **Description**               | A generic Ubuntu VM interconnected with Nokia SR Linux                  |
@@ -12,9 +14,7 @@ This lab demonstrates how to use a [Generic VM kind](../manual/kinds/generic_vm.
 
 The topology is rather simple, with Ubuntu VM and SR Linux switch connected over a single interface.
 
-```
-ubuntu:eth1 <----> e1-1:SR Linux
-```
+-{{ clab_topology(file="lab-examples/generic_vm01/generic_vm.clab.yml", annotations="docs/diagrams/generic_vm01/generic_vm.clab.yml.annotations.json", title="Ubuntu VM connected to SR Linux", height=240, fit_padding=0.45) }}-
 
 ## Deployment
 

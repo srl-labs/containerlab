@@ -1,0 +1,397 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "superspine1",
+      "position": {
+        "x": -128,
+        "y": -34
+      },
+      "icon": "super-spine",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-1"
+    },
+    {
+      "id": "superspine2",
+      "position": {
+        "x": 72,
+        "y": -34
+      },
+      "icon": "super-spine",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-1"
+    },
+    {
+      "id": "spine1",
+      "position": {
+        "x": -283,
+        "y": 155
+      },
+      "icon": "spine",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-2"
+    },
+    {
+      "id": "leaf1",
+      "position": {
+        "x": -283,
+        "y": 315
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-2"
+    },
+    {
+      "id": "client1",
+      "position": {
+        "x": -283,
+        "y": 475
+      },
+      "icon": "client",
+      "iconColor": "#f59e0b",
+      "box": {
+        "borderColor": "#f59e0b",
+        "borderWidth": 1
+      },
+      "groupId": "group-2"
+    },
+    {
+      "id": "spine2",
+      "position": {
+        "x": -133,
+        "y": 155
+      },
+      "icon": "spine",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-2"
+    },
+    {
+      "id": "leaf2",
+      "position": {
+        "x": -133,
+        "y": 315
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-2"
+    },
+    {
+      "id": "client2",
+      "position": {
+        "x": -133,
+        "y": 475
+      },
+      "icon": "client",
+      "iconColor": "#f59e0b",
+      "box": {
+        "borderColor": "#f59e0b",
+        "borderWidth": 1
+      },
+      "groupId": "group-2"
+    },
+    {
+      "id": "spine3",
+      "position": {
+        "x": 77,
+        "y": 155
+      },
+      "icon": "spine",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-3"
+    },
+    {
+      "id": "leaf3",
+      "position": {
+        "x": 77,
+        "y": 315
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-3"
+    },
+    {
+      "id": "client3",
+      "position": {
+        "x": 77,
+        "y": 475
+      },
+      "icon": "client",
+      "iconColor": "#f59e0b",
+      "box": {
+        "borderColor": "#f59e0b",
+        "borderWidth": 1
+      },
+      "groupId": "group-3"
+    },
+    {
+      "id": "spine4",
+      "position": {
+        "x": 227,
+        "y": 155
+      },
+      "icon": "spine",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-3"
+    },
+    {
+      "id": "leaf4",
+      "position": {
+        "x": 227,
+        "y": 315
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-3"
+    },
+    {
+      "id": "client4",
+      "position": {
+        "x": 227,
+        "y": 475
+      },
+      "icon": "client",
+      "iconColor": "#f59e0b",
+      "box": {
+        "borderColor": "#f59e0b",
+        "borderWidth": 1
+      },
+      "groupId": "group-3"
+    }
+  ],
+  "groupStyleAnnotations": [
+    {
+      "id": "group-1",
+      "name": "Super spines",
+      "level": "1",
+      "position": {
+        "x": -188,
+        "y": -88
+      },
+      "width": 375,
+      "height": 175,
+      "backgroundColor": "#0ea5e9",
+      "backgroundOpacity": 9,
+      "borderColor": "#0ea5e9",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "light-dark(#195f80, #38a5d8)",
+      "labelPosition": "top-left",
+      "zIndex": -5
+    },
+    {
+      "id": "group-2",
+      "name": "Pod 1",
+      "level": "1",
+      "position": {
+        "x": -342,
+        "y": 102
+      },
+      "width": 325,
+      "height": 495,
+      "backgroundColor": "#0ea5e9",
+      "backgroundOpacity": 9,
+      "borderColor": "#0ea5e9",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "light-dark(#195f80, #38a5d8)",
+      "labelPosition": "top-left",
+      "zIndex": -5
+    },
+    {
+      "id": "group-3",
+      "name": "Pod 2",
+      "level": "1",
+      "position": {
+        "x": 18,
+        "y": 102
+      },
+      "width": 325,
+      "height": 495,
+      "backgroundColor": "#0ea5e9",
+      "backgroundOpacity": 9,
+      "borderColor": "#0ea5e9",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "light-dark(#195f80, #38a5d8)",
+      "labelPosition": "top-right",
+      "zIndex": -5
+    }
+  ],
+  "edgeAnnotations": [
+    {
+      "source": "leaf1",
+      "sourceEndpoint": "e1-1",
+      "target": "spine1",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "leaf1",
+      "sourceEndpoint": "e1-2",
+      "target": "spine2",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "leaf2",
+      "sourceEndpoint": "e1-1",
+      "target": "spine1",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "leaf2",
+      "sourceEndpoint": "e1-2",
+      "target": "spine2",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine1",
+      "sourceEndpoint": "e1-3",
+      "target": "superspine1",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine2",
+      "sourceEndpoint": "e1-3",
+      "target": "superspine2",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 15
+    },
+    {
+      "source": "leaf3",
+      "sourceEndpoint": "e1-1",
+      "target": "spine3",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "leaf3",
+      "sourceEndpoint": "e1-2",
+      "target": "spine4",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "leaf4",
+      "sourceEndpoint": "e1-1",
+      "target": "spine3",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "leaf4",
+      "sourceEndpoint": "e1-2",
+      "target": "spine4",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "spine3",
+      "sourceEndpoint": "e1-3",
+      "target": "superspine1",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 15
+    },
+    {
+      "source": "spine4",
+      "sourceEndpoint": "e1-3",
+      "target": "superspine2",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "client1",
+      "sourceEndpoint": "eth1",
+      "target": "leaf1",
+      "targetEndpoint": "e1-3",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "client2",
+      "sourceEndpoint": "eth1",
+      "target": "leaf2",
+      "targetEndpoint": "e1-3",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "client3",
+      "sourceEndpoint": "eth1",
+      "target": "leaf3",
+      "targetEndpoint": "e1-3",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "client4",
+      "sourceEndpoint": "eth1",
+      "target": "leaf4",
+      "targetEndpoint": "e1-3",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "on-select",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56
+  }
+}

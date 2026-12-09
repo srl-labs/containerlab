@@ -21,9 +21,7 @@ tags:
 [![Discord](https://img.shields.io/discord/860500297297821756?style=flat-square&label=discord&logo=discord&color=00c9ff&labelColor=bec8d2)](https://discord.gg/vAyddtaEV9)
 </p>
 
-With the growing number of containerized Network Operating Systems grows the demand to run them in user-defined lab topologies.
-
-Containerlab provides a CLI for orchestrating and managing container-based networking labs. It starts the containers, builds a virtual wiring between them to create lab topologies of users choice and manages labs lifecycle.
+Containerlab provides a CLI and GUI for orchestrating and managing container-based networking labs. It starts the containers, builds a virtual wiring between them to create lab topologies of users choice and manages labs lifecycle.
 </div>
 </section>
 
@@ -68,17 +66,30 @@ Containerlab provides a CLI for orchestrating and managing container-based netwo
 </section>
 
 <section class="clab-section" markdown>
-## Topology wiring
-
 Container orchestration tools like docker-compose are not a good fit for this purpose, as they do not allow a user to easily create connections between the containers which define a topology.
 
-<div class="clab-diagram" markdown>
-<div class="mxgraph" data-mxgraph="{&quot;page&quot;:0,&quot;zoom&quot;:2,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/index.md&quot;}"></div>
-</div>
+<figure class="clab-shot" markdown>
+-{{ clab_topology(file="lab-examples/clos02/clos02.clab.yml", annotations="docs/diagrams/clos02/clos02.clab.yml.annotations.json", title="5-stage Clos fabric", view="split", height=540, heading=True, footer=True, fit_padding=0.08) }}-
+<figcaption markdown>The [5-stage Clos fabric](lab-examples/min-5clos.md) lab example and its topology file. Select a node to find it in the YAML.</figcaption>
+</figure>
 </section>
 
 <section class="clab-section" markdown>
-## Common workflows
+## Containerlab GUI
+
+Labs can also be built and operated from a GUI. Draw a topology on a canvas, deploy it, and open a shell, the logs or a packet capture on any node. The GUI comes as a [VS Code extension](https://containerlab.app/install/vscode/), a [web app](https://containerlab.app/install/web/) and a [desktop app](https://containerlab.app/install/desktop/), and works on the same `*.clab.yml` files as the CLI.
+
+[:octicons-arrow-right-24: containerlab.app](https://containerlab.app/) &nbsp; [:octicons-arrow-right-24: Try it in the browser](https://containerlab.app/sandbox/)
+
+<figure class="clab-shot" markdown>
+![The SR Linux streaming telemetry lab running in the Containerlab GUI](images/gui/home-gui-light.webp){ .only-light width="2400" height="1260" loading=lazy data-gallery="gui-light" }![The SR Linux streaming telemetry lab running in the Containerlab GUI](images/gui/home-gui-dark.webp){ .only-dark width="2400" height="1260" loading=lazy data-gallery="gui-dark" }
+<figcaption markdown>The [SR Linux streaming telemetry lab](https://github.com/srl-labs/srl-telemetry-lab) running in the GUI.</figcaption>
+</figure>
+</section>
+
+<section class="clab-section" markdown>
+
+
 
 <div class="grid cards clab-card-grid" markdown>
 
@@ -90,13 +101,13 @@ Container orchestration tools like docker-compose are not a good fit for this pu
 
     [:octicons-arrow-right-24: Commands](cmd/deploy.md)
 
-- :material-monitor-dashboard:{ .lg .middle } __GUI__
+- :simple-wireshark:{ .lg .middle } __Packet capture__
 
     ---
 
-    VS Code extension, desktop application and web UI.
+    Capturing traffic on lab interfaces with Wireshark and Edgeshark.
 
-    [:octicons-arrow-right-24: GUI](manual/gui/index.md)
+    [:octicons-arrow-right-24: Packet capture](manual/wireshark.md)
 
 - :material-lan:{ .lg .middle } __Networking__
 
@@ -122,9 +133,10 @@ Container orchestration tools like docker-compose are not a good fit for this pu
 
 Containerlab focuses on the containerized Network Operating Systems which are typically used to test network features and designs. It can also launch traditional virtual machine based routers using [vrnetlab or boxen integration](manual/vrnetlab.md), and it can wire arbitrary linux containers into a lab.
 
-<div class="clab-diagram" markdown>
-<div class="mxgraph" data-mxgraph="{&quot;page&quot;:1,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/index.md&quot;}"></div>
-</div>
+<figure class="clab-shot clab-platforms" markdown>
+-{{ clab_topology(file="docs/diagrams/multivendor.clab.yml", annotations="docs/diagrams/multivendor.clab.yml.annotations.json", title="Multi-vendor lab", borderless=True, hover_cards=True, link_hover=True, pan=False, fit_padding=0.03) }}-
+<figcaption>A lab can mix all three. Hover a node to see its kind and image.</figcaption>
+</figure>
 
 <div class="grid cards clab-card-grid" markdown>
 
@@ -164,16 +176,7 @@ Containerlab focuses on the containerized Network Operating Systems which are ty
 </section>
 
 <section class="clab-section" markdown>
-## Overview video
 
-This short clip demonstrates containerlab features and explains its purpose:
-
-<div class="iframe-container">
-  <iframe type="text/html" src="https://www.youtube.com/embed/xdi7rwdJgkg" title="Containerlab overview" frameborder="0" allowfullscreen></iframe>
-</div>
-</section>
-
-<section class="clab-section" markdown>
 ## Use cases
 
 - __Labs and demos__  
@@ -182,6 +185,9 @@ This short clip demonstrates containerlab features and explains its purpose:
     Because of the containerlab's single-binary packaging and code-based lab definition files, CI systems can spin up containerlab topologies in a single command.
 - __Telemetry validation__  
     Containerlab labs can be used together with telemetry stacks to validate collection, transport and visualization workflows.
+
+> Check how community members use various Containerlab features in our [Community](./community.md) section.  
+> Have a cool use case that you want to be featured there? Chat with us in our Discord.
 
 ## Join us
 

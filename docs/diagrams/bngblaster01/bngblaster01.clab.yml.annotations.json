@@ -1,0 +1,69 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "bngblaster",
+      "position": {
+        "x": -28,
+        "y": -34
+      },
+      "icon": "server",
+      "iconColor": "#ec4899",
+      "box": {
+        "borderColor": "#ec4899",
+        "borderWidth": 1
+      }
+    }
+  ],
+  "freeTextAnnotations": [
+    {
+      "id": "text-1",
+      "text": "A10NSP interface: PPPoE server",
+      "position": {
+        "x": 108,
+        "y": -30
+      },
+      "width": 236,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "left",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-2",
+      "text": "Access interface: PPPoE clients",
+      "position": {
+        "x": 108,
+        "y": 10
+      },
+      "width": 236,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "left",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "bngblaster-platform",
+      "text": "BNG Blaster",
+      "position": {
+        "x": -100,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "show-all",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56
+  }
+}

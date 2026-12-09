@@ -1,3 +1,5 @@
+# Nokia SR Linux and HPE cRPD
+
 |                               |                                                                                    |
 | ----------------------------- | ---------------------------------------------------------------------------------- |
 | **Description**               | A Nokia SR Linux connected back-to-back with Juniper cRPD                          |
@@ -10,13 +12,14 @@
 ## Description
 A lab consists of an SR Linux node connected with Juniper cRPD via a point-to-point ethernet link. Both nodes are also connected with their management interfaces to the `clab` docker network.
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:0,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/srlcrpd01&quot;}"></div>
+-{{ clab_topology(file="lab-examples/srlcrpd01/srlcrpd01.clab.yml", annotations="docs/diagrams/srlcrpd01/srlcrpd01.clab.yml.annotations.json", title="SR Linux and cRPD lab and its management network", height=590, fit_padding=0.17) }}-
 
 ## Use cases
 This lab allows users to launch basic interoperability scenarios between Nokia SR Linux and Juniper cRPD network operating systems.
 
 ### OSPF
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:2,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/srlcrpd01&quot;}"></div>
+
+-{{ clab_topology(file="lab-examples/srlcrpd01/srlcrpd01.clab.yml", annotations="docs/diagrams/srlcrpd01/srlcrpd01.clab.yml.ospf.annotations.json", title="OSPF between SR Linux and cRPD", height=340, fit_padding=0.26) }}-
 
 #### Configuration
 Once the lab is deployed with containerlab, use the following configuration instructions to make interfaces configuration and enable OSPF on both nodes.
@@ -93,7 +96,8 @@ After the configuration is done on both nodes, verify the control plane by check
     ```
 
 ### IS-IS
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:1,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/srlcrpd01&quot;}"></div>
+
+-{{ clab_topology(file="lab-examples/srlcrpd01/srlcrpd01.clab.yml", annotations="docs/diagrams/srlcrpd01/srlcrpd01.clab.yml.isis.annotations.json", title="IS-IS between SR Linux and cRPD", height=340, fit_padding=0.26) }}-
 
 #### Configuration
 Once the lab is deployed with containerlab, use the following configuration instructions to make interfaces configuration and enable IS-IS on both nodes.

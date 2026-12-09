@@ -1,0 +1,176 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "srl",
+      "position": {
+        "x": -238,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      },
+      "groupId": "group-1"
+    },
+    {
+      "id": "frr",
+      "position": {
+        "x": 182,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#f97316",
+      "box": {
+        "borderColor": "#f97316",
+        "borderWidth": 1
+      },
+      "groupId": "group-1"
+    }
+  ],
+  "groupStyleAnnotations": [
+    {
+      "id": "group-1",
+      "name": "AS 65001",
+      "level": "1",
+      "position": {
+        "x": -306,
+        "y": -120
+      },
+      "width": 611,
+      "height": 239,
+      "backgroundColor": "#0ea5e9",
+      "backgroundOpacity": 9,
+      "borderColor": "#0ea5e9",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "light-dark(#195f80, #38a5d8)",
+      "labelPosition": "top-left",
+      "zIndex": -5
+    }
+  ],
+  "freeTextAnnotations": [
+    {
+      "id": "text-1",
+      "text": "192.168.1.0/24",
+      "position": {
+        "x": -110,
+        "y": -38
+      },
+      "width": 220,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-2",
+      "text": ".1",
+      "position": {
+        "x": -129,
+        "y": 8
+      },
+      "width": 40,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-3",
+      "text": ".2",
+      "position": {
+        "x": 89,
+        "y": 8
+      },
+      "width": 40,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-4",
+      "text": "lo0.0: 10.10.10.1",
+      "position": {
+        "x": -320,
+        "y": -88
+      },
+      "width": 220,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-5",
+      "text": "lo: 10.10.10.2",
+      "position": {
+        "x": 100,
+        "y": -88
+      },
+      "width": 220,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "srl-platform",
+      "text": "Nokia SR Linux",
+      "position": {
+        "x": -310,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "frr-platform",
+      "text": "FRRouting",
+      "position": {
+        "x": 110,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    }
+  ],
+  "edgeAnnotations": [
+    {
+      "source": "srl",
+      "sourceEndpoint": "e1-1",
+      "target": "frr",
+      "targetEndpoint": "eth1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "show-all",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56
+  }
+}

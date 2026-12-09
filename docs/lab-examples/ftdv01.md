@@ -1,3 +1,5 @@
+# Cisco FTDv
+
 |                               |                                                                                 |
 | ----------------------------- | ------------------------------------------------------------------------------- |
 | **Description**               | A Cisco FTDv connected to two Alpine Linux Hosts                                |
@@ -11,9 +13,7 @@
 
 This lab consists of one Cisco FTDv firewall connected to two Alpine Linux nodes.
 
-```
-client1<---->FTDv<---->client2
-```
+-{{ clab_topology(file="lab-examples/ftdv01/ftdv01.yml", annotations="docs/diagrams/ftdv01/ftdv01.yml.annotations.json", title="Cisco FTDv between two Linux clients", height=240, fit_padding=0.4) }}-
 
 ## Configuration
 

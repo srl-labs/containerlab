@@ -1,3 +1,5 @@
+# FRR
+
 |                               |                                                                      |
 | ----------------------------- | -------------------------------------------------------------------- |
 | **Description**               | A 3-node ring of FRR routers with OSPF IGP                           |
@@ -10,6 +12,8 @@
 ## Description
 
 This lab example consists of three FRR routers connected in a ring topology, running OSPF between them. Each router has one PC connected to it, reachable over static routes.
+
+-{{ clab_topology(file="lab-examples/frr01/frr01.clab.yml", annotations="docs/diagrams/frr01/frr01.clab.yml.annotations.json", title="Ring of three FRR routers running OSPF, with a PC at each router", height=560, fit_padding=0.17) }}-
 
 Earlier versions of this lab used FRR containers with the `linux` kind and explicit configuration bind mounts. This version adapts that work to the native `frr` kind, making FRR a first-class citizen with managed configuration and daemon selection.
 

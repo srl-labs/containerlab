@@ -1,3 +1,5 @@
+# Nokia SR Linux and Juniper cJunosEvolved
+
 |                               |                                                                                          |
 | ----------------------------- | ---------------------------------------------------------------------------------------- |
 | **Description**               | A Nokia SR Linux connected back-to-back with Juniper cJunosEvolved                       |
@@ -10,6 +12,8 @@
 ## Description
 
 A lab consists of an SR Linux node connected with Juniper vJunosEvolved via three point-to-point ethernet links. Both nodes are also connected with their management interfaces to the `clab` docker network.
+
+-{{ clab_topology(file="lab-examples/srlcjunosevo/srlcjunosevo.clab.yml", annotations="docs/diagrams/srlcjunosevo/srlcjunosevo.clab.yml.annotations.json", title="SR Linux and cJunosEvolved lab", height=240, fit_padding=0.45) }}-
 
 ## Use cases
 

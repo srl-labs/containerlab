@@ -1,3 +1,5 @@
+# Nokia SR Linux and Juniper vJunos-switch
+
 |                               |                                                                                          |
 | ----------------------------- | ---------------------------------------------------------------------------------------- |
 | **Description**               | A Nokia SR Linux connected back-to-back with Juniper vJunos-switch                                       |
@@ -10,6 +12,8 @@
 ## Description
 
 A lab consists of an SR Linux node connected with Juniper vJunos-switch via three point-to-point ethernet links. Both nodes are also connected with their management interfaces to the `clab` docker network.
+
+-{{ clab_topology(file="lab-examples/srlvjunos01/srlvjunos01.clab.yml", annotations="docs/diagrams/srlvjunos01/srlvjunos01.clab.yml.annotations.json", title="SR Linux and vJunos-switch lab", height=240, fit_padding=0.45) }}-
 
 ## Use cases
 

@@ -1,3 +1,5 @@
+# 5-stage Clos fabric
+
 |                               |                                                                      |
 | ----------------------------- | -------------------------------------------------------------------- |
 | **Description**               | A 5-stage CLOS topology based on Nokia SR Linux                      |
@@ -10,7 +12,9 @@
 
 This labs provides a lightweight folded 5-stage CLOS fabric with Super Spine level bridging two PODs.
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:7,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/containerlab.drawio&quot;}"></div>
+-{{ clab_topology(file="lab-examples/clos02/clos02.clab.yml", annotations="docs/diagrams/clos02/clos02.clab.yml.interfaces.annotations.json", title="5-stage Clos fabric: two super spines above two pods", height=700, fit_padding=0.13) }}-
+
+Select a link in the diagram to see the names of its interfaces.
 
 The topology is additionally equipped with the Linux containers connected to leaves to facilitate use cases which require access side emulation.
 

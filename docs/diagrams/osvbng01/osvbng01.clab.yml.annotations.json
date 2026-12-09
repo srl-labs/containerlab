@@ -1,0 +1,263 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "subscribers",
+      "position": {
+        "x": -348,
+        "y": -34
+      },
+      "icon": "server",
+      "iconColor": "#ec4899",
+      "box": {
+        "borderColor": "#ec4899",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "bng1",
+      "position": {
+        "x": -28,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#a855f7",
+      "box": {
+        "borderColor": "#a855f7",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "corerouter1",
+      "position": {
+        "x": 292,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#f97316",
+      "box": {
+        "borderColor": "#f97316",
+        "borderWidth": 1
+      }
+    }
+  ],
+  "freeTextAnnotations": [
+    {
+      "id": "text-1",
+      "text": "BNG Blaster",
+      "position": {
+        "x": -375,
+        "y": 52
+      },
+      "width": 110,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-2",
+      "text": "osvbng",
+      "position": {
+        "x": -55,
+        "y": 52
+      },
+      "width": 110,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-3",
+      "text": "FRRouting",
+      "position": {
+        "x": 265,
+        "y": 52
+      },
+      "width": 110,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-4",
+      "text": "Access",
+      "position": {
+        "x": -195,
+        "y": -56
+      },
+      "width": 70,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-5",
+      "text": "QinQ IPoE, DHCPv4/DHCPv6",
+      "position": {
+        "x": -255,
+        "y": -37
+      },
+      "width": 190,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-6",
+      "text": "Core",
+      "position": {
+        "x": 130,
+        "y": -56
+      },
+      "width": 60,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-7",
+      "text": "OSPF/OSPFv3",
+      "position": {
+        "x": 110,
+        "y": -37
+      },
+      "width": 100,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-8",
+      "text": "10.0.0.0/24",
+      "position": {
+        "x": 115,
+        "y": 8
+      },
+      "width": 90,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-9",
+      "text": ".1",
+      "position": {
+        "x": 52,
+        "y": 8
+      },
+      "width": 34,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-10",
+      "text": ".2",
+      "position": {
+        "x": 234,
+        "y": 8
+      },
+      "width": 34,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-11",
+      "text": "2001:db8:c0:e::/64",
+      "position": {
+        "x": 89,
+        "y": 26
+      },
+      "width": 142,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-12",
+      "text": "::1",
+      "position": {
+        "x": 52,
+        "y": 26
+      },
+      "width": 34,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-13",
+      "text": "::2",
+      "position": {
+        "x": 234,
+        "y": 26
+      },
+      "width": 34,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    }
+  ],
+  "edgeAnnotations": [
+    {
+      "source": "subscribers",
+      "sourceEndpoint": "eth1",
+      "target": "bng1",
+      "targetEndpoint": "eth1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "bng1",
+      "sourceEndpoint": "eth2",
+      "target": "corerouter1",
+      "targetEndpoint": "eth1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "show-all",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56
+  }
+}
