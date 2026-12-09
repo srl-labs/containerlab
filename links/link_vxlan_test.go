@@ -160,6 +160,12 @@ func TestVxlanParamsOfMatchesDeployedInterface(t *testing.T) {
 		t.Fatalf("params = %+v, want %+v", live, want)
 	}
 
+	want6 := VxlanParams{VNI: 7, Remote: net.ParseIP("2001:db8::1")}
+	live6 := vxlanParamsOf(&netlink.Vxlan{VxlanId: 7, Group: net.ParseIP("2001:db8::1")})
+	if !live6.Equal(want6) {
+		t.Fatalf("params = %+v, want %+v", live6, want6)
+	}
+
 	changes := map[string]func(*VxlanParams){
 		"vni":      func(p *VxlanParams) { p.VNI = 8 },
 		"remote":   func(p *VxlanParams) { p.Remote = net.ParseIP("192.0.2.2") },
