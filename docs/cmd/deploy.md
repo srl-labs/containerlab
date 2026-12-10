@@ -134,6 +134,15 @@ Only a subset of topology changes can be reconciled:
 - existing node definition reconciliation is limited to fields captured in the state file
 - existing link parameter/type changes with the same runtime interface names are not applied in
   place; use `redeploy` for those changes
+- a running lab is identified by its name, so deploy refuses to reconcile a lab whose nodes were
+  deployed with another lab directory, e.g. from a different topology file that uses the same
+  `name`; destroy that lab first or use a different lab name. `--reconfigure` does not resolve
+  such a name conflict, see [reconfigure](#reconfigure). A lab moved to another directory
+  together with its lab directory is still reconciled from the new location.
+- a lab whose lab directory changed while the previous one still exists, e.g. after setting
+  another [`CLAB_LABDIR_BASE`](#clab_labdir_base), is not reconciled, because its state file is
+  in the previous lab directory; deploy it with the previous lab directory or use
+  `--reconfigure` to destroy and redeploy it with the new one
 
 Containerlab discovers existing links from live interfaces that carry its ownership marker and
 persists a `.state.clab.yaml` file under the lab directory after deployment or reconciliation. The
@@ -234,6 +243,12 @@ Refer to the [configuration artifacts](../manual/conf-artifacts.md) page to get 
 Management network overrides (`--network`, `--ipv4-subnet` and `--ipv6-subnet`) require a fresh
 deployment. They are rejected when an existing lab is reconciled; use `--reconfigure` to apply
 them by destroying and redeploying the lab.
+
+Reconfigure destroys the nodes defined in the topology file it is given. It therefore does not
+replace a lab that another topology file deployed with the same `name`: when that lab has
+running nodes that are not part of the given topology, the deployment is refused before any
+node is destroyed. Destroy that lab first, e.g. with `containerlab destroy --name <lab name>`,
+or use a different lab name.
 
 #### dry-run
 

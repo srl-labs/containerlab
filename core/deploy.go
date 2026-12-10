@@ -59,6 +59,10 @@ func (c *CLab) Deploy(
 			)
 		}
 
+		if err := c.checkReconfigureLabDir(ctx); err != nil {
+			return nil, err
+		}
+
 		containers, err := c.deploy(ctx, options)
 		if err != nil {
 			return nil, err
