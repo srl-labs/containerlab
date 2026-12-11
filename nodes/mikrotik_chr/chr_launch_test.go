@@ -6,7 +6,9 @@ package mikrotik_chr
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -258,4 +260,182 @@ func TestCheckNICIndex(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestFollowCarrier runs follow_carrier against a fake /sys/class/net with qmp, nap
+// and log stubbed. The fake ports are:
+//   - eth1 missing
+//   - eth2 present but not in br2
+//   - eth3 bridged and down
+//   - eth4 and eth5 bridged and up
+func TestFollowCarrier(t *testing.T) {
+	setLink := func(i int, up bool) string {
+		return fmt.Sprintf(`{"execute":"set_link","arguments":{"name":"d%d","up":%t}}`, i, up)
+	}
+	changes := []string{setLink(1, false), setLink(2, false), setLink(3, false), setLink(5, true)}
+	retried := []string{setLink(1, false), setLink(2, false), setLink(3, true), setLink(5, true)}
+	changed := "eth1 missing: RouterOS ether2 link down, eth2 unbridged: RouterOS ether3 link down, " +
+		"eth3 down: RouterOS ether4 link down, eth5 up: RouterOS ether6 link up"
+
+	tests := map[string]struct {
+		before   string // link state the launcher last set, per data NIC
+		after    string
+		failures int // QMP sessions that return one reply too few
+		sessions [][]string
+		logs     []string
+	}{
+		"changes-in-one-session": {
+			before:   " up up up up down",
+			after:    " down down down up up",
+			sessions: [][]string{changes},
+			logs:     []string{"link " + changed},
+		},
+		"unconfirmed-session-is-retried": {
+			before:   " up up up up down",
+			after:    " down down up up up",
+			failures: 2,
+			sessions: [][]string{changes, retried, retried},
+			logs: []string{"QMP set_link not confirmed, retrying carrier updates: " + changed,
+				"link " + strings.Replace(changed, "eth3 down: RouterOS ether4 link down", "eth3 up: RouterOS ether4 link up", 1)},
+		},
+		"no-change-no-session": {
+			before: " down down down up up",
+			after:  " down down down up up",
+		},
+	}
+
+	sysnet := t.TempDir()
+	for _, dir := range []string{
+		"eth2", "eth3", "br3/brif/eth3", "eth4", "br4/brif/eth4", "eth5", "br5/brif/eth5",
+	} {
+		if err := os.MkdirAll(filepath.Join(sysnet, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for port, state := range map[string]string{"eth3": "down", "eth4": "up", "eth5": "up"} {
+		if err := os.WriteFile(filepath.Join(sysnet, port, "operstate"), []byte(state+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A lost reply may hide a successful set_link. Restore eth3 carrier after
+	// the first failure so the watcher must reapply the previously cached up state.
+	stubs := `
+qmp() {
+    printf '%s\n' "$@" --- >>"$WORK/sessions"
+    _n=$(( $(cat "$WORK/count" 2>/dev/null || echo 0) + 1 ))
+    echo "$_n" >"$WORK/count"
+    _r=$(( $# + 1 )); [ "$_n" -le "$FAILURES" ] && _r=$#
+    if [ "$_n" -eq 1 ] && [ "$FAILURES" -gt 0 ]; then echo up >"$SYSNET/eth3/operstate"; fi
+    while [ "$_r" -gt 0 ]; do echo '{"return": {}}'; _r=$((_r - 1)); done
+}
+nap() { :; }
+sleep() { :; }
+log() { echo "$*" >>"$WORK/log"; }
+SYSNET="$1"; WORK="$2"; FAILURES="$3"; _set="$4"; QEMU_PID=$$
+REPLUG_MARKER="$WORK/replug"; _qmp_warned=false
+[ "$FAILURES" -eq 0 ] || trap 'echo down >"$SYSNET/eth3/operstate"' EXIT
+for pass in 1 2 3; do follow_carrier; done
+echo "$_set"
+`
+	fn := launcherFunction(t, "follow_carrier")
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			work := t.TempDir()
+			cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", fn+stubs,
+				"chr-launch-test", sysnet, work, fmt.Sprint(tc.failures), tc.before)
+			cmd.Env = []string{"PATH=/usr/bin:/bin"}
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("follow_carrier failed: %v\n%s", err, out)
+			}
+
+			if diff := cmp.Diff(tc.after, strings.TrimRight(string(out), "\n")); diff != "" {
+				t.Errorf("link state after follow_carrier (-want +got):\n%s", diff)
+			}
+			var sessions [][]string
+			for _, s := range strings.Split(readFile(t, filepath.Join(work, "sessions")), "---\n") {
+				if s != "" {
+					sessions = append(sessions, strings.Fields(s))
+				}
+			}
+			if diff := cmp.Diff(tc.sessions, sessions); diff != "" {
+				t.Errorf("QMP sessions (-want +got):\n%s", diff)
+			}
+			var logs []string
+			if l := readFile(t, filepath.Join(work, "log")); l != "" {
+				logs = strings.Split(strings.TrimRight(l, "\n"), "\n")
+			}
+			if diff := cmp.Diff(tc.logs, logs); diff != "" {
+				t.Errorf("launcher log (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestReplugNIC(t *testing.T) {
+	var functions strings.Builder
+	for _, name := range []string{"qmp", "nic_limit", "ether_names",
+		"qmp_nic_present", "replug_nic", "check_data_nics", "follow_carrier"} {
+		functions.WriteString(launcherFunction(t, name))
+	}
+	const script = `
+exec 3>&2 4<&0
+timeout() {
+    IFS= read -r _; IFS= read -r command
+    IFS='|' read -r expected reply <&4 || expected=unexpected
+    case "$command" in *"$expected"*) ;; *) echo "expected $expected, got $command" >&3; return 1 ;; esac
+    [ -z "${nic_deadline:-}" ] || [ "$1" -le "$((nic_deadline - now))" ] || echo "timeout exceeds deadline" >&3
+    printf '%b\n' "$reply"
+}
+date() { echo "$now"; }
+sleep() { now=$((now + $1)); if [ "$now" -eq 9 ]; then now=179; fi; }
+ros_macs() { :; }
+missing_nics() { echo "1 2"; }
+data_nic_device() { echo "virtio-net-pci,id=nic$1"; }
+nic_mac() { :; }
+nap() { :; }
+log() { :; }
+QMP_PORT=5001; max=2; PCI_BRIDGES=1; now=0; QEMU_PID=$$
+REPLUG_MARKER="$1/replug"; SYSNET="$1"; _set=" down"; _qmp_warned=false
+mkdir -p "$SYSNET/eth1" "$SYSNET/br1/brif/eth1"
+echo down >"$SYSNET/eth1/operstate"
+if check_data_nics || [ -e "$REPLUG_MARKER.1" ]; then exit 1; fi
+nic_deadline=$((now + 10))
+replug_nic 1 || exit 1
+unset nic_deadline
+follow_carrier
+if IFS= read -r unused <&4; then exit 1; fi
+`
+	// The first sweep runs out of time on nic1. On the next attempt even a
+	// lost add reply must lead to carrier down once the new NIC is observed.
+	const replies = `device_del|{"return": {}}\n{"return": {}}
+qom-list|
+qom-list|{"return": {}}
+device_del|
+qom-list|{"return": {}}\n{"return": [{"name": "nic1"}]}
+device_del|{"return": {}}\n{"return": {}}
+qom-list|{"return": {}}\n{"return": [{"name": "nic11"}]}
+device_add|
+qom-list|{"return": {}}
+qom-list|{"return": {}}\n{"return": [{"name": "nic1"}]}
+"name":"d1","up":false|{"return": {}}\n{"return": {}}
+`
+	cmd := exec.CommandContext(t.Context(), "/bin/sh", "-uc", functions.String()+script, "chr-launch-test", t.TempDir())
+	cmd.Stdin = strings.NewReader(replies)
+	if out, err := cmd.CombinedOutput(); err != nil || len(out) != 0 {
+		t.Fatalf("re-plug failed: %v\n%s", err, out)
+	}
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return ""
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
