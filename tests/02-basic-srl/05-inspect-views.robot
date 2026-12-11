@@ -36,3 +36,9 @@ Inspect with details flag lists every container
 
 Logical SR Linux node carries the holder management address
     Logical Node Should Carry Holder Address    srl    srl-netns
+
+Inspect shows the network namespace of the SR Linux node
+    Inspect Should Show Netns    srl    srl-netns
+
+Inspect shows the network namespace only with the wide flag
+    Inspect Should Not Show Netns Without Wide Flag

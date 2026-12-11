@@ -147,10 +147,7 @@ func inspectFn(cobraCmd *cobra.Command, o *Options) error {
 		case clabconstants.FormatJSON:
 			fmt.Println("{}")
 		case clabconstants.FormatCSV:
-			fmt.Println(
-				"lab_name,labPath,absLabPath,name,container_id,image,kind,state,status," +
-					"ipv4_address,ipv6_address,owner",
-			)
+			fmt.Println(csvHeader(o))
 		default: // Table format
 			log.Info("no containers found")
 		}
@@ -217,6 +214,8 @@ func listContainers(
 			}
 		}
 	}
+
+	resolveNetworkModes(containers)
 
 	// --details always describes every container of a lab.
 	if o.Inspect.Containers || o.Inspect.Details {
@@ -322,6 +321,10 @@ func toTableData(contDetails []clabtypes.ContainerDetails, o *Options) []tableWr
 				fmt.Sprintf("%s\n%s",
 					ipWithoutPrefix(d.IPv4Address),
 					ipWithoutPrefix(d.IPv6Address)))
+		}
+
+		if o.Inspect.Wide {
+			tabRow = append(tabRow, netnsCell(d))
 		}
 
 		tabData = append(tabData, tabRow)
@@ -448,6 +451,10 @@ func printContainerInspectTable(contDetails []clabtypes.ContainerDetails, o *Opt
 		headerBase = slices.Insert(headerBase, 0, "Owner")
 	}
 
+	if o.Inspect.Wide {
+		headerBase = append(headerBase, "Netns")
+	}
+
 	var header tableWriter.Row
 
 	var colConfigs []tableWriter.ColumnConfig
@@ -491,26 +498,46 @@ func printContainerInspectTable(contDetails []clabtypes.ContainerDetails, o *Opt
 	table.Render()
 }
 
-func printContainerInspectCSV(contDetails []clabtypes.ContainerDetails) {
-	csv := "lab_name,labPath,absLabPath,name,container_id,image,kind,state," +
-		"status,ipv4_address,ipv6_address,owner\n"
-	for idx := range contDetails {
-		csv += fmt.Sprintf("%v,%v,%v,%v,%v,%v,%v,%v,%v,%v,%v,%v\n",
-			contDetails[idx].LabName,
-			contDetails[idx].LabPath,
-			contDetails[idx].AbsLabPath,
-			contDetails[idx].Name,
-			contDetails[idx].ContainerID,
-			contDetails[idx].Image,
-			contDetails[idx].Kind,
-			contDetails[idx].State,
-			contDetails[idx].Status,
-			contDetails[idx].IPv4Address,
-			contDetails[idx].IPv6Address,
-			contDetails[idx].Owner)
+// csvHeader returns the header of the csv output. The netns column is a wide column.
+func csvHeader(o *Options) string {
+	header := "lab_name,labPath,absLabPath,name,container_id,image,kind,state,status," +
+		"ipv4_address,ipv6_address,owner"
+	if o.Inspect.Wide {
+		header += ",netns"
 	}
 
-	fmt.Print(csv)
+	return header
+}
+
+func printContainerInspectCSV(contDetails []clabtypes.ContainerDetails, o *Options) {
+	var csv strings.Builder
+
+	csv.WriteString(csvHeader(o) + "\n")
+
+	for idx := range contDetails {
+		d := &contDetails[idx]
+		fmt.Fprintf(&csv, "%v,%v,%v,%v,%v,%v,%v,%v,%v,%v,%v,%v",
+			d.LabName,
+			d.LabPath,
+			d.AbsLabPath,
+			d.Name,
+			d.ContainerID,
+			d.Image,
+			d.Kind,
+			d.State,
+			d.Status,
+			d.IPv4Address,
+			d.IPv6Address,
+			d.Owner)
+
+		if o.Inspect.Wide {
+			fmt.Fprintf(&csv, ",%v", d.Netns)
+		}
+
+		csv.WriteString("\n")
+	}
+
+	fmt.Print(csv.String())
 }
 
 // PrintContainerInspect handles non-details output (table or grouped JSON summary).
@@ -518,6 +545,8 @@ func PrintContainerInspect(containers []clabruntime.GenericContainer, o *Options
 	contDetails := make([]clabtypes.ContainerDetails, 0, len(containers))
 
 	// Gather summary details of each container
+	netnsOwners := netnsOwnerNames(containers)
+
 	for idx := range containers {
 		absPath := containers[idx].Labels[clabconstants.TopoFile]
 
@@ -554,6 +583,8 @@ func PrintContainerInspect(containers []clabruntime.GenericContainer, o *Options
 			cdet.Name = containers[idx].Names[0]
 		}
 
+		cdet.Netns = netnsOf(&containers[idx], netnsOwners)
+
 		if group, ok := containers[idx].Labels[clabconstants.NodeGroup]; ok {
 			cdet.Group = group
 		}
@@ -587,12 +618,108 @@ func PrintContainerInspect(containers []clabruntime.GenericContainer, o *Options
 	case "table":
 		printContainerInspectTable(contDetails, o)
 	case "csv":
-		printContainerInspectCSV(contDetails)
+		printContainerInspectCSV(contDetails, o)
 	default:
 		return fmt.Errorf("internal error: unhandled format %q", o.Inspect.Format)
 	}
 
 	return nil
+}
+
+const (
+	containerNetworkModePrefix = "container:"
+	// nsNetworkModePrefix is the podman network mode of a container that joins the network
+	// namespace at a path.
+	nsNetworkModePrefix = "ns:"
+	// containerIDLen is the length of a full container ID, shortIDLen of its display form.
+	containerIDLen = 64
+	shortIDLen     = 12
+)
+
+// resolveNetworkModes replaces the container ID in the "container:<id>" network mode of the
+// containers with the name of that container, when it is among the containers or the known
+// containers.
+func resolveNetworkModes(
+	containers []clabruntime.GenericContainer,
+	known ...clabruntime.GenericContainer,
+) {
+	names := make(map[string]string, len(containers)+len(known))
+
+	for _, ctr := range slices.Concat(containers, known) {
+		if len(ctr.Names) == 0 {
+			continue
+		}
+
+		names[ctr.ID] = ctr.Names[0]
+		names[ctr.ShortID] = ctr.Names[0]
+	}
+
+	for idx := range containers {
+		ref, ok := strings.CutPrefix(containers[idx].NetworkMode, containerNetworkModePrefix)
+		if !ok {
+			continue
+		}
+
+		switch name, ok := names[ref]; {
+		case ok:
+			containers[idx].NetworkMode = containerNetworkModePrefix + name
+		case len(ref) == containerIDLen:
+			// a container that is not listed, such as an external one.
+			containers[idx].NetworkMode = containerNetworkModePrefix + ref[:shortIDLen]
+		}
+	}
+}
+
+// netnsOwnerNames returns the names of the containers whose network namespace is joined by
+// other containers.
+func netnsOwnerNames(containers []clabruntime.GenericContainer) map[string]bool {
+	owners := make(map[string]bool)
+
+	for idx := range containers {
+		if ref, ok := strings.CutPrefix(
+			containers[idx].NetworkMode, containerNetworkModePrefix,
+		); ok {
+			owners[ref] = true
+		}
+	}
+
+	return owners
+}
+
+// netnsOf returns where the network namespace of a container comes from: the container or the
+// path it joins, its own name when other containers join it, "host" or "none". It is empty when
+// the container has a network namespace of its own that no other container joins.
+func netnsOf(ctr *clabruntime.GenericContainer, owners map[string]bool) string {
+	if ref, ok := strings.CutPrefix(ctr.NetworkMode, containerNetworkModePrefix); ok {
+		return ref
+	}
+
+	if path, ok := strings.CutPrefix(ctr.NetworkMode, nsNetworkModePrefix); ok {
+		return path
+	}
+
+	switch ctr.NetworkMode {
+	case "host", "none":
+		return ctr.NetworkMode
+	}
+
+	if len(ctr.Names) > 0 && owners[ctr.Names[0]] {
+		return ctr.Names[0]
+	}
+
+	return ""
+}
+
+// netnsCell formats the network namespace of a container for the table view.
+func netnsCell(d *clabtypes.ContainerDetails) string {
+	switch d.Netns {
+	case "":
+		return "-"
+	case d.Name:
+		return d.Netns + " (holder)"
+	default:
+		return d.Netns
+	}
 }
 
 // parseStatus extracts a simpler status string, focusing on health states.
