@@ -4,8 +4,6 @@ Library             String
 Resource            ../common.robot
 Resource            ../srsim.robot
 
-Suite Setup         Skip If    '${26_10_TESTS}'.lower() != 'true'
-...                 SR-SIM 26.10 is required; enable with --variable 26_10_TESTS:true
 Suite Teardown      Destroy SR-SIM Lab    ${CURDIR}/${lab-file-name}    ${runtime}
 
 
@@ -13,7 +11,6 @@ Suite Teardown      Destroy SR-SIM Lab    ${CURDIR}/${lab-file-name}    ${runtim
 ${lab-name}         srsim-new-chassis
 ${lab-file-name}    14-srsim-new-chassis.clab.yml
 ${runtime}          docker
-${26_10_TESTS}      false
 ${gnmic_image}      ghcr.io/openconfig/gnmic:0.42.1
 ${gnmic_flags}      --username admin --password NokiaSros1! --values-only --insecure
 

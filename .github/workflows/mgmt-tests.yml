@@ -20,7 +20,7 @@ jobs:
     env:
       AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET }}
-      SRSIM_IMAGE_TAG: 26.7.R1
+      SRSIM_IMAGE_TAG: 26.10.R1
     strategy:
       fail-fast: false
       matrix:
