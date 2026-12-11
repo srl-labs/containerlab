@@ -11,6 +11,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/containernetworking/plugins/pkg/ns"
+	clabconstants "github.com/srl-labs/containerlab/constants"
 	clabexec "github.com/srl-labs/containerlab/exec"
 	clablinks "github.com/srl-labs/containerlab/links"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
@@ -23,7 +24,10 @@ import (
 	"github.com/vishvananda/netlink"
 )
 
-var kindNames = []string{"bridge"}
+// KindName is the name of the bridge kind.
+const KindName = "bridge"
+
+var kindNames = []string{KindName}
 
 // bridgeNodeSep is a separator used in the bridge name to distinguish
 // bridges attached to different namespaces in the topology.
@@ -37,12 +41,28 @@ const (
 // Register registers the node in the NodeRegistry.
 func Register(r *clabnodes.NodeRegistry) {
 	generateNodeAttributes := clabnodes.NewGenerateNodeAttributes(generateable, generateIfFormat)
-	nrea := clabnodes.NewNodeRegistryEntryAttributes(nil, generateNodeAttributes, nil)
+	nrea := clabnodes.NewNodeRegistryEntryAttributes(nil, generateNodeAttributes, nil).
+		WithKindSpecificConfig(kindSpecificConfig)
 
 	r.Register(kindNames, func() clabnodes.Node {
 		return new(bridge)
 	}, nrea)
 }
+
+// KindSpecificConfig is the bridge kind-specific config, set as keys on the node definition.
+type KindSpecificConfig struct {
+	// L2Transparency lets the bridge ports forward layer 2 control frames, such as STP, LACP,
+	// LLDP and 802.1X. Defaults to true.
+	L2Transparency bool `yaml:"l2-transparency" json:"l2-transparency"`
+}
+
+// SetDefaults implements clabnodes.KindSpecificConfigDefaulter.
+func (c *KindSpecificConfig) SetDefaults() { c.L2Transparency = true }
+
+var kindSpecificConfig clabnodes.KindSpecificConfigSpec[KindSpecificConfig]
+
+// kindSpecificCfg returns the kind-specific config of the bridge.
+func (b *bridge) kindSpecificCfg() *KindSpecificConfig { return kindSpecificConfig.Of(b.Cfg) }
 
 type bridge struct {
 	clabnodes.DefaultNode
@@ -85,46 +105,85 @@ func (n *bridge) Deploy(ctx context.Context, dp *clabnodes.DeployParams) error {
 	// store nodes map for later use
 	n.nodesMap = dp.Nodes
 
-	// if the NetworkMode is set, then the bridge is setup within a namespace, so it must be
-	// created.
-	if n.Config().NetworkMode != "" {
-		cntName, err := clabutils.ContainerNameFromNetworkMode(n.Config().NetworkMode)
-		if err != nil {
-			return err
+	var err error
+	if n.containerNs != "" {
+		holder, ok := dp.Nodes[n.containerNs]
+		if !ok {
+			return fmt.Errorf("unable to find node %s", n.containerNs)
 		}
-		err = dp.Nodes[cntName].ExecFunction(ctx, func(nn ns.NetNS) error {
-			// add the bridge
-			err := netlink.LinkAdd(&netlink.Bridge{
-				LinkAttrs: netlink.LinkAttrs{
-					Name: n.nameWithoutSeparatorSuffix(),
-				},
-			})
-			if err != nil {
-				return err
-			}
-			// retrieve link ref
-			netlinkLink, err := netlink.LinkByName(n.nameWithoutSeparatorSuffix())
-			if err != nil {
-				return err
-			}
-			// bring the link up
-			err = netlink.LinkSetUp(netlinkLink)
-			if err != nil {
-				return err
-			}
-			return nil
-		})
-		if err != nil {
-			return err
-		}
+		err = ensureNamespacedBridge(ctx, holder, n.nameWithoutSeparatorSuffix())
+	} else {
+		err = ensureHostBridge(
+			ctx,
+			n.nameWithoutSeparatorSuffix(),
+			n.Cfg.Labels[clabconstants.Containerlab],
+		)
 	}
+	if err != nil {
+		return err
+	}
+
 	n.SetState(clabnodesstate.Deployed)
 	return nil
 }
 
+// SetTopologyNodes gives a bridge in the namespace of a container access to the container before
+// the bridge is deployed, e.g. when apply inspects a running lab.
+func (n *bridge) SetTopologyNodes(nodes map[string]clabnodes.Node) {
+	n.nodesMap = nodes
+}
+
+// GetContainerStatus returns the status of the container whose namespace has the bridge. A host
+// bridge has no container.
+func (n *bridge) GetContainerStatus(ctx context.Context) clabruntime.ContainerStatus {
+	if n.containerNs == "" {
+		return n.DefaultNode.GetContainerStatus(ctx)
+	}
+	holder, ok := n.nodesMap[n.containerNs]
+	if !ok {
+		return clabruntime.NotFound
+	}
+
+	return holder.GetContainerStatus(ctx)
+}
+
+// LinkApplyMode is live: ports are attached to and detached from a running bridge.
+func (*bridge) LinkApplyMode(context.Context) clabnodes.LinkApplyMode {
+	return clabnodes.LinkApplyModeLive
+}
+
+// ParkEndpoints is a noop: the ports of a bridge in the namespace of a container are parked
+// with the interfaces of the container when apply recreates it.
+func (*bridge) ParkEndpoints(context.Context) error { return nil }
+
+// RestoreEndpoints is a noop, the container restores the ports of the bridge with its
+// interfaces. PostDeploy attaches them to the bridge again.
+func (*bridge) RestoreEndpoints(context.Context) error { return nil }
+
+// CreatesBridge reports that the node creates its bridge when it does not exist, so the bridge
+// does not have to exist when the links are verified.
+func (*bridge) CreatesBridge() bool { return true }
+
+// BridgeExists reports whether the bridge device of the node exists. The bridge in the
+// namespace of a container that is not running is gone with the namespace.
+func (n *bridge) BridgeExists(ctx context.Context) (bool, error) {
+	if n.containerNs != "" && !clabruntime.ContainerHasJoinableNetns(n.GetContainerStatus(ctx)) {
+		return false, nil
+	}
+
+	exists := false
+	err := n.ExecFunction(ctx, func(_ ns.NetNS) error {
+		link, err := lookupBridge(n.nameWithoutSeparatorSuffix())
+		exists = link != nil
+		return err
+	})
+
+	return exists, err
+}
+
 func (*bridge) Delete(_ context.Context) error {
-	// we are not deleting iptables rules set up in the post deploy stage
-	// because we can't guarantee that the bridge is not used by another topology.
+	// the host bridge and its forwarding rules are released once the nodes attached to it are
+	// deleted, see ReleaseHostBridge
 	return nil
 }
 
@@ -135,9 +194,47 @@ func (b *bridge) DeleteNetnsSymlink(context.Context) (err error) { return nil }
 
 func (b *bridge) PostDeploy(ctx context.Context, _ *clabnodes.PostDeployParams) error {
 	if b.containerNs != "" {
-		return nil
+		return b.attachRestoredPorts(ctx)
 	}
 	return b.installIPTablesBridgeFwdRule(ctx)
+}
+
+// attachRestoredPorts attaches the ports of a bridge in the namespace of a container that are
+// not attached to it, which is the case for the ports apply restores after recreating the
+// container.
+func (b *bridge) attachRestoredPorts(ctx context.Context) error {
+	return b.ExecFunction(ctx, func(_ ns.NetNS) error {
+		br, err := netlink.LinkByName(b.nameWithoutSeparatorSuffix())
+		if err != nil {
+			return err
+		}
+
+		for _, ep := range b.GetEndpoints() {
+			port, err := netlink.LinkByName(clabutils.SanitizeInterfaceName(ep.GetIfaceName()))
+			if _, notfound := err.(netlink.LinkNotFoundError); notfound {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if port.Attrs().MasterIndex == br.Attrs().Index ||
+				!clablinks.HasOwnershipAltNameFor(port, b.GetShortName(), ep.GetIfaceName()) {
+				continue
+			}
+
+			if err := attachPort(ctx, port, br, b.kindSpecificCfg().L2Transparency); err != nil {
+				return fmt.Errorf("failed to attach %q to bridge %q: %w",
+					ep.GetIfaceName(), b.nameWithoutSeparatorSuffix(), err)
+			}
+			if err := netlink.LinkSetUp(port); err != nil {
+				return err
+			}
+			log.FromContext(ctx).Info("Attached restored port to bridge",
+				"node", b.GetShortName(), "port", ep.GetIfaceName())
+		}
+
+		return nil
+	})
 }
 
 func (b *bridge) GetNSPath(ctx context.Context) (string, error) {
@@ -162,19 +259,25 @@ func (b *bridge) CheckDeploymentConditions(ctx context.Context) error {
 	}
 
 	if strings.HasPrefix(b.Cfg.NetworkMode, "container:") {
-		if b.Cfg.NetworkMode[10:] != b.GetShortName()[len(b.nameWithoutSeparatorSuffix())+1:] {
+		_, suffix, found := strings.Cut(b.GetShortName(), bridgeNodeSep)
+		if holder := b.Cfg.NetworkMode[len("container:"):]; !found || holder != suffix {
 			return fmt.Errorf("container based bridge requires container name as suffix %s != %s",
-				b.Cfg.NetworkMode[10:], b.GetShortName()[len(b.nameWithoutSeparatorSuffix())+1:])
+				holder, suffix)
 		}
 	}
 
-	// check bridge exists only if host ns
+	// a missing host bridge is created on deploy, which an interface of another type or a name
+	// the kernel does not accept prevents
 	if b.containerNs == "" {
-		err = b.ExecFunction(ctx, func(nn ns.NetNS) error {
-			// check bridge exists
-			_, err = clabutils.BridgeByName(b.nameWithoutSeparatorSuffix())
-			if err != nil {
+		name := b.nameWithoutSeparatorSuffix()
+		err = b.ExecFunction(ctx, func(_ ns.NetNS) error {
+			link, err := lookupBridge(name)
+			if err != nil || link != nil {
 				return err
+			}
+			if !clablinks.IsValidInterfaceName(name) {
+				return fmt.Errorf("bridge %q does not exist and can't be created: an interface "+
+					"name has at most 15 characters, without spaces and slashes", name)
 			}
 			return nil
 		})
@@ -237,7 +340,7 @@ func (b *bridge) addLinkToContainerNamespace(
 		}
 
 		// assign the bridge to the link as master
-		err = netlink.LinkSetMaster(movedLink, br)
+		err = attachPort(ctx, movedLink, br, b.kindSpecificCfg().L2Transparency)
 		if err != nil {
 			return err
 		}
@@ -249,7 +352,7 @@ func (b *bridge) addLinkToContainerNamespace(
 }
 
 func (b *bridge) addLinkToContainerHost(
-	_ context.Context,
+	ctx context.Context,
 	link netlink.Link,
 	f func(ns.NetNS) error,
 ) error {
@@ -266,7 +369,7 @@ func (b *bridge) addLinkToContainerHost(
 	}
 
 	// assign the bridge to the link as master
-	err = netlink.LinkSetMaster(link, br)
+	err = attachPort(ctx, link, br, b.kindSpecificCfg().L2Transparency)
 	if err != nil {
 		return err
 	}
@@ -295,27 +398,44 @@ func (b *bridge) installIPTablesBridgeFwdRule(ctx context.Context) (err error) {
 		f.Name(),
 	)
 
-	r := definitions.FirewallRule{
-		Interface: b.nameWithoutSeparatorSuffix(),
-		Direction: definitions.InDirection,
-		Action:    definitions.AcceptAction,
-		Comment:   definitions.ContainerlabComment,
-		Table:     definitions.FilterTable,
-		Chain:     definitions.ForwardChain,
+	for _, r := range bridgeFwdRules(b.nameWithoutSeparatorSuffix()) {
+		if err := f.InstallForwardingRules(ctx, &r); err != nil {
+			return err
+		}
 	}
-	err = f.InstallForwardingRules(ctx, &r)
+
+	return nil
+}
+
+// deleteIPTablesBridgeFwdRule deletes the rules installIPTablesBridgeFwdRule installed for the
+// bridge name.
+func deleteIPTablesBridgeFwdRule(ctx context.Context, name string) error {
+	f, err := firewall.NewFirewallClient(ctx)
 	if err != nil {
 		return err
 	}
 
-	r = definitions.FirewallRule{
-		Interface: b.nameWithoutSeparatorSuffix(),
-		Direction: definitions.OutDirection,
-		Action:    definitions.AcceptAction,
-		Comment:   definitions.ContainerlabComment,
-		Table:     definitions.FilterTable,
-		Chain:     definitions.ForwardChain,
+	for _, r := range bridgeFwdRules(name) {
+		if err := f.DeleteForwardingRules(ctx, &r); err != nil {
+			return err
+		}
 	}
 
-	return f.InstallForwardingRules(ctx, &r)
+	return nil
+}
+
+func bridgeFwdRules(name string) []definitions.FirewallRule {
+	rules := make([]definitions.FirewallRule, 0, 2)
+	for _, direction := range []string{definitions.InDirection, definitions.OutDirection} {
+		rules = append(rules, definitions.FirewallRule{
+			Interface: name,
+			Direction: direction,
+			Action:    definitions.AcceptAction,
+			Comment:   definitions.ContainerlabComment,
+			Table:     definitions.FilterTable,
+			Chain:     definitions.ForwardChain,
+		})
+	}
+
+	return rules
 }

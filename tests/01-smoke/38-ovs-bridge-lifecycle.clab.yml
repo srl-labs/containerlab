@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=../../schemas/clab.schema.json
+# Copyright 2026 Nokia
+# Licensed under the BSD 3-Clause License.
+# SPDX-License-Identifier: BSD-3-Clause
+
+# Lifecycle of Open vSwitch bridges: ovs-38-life is created and deleted by containerlab,
+# ovs-38-user and ovs-38-l2 are created by the test and must be left alone, except for the
+# layer 2 setting that ovs-38-l2 asks for.
+#
+# Template parameters (given via --vars):
+#   .noBridge    - drop ovs-38-life and its link
+#   .userBridges - add ovs-38-user and ovs-38-l2 and their links
+
+name: ovs-lifecycle
+
+topology:
+  nodes:
+    n1:
+      kind: linux
+      image: alpine:3
+      cmd: tail -f /dev/null
+{{- if not .noBridge }}
+    ovs-38-life:
+      kind: ovs-bridge
+{{- end }}
+{{- if .userBridges }}
+    ovs-38-user:
+      kind: ovs-bridge
+    ovs-38-l2:
+      kind: ovs-bridge
+      l2-transparency: true
+{{- end }}
+
+  links:
+{{- if not .noBridge }}
+    - endpoints: ["n1:eth1", "ovs-38-life:n1-e1"]
+{{- end }}
+{{- if .userBridges }}
+    - endpoints: ["n1:eth2", "ovs-38-user:n1-e2"]
+    - endpoints: ["n1:eth3", "ovs-38-l2:n1-e3"]
+{{- end }}

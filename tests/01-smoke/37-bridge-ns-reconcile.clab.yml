@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=../../schemas/clab.schema.json
+# Copyright 2026 Nokia
+# Licensed under the BSD 3-Clause License.
+# SPDX-License-Identifier: BSD-3-Clause
+
+# Reconciliation of a bridge in the namespace of a container (br01 with
+# network-mode container:<holder>). The holders are attached to the host bridge
+# br-37-up that containerlab creates.
+#
+# Template parameters (given via --vars):
+#   .includeBridge - keep br01 and its links, defaults to true
+#   .includeC2     - add client c2, defaults to true
+#   .includeC3     - add client c3
+#   .holder        - container hosting br01, bp1 or bp2, defaults to bp1
+#   .holderEnv     - env value of bp1, changing it recreates bp1
+{{- $holder := or .holder "bp1" }}
+
+name: bridge-ns-reconcile
+
+topology:
+  nodes:
+    bp1:
+      kind: linux
+      image: alpine:3
+      env:
+        FOO: {{ or .holderEnv "v1" }}
+    bp2:
+      kind: linux
+      image: alpine:3
+    br-37-up:
+      kind: bridge
+{{- if ne .includeBridge false }}
+    br01|{{ $holder }}:
+      kind: bridge
+      network-mode: container:{{ $holder }}
+{{- end }}
+    c1:
+      kind: linux
+      image: alpine:3
+      exec:
+        - ip address add 192.168.37.1/24 dev eth1
+{{- if ne .includeC2 false }}
+    c2:
+      kind: linux
+      image: alpine:3
+      exec:
+        - ip address add 192.168.37.2/24 dev eth1
+{{- end }}
+{{- if .includeC3 }}
+    c3:
+      kind: linux
+      image: alpine:3
+      exec:
+        - ip address add 192.168.37.3/24 dev eth1
+{{- end }}
+
+  links:
+    - endpoints: ["bp1:eth1", "br-37-up:bp1-eth1"]
+    - endpoints: ["bp2:eth1", "br-37-up:bp2-eth1"]
+{{- if ne .includeBridge false }}
+    - endpoints: ["c1:eth1", "br01|{{ $holder }}:c1eth1"]
+{{- if ne .includeC2 false }}
+    - endpoints: ["c2:eth1", "br01|{{ $holder }}:c2eth1"]
+{{- end }}
+{{- if .includeC3 }}
+    - endpoints: ["c3:eth1", "br01|{{ $holder }}:c3eth1"]
+{{- end }}
+{{- end }}

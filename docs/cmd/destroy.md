@@ -4,6 +4,8 @@
 
 The `destroy` command destroys a lab referenced by its [topology definition file](../manual/topo-def-file.md).
 
+Once the nodes of the lab are deleted, destroy deletes the [Linux bridges containerlab created](../manual/kinds/bridge.md#bridge-lifecycle) for the lab, unless another lab still uses them or interfaces remain attached to them.
+
 --8<-- "docs/cmd/deploy.md:env-vars-flags"
 
 ### Usage
