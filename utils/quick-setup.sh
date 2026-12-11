@@ -165,21 +165,27 @@ function install-docker-fedora {
 
     sudo dnf install -y dnf-plugins-core
 
-    if (( VERSION_ID >= 37 )); then
+    if (( VERSION_ID >= 41 )); then
+        sudo dnf config-manager addrepo --overwrite --from-repofile=https://download.docker.com/linux/fedora/docker-ce.repo
+    elif (( VERSION_ID >= 37 )); then
         sudo dnf-3 config-manager -y --add-repo https://download.docker.com/linux/fedora/docker-ce.repo
     else
         sudo dnf config-manager -y --add-repo https://download.docker.com/linux/fedora/docker-ce.repo
     fi
 
-    if (( VERSION_ID >= 42 )); then
-        # For compatability purposes
-        DOCKER_VERSION="28.2.2"
+    if (( VERSION_ID >= 45 )); then
+        sudo dnf install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+    else
+        if (( VERSION_ID >= 42 )); then
+            # For compatability purposes
+            DOCKER_VERSION="28.2.2"
+        fi
+
+        DOCKER_PKG_NAME=$(dnf list docker-ce --showduplicates | awk '{ print $2 }' | grep ${DOCKER_VERSION} | head -n 1)
+        DOCKER_CLI_PKG_NAME=$(dnf list docker-ce-cli --showduplicates | awk '{ print $2 }' | grep ${DOCKER_VERSION} | head -n 1)
+
+        sudo dnf install -y docker-ce-${DOCKER_PKG_NAME} docker-ce-cli-${DOCKER_CLI_PKG_NAME} containerd.io docker-buildx-plugin docker-compose-plugin
     fi
-
-    DOCKER_PKG_NAME=$(dnf list docker-ce --showduplicates | awk '{ print $2 }' | grep ${DOCKER_VERSION} | head -n 1)
-    DOCKER_CLI_PKG_NAME=$(dnf list docker-ce-cli --showduplicates | awk '{ print $2 }' | grep ${DOCKER_VERSION} | head -n 1)
-
-    sudo dnf install -y docker-ce-${DOCKER_PKG_NAME} docker-ce-cli-${DOCKER_CLI_PKG_NAME} containerd.io docker-buildx-plugin docker-compose-plugin
 
     # diverges from the instructions. This means docker daemon starts on each boot.
     sudo systemctl enable --now docker
@@ -234,7 +240,11 @@ function install-gh-cli-debian {
 
 function install-gh-cli-rhel {
     sudo dnf install -y 'dnf-command(config-manager)'
-    sudo dnf config-manager -y --add-repo https://cli.github.com/packages/rpm/gh-cli.repo
+    if [[ "${DISTRO_TYPE}" = "fedora" ]] && (( VERSION_ID >= 41 )); then
+        sudo dnf config-manager addrepo --overwrite --from-repofile=https://cli.github.com/packages/rpm/gh-cli.repo
+    else
+        sudo dnf config-manager -y --add-repo https://cli.github.com/packages/rpm/gh-cli.repo
+    fi
     sudo dnf install git -y
     sudo dnf install -y gh --repo gh-cli
 }
