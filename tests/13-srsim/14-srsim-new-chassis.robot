@@ -11,7 +11,6 @@ Suite Teardown      Destroy SR-SIM Lab    ${CURDIR}/${lab-file-name}    ${runtim
 ${lab-name}         srsim-new-chassis
 ${lab-file-name}    14-srsim-new-chassis.clab.yml
 ${runtime}          docker
-${gnmic_image}      ghcr.io/openconfig/gnmic:0.50.0
 ${gnmic_flags}      --username admin --password NokiaSros1! --values-only --insecure
 
 
