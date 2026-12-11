@@ -81,6 +81,36 @@ When the lab is selected with the `--topo` flag, only the containers of the node
 
 The local `-w | --wide` flag adds all available columns to the `inspect` output table.
 
+#### network namespace
+
+The `-w | --wide` flag adds a `Netns` column to the table, and a `netns` column and field to the csv and json output. It shows where the network namespace of a container comes from:
+
+- the name of the container whose network namespace it joins, such as the network namespace holder of an SR Linux or SR-SIM node, or the container set with [`network-mode: container:<name>`](../../manual/nodes.md#network-mode).
+- `<name> (holder)` for a container whose network namespace other containers join. The holder itself is listed with the [`--containers`](#containers) flag.
+- `host` or `none` for the matching network mode, or the namespace path a podman container joins.
+- `-` for a container with a network namespace of its own.
+
+```
+❯ containerlab inspect --name srl01 --wide --containers
+╭──────────┬──────────────────────┬─────────────────────────────────────┬─────────┬───────────────────────────────┬───────────────────────────────╮
+│   Owner  │         Name         │              Kind/Image             │  State  │         IPv4/6 Address        │             Netns             │
+├──────────┼──────────────────────┼─────────────────────────────────────┼─────────┼───────────────────────────────┼───────────────────────────────┤
+│ root     │ clab-srl01-srl       │ nokia_srlinux ghcr.io/nokia/srlinux │ running │ N/A N/A                       │ clab-srl01-srl-netns          │
+├──────────┼──────────────────────┼─────────────────────────────────────┼─────────┼───────────────────────────────┼───────────────────────────────┤
+│ root     │ clab-srl01-srl-netns │ nokia_srlinux ghcr.io/nokia/srlinux │ running │ 172.20.20.2 3fff:172:20:20::2 │ clab-srl01-srl-netns (holder) │
+╰──────────┴──────────────────────┴─────────────────────────────────────┴─────────┴───────────────────────────────┴───────────────────────────────╯
+```
+
+In the json output, the `netns` field holds the container's own name for a holder and is left out for a container with a network namespace of its own. With `--details`, the `NetworkMode` field shows the network mode of the container, with the ID of a joined container replaced by its name.
+
+```
+❯ containerlab inspect --name srl01 --wide --format json | jq '.srl01[] | {name, netns}'
+{
+  "name": "clab-srl01-srl",
+  "netns": "clab-srl01-srl-netns"
+}
+```
+
 ### Examples
 
 #### List all running labs on the host
