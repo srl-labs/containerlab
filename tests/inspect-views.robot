@@ -20,9 +20,6 @@ Deploy Lab Keeping Summary
     Log    ${result.stderr}
     Should Be Equal As Integers    ${result.rc}    0
 
-Destroy Lab
-    Run    ${CLAB_BIN} --runtime ${runtime} destroy -t ${topo} --cleanup
-
 Lab Should Run
     [Arguments]    ${expected}
     ${names} =    Names In    ${runtime} ps --filter label=containerlab=${lab-name} --format '{{.Names}}'
