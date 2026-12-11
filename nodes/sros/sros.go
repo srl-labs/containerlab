@@ -159,6 +159,8 @@ func Register(r *clabnodes.NodeRegistry) {
 	r.Register(kindNames, func() clabnodes.Node {
 		return new(sros)
 	}, nrea)
+
+	registerCVSR(r)
 }
 
 // KindSpecificConfig is the nokia_srsim kind-specific config, set as keys on the node definition.
@@ -189,6 +191,8 @@ var kindSpecificConfig clabnodes.KindSpecificConfigSpec[KindSpecificConfig]
 // sros SR-SIM Kind structure.
 type sros struct {
 	clabnodes.DefaultNode
+	// platform holds the per-kind values; nil means SR-SIM, see plat().
+	platform *srosPlatform
 	// startup-config passed as a path to a file with CLI instructions will be read into this byte
 	// slice
 	startupCliCfg []byte
@@ -224,17 +228,21 @@ type sros struct {
 
 	preDeployParams *clabnodes.PreDeployParams
 
-	netnsNode *clabnodes.NetnsHolder
+	netnsNode        *clabnodes.NetnsHolder
+	cvsrPendingStart bool
 }
 
-func (*sros) LinkApplyMode(context.Context) clabnodes.LinkApplyMode {
-	return clabnodes.LinkApplyModeLive
+func (n *sros) LinkApplyMode(context.Context) clabnodes.LinkApplyMode {
+	return n.plat().linkApplyMode
 }
 
 // Init Function for SR-SIM kind.
 func (n *sros) kindSpecificCfg() *KindSpecificConfig { return kindSpecificConfig.Of(n.Cfg) }
 
 func (n *sros) Init(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption) error {
+	if n.plat().cvsr {
+		return n.initCVSR(cfg, opts...)
+	}
 	// Init DefaultNode
 	n.DefaultNode = *clabnodes.NewDefaultNode(n)
 	// set virtualization requirement
@@ -248,7 +256,7 @@ func (n *sros) Init(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption) err
 
 	n.Cfg = cfg
 
-	n.InterfaceHelp = InterfaceHelp
+	n.InterfaceHelp = n.plat().interfaceHelp
 	n.InterfaceRegexp = InterfaceRegexp
 
 	for _, o := range opts {
@@ -306,10 +314,11 @@ func (n *sros) Init(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption) err
 	if n.Cfg.NodeType == "" {
 		n.Cfg.NodeType = SrosDefaultType
 	}
-	srosEnv[envNokiaSrosChassis] = n.Cfg.NodeType // Override NodeType var with existing env
+	defaultEnv := maps.Clone(srosEnv)
+	defaultEnv[envNokiaSrosChassis] = n.Cfg.NodeType // Override NodeType var with existing env
 
 	mac := genMac(n.Cfg)
-	srosEnv[envNokiaSrosSystemBaseMac] = mac
+	defaultEnv[envNokiaSrosSystemBaseMac] = mac
 	// Ensure n.Cfg.Certificate.Issue is not nil
 	if n.Cfg.Certificate.Issue == nil {
 		n.Cfg.Certificate.Issue = new(false)
@@ -328,7 +337,7 @@ func (n *sros) Init(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption) err
 		warnUserEnvOverrides(n.Cfg.ShortName, vars, n.userEnv)
 
 		// n.Cfg.Env overrides component vars, overrides default srosEnv
-		n.Cfg.Env = clabutils.MergeStringMaps(srosEnv, vars, n.Cfg.Env)
+		n.Cfg.Env = clabutils.MergeStringMaps(defaultEnv, vars, n.Cfg.Env)
 		log.Debug("Merged env file", "env", fmt.Sprintf("%+v", n.Cfg.Env), "node", n.Cfg.ShortName)
 	} else {
 		log.Debugf(
@@ -337,7 +346,7 @@ func (n *sros) Init(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption) err
 			len(n.kindSpecificCfg().Components),
 		)
 
-		n.Cfg.Env = clabutils.MergeStringMaps(srosEnv, n.Cfg.Env)
+		n.Cfg.Env = clabutils.MergeStringMaps(defaultEnv, n.Cfg.Env)
 		log.Debug("Merged env file", "env", fmt.Sprintf("%+v", n.Cfg.Env), "node", n.Cfg.ShortName)
 
 		err := n.setupComponentNodes()
@@ -394,14 +403,14 @@ func (n *sros) setupStandaloneComponents() (map[string]string, error) {
 func (n *sros) PreDeploy(ctx context.Context, params *clabnodes.PreDeployParams) error {
 	log.FromContext(ctx).Debug("Running pre-deploy")
 
-	if err := n.verifyNokiaSrsimImage(ctx); err != nil {
+	if err := n.verifyImage(ctx); err != nil {
 		return err
 	}
 
 	// store the preDeployParams
 	n.preDeployParams = params
 
-	n.InterfaceHelp = InterfaceHelp
+	n.InterfaceHelp = n.plat().interfaceHelp
 
 	// store provided pubkeys
 	n.sshPubKeys = params.SSHPubKeys
@@ -423,7 +432,7 @@ func (n *sros) PreDeploy(ctx context.Context, params *clabnodes.PreDeployParams)
 		clabutils.CreateDirectory(path.Join(n.Cfg.LabDir, n.Cfg.Env[envNokiaSrosSlot]),
 			clabconstants.PermissionsOpen)
 		slot := n.Cfg.Env[envNokiaSrosSlot]
-		if slot == "" {
+		if slot == "" && n.plat().requireSlot {
 			return fmt.Errorf("fail to init node because Env var %q is set to %q",
 				envNokiaSrosSlot, n.Cfg.Env[envNokiaSrosSlot])
 		}
@@ -437,14 +446,16 @@ func (n *sros) PreDeploy(ctx context.Context, params *clabnodes.PreDeployParams)
 			fmt.Sprint(cf3Path, ":", cf3Dir, "/:rw"),
 		)
 
-		if n.Cfg.License != "" && (n.isCPM("") || n.isStandaloneNode()) {
+		if n.srsimLicenseBind() {
 			// we mount a fixed path node.Labdir/license.key as the license referenced in topo file
 			// will be copied to that path
 			n.Cfg.Binds = append(n.Cfg.Binds, fmt.Sprint(
 				filepath.Join(n.Cfg.LabDir, "license.key"), ":", licDir, "/license.txt:ro"))
 		}
 
-		return n.createSROSFiles(ctx)
+		if err := n.createSROSFiles(ctx); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -459,6 +470,12 @@ func (n *sros) DeployEndpoints(ctx context.Context) error {
 
 // PostDeployEndpoints runs SR-SIM endpoint fixups after dataplane links exist.
 func (n *sros) PostDeployEndpoints(ctx context.Context) error {
+	if hook := n.plat().onEndpoints; hook != nil {
+		if err := hook(n, ctx); err != nil {
+			return err
+		}
+	}
+
 	if n.Runtime.Mgmt().Driver == clabtypes.MgmtDriverMacvlan {
 		return nil
 	}
@@ -536,7 +553,7 @@ func (n *sros) PostDeploy(ctx context.Context, params *clabnodes.PostDeployParam
 	}
 
 	// Execute SaveConfig after boot. This code should only run on active CPM
-	deadline := time.Now().Add(readyTimeout)
+	deadline := time.Now().Add(n.plat().readyTimeout)
 	var lastHealthErr error
 	for time.Now().Before(deadline) {
 		// Check if context is canceled
@@ -620,6 +637,10 @@ func (n *sros) PostDeploy(ctx context.Context, params *clabnodes.PostDeployParam
 
 // Delete func for SR-SIM kind.
 func (n *sros) Delete(ctx context.Context) error {
+	if n.plat().cvsr && n.netnsNode != nil {
+		return errors.Join(n.DefaultNode.Delete(ctx), n.netnsNode.Delete(ctx))
+	}
+
 	// if not distributed, follow default node implementation
 	if n.isStandaloneNode() || n.isDistributedCardNode() {
 		return n.DefaultNode.Delete(ctx)
@@ -908,6 +929,10 @@ func (n *sros) cpmSlot() (string, error) {
 
 // Deploy deploys the SR-SIM kind.
 func (n *sros) Deploy(ctx context.Context, deployParams *clabnodes.DeployParams) error {
+	if n.plat().cvsr {
+		return n.deployCVSRNetns(ctx, deployParams)
+	}
+
 	// if it is a chassis with multiple cards (i.e. components)
 	if n.isDistributedBaseNode() {
 		err := n.deployFabric(ctx, deployParams)
@@ -933,11 +958,9 @@ func (n *sros) Deploy(ctx context.Context, deployParams *clabnodes.DeployParams)
 // commands
 // returns an error if not ready by the expiry of the timer readyTimeout.
 func (n *sros) Ready(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, readyTimeout)
+	ctx, cancel := context.WithTimeout(ctx, n.plat().readyTimeout)
 	defer cancel()
 	var err error
-	readyCmds := []string{readyCmdCpm, readyCmdBoth, readyCmdIom}
-	readyCmdsStrings := []string{"CPM", "BOTH", "IOM"}
 	log.FromContext(ctx).Debug("Waiting for SR OS node to boot...", "node", n.Cfg.ShortName)
 	for {
 		select {
@@ -948,14 +971,24 @@ func (n *sros) Ready(ctx context.Context) error {
 				err,
 			)
 		default:
+			// an exited container never becomes ready. NotFound is not used here, the runtime
+			// reports every failed inspect as NotFound, and those can be transient.
+			switch n.GetContainerStatus(ctx) {
+			case clabruntime.Stopped:
+				return fmt.Errorf(
+					"container of SR OS node %s exited while waiting for it to boot, "+
+						"check its logs and cf3/bootlog.txt in the node directory",
+					n.Cfg.ShortName,
+				)
+			}
 			// check if cpm is running
-			for k, cmd := range readyCmds {
-				cmd, _ := clabexec.NewExecCmdFromString(cmd)
+			for _, probe := range n.plat().readyProbes {
+				cmd, _ := clabexec.NewExecCmdFromString(probe.cmd)
 				execResult, err := n.RunExec(ctx, cmd)
 				if err != nil || (execResult != nil && execResult.GetReturnCode() != 0) {
 					logMsg := fmt.Sprintf(
 						"status check %s failed on %s retrying",
-						readyCmdsStrings[k],
+						probe.label,
 						n.Cfg.ShortName,
 					)
 					if err != nil {
@@ -1015,6 +1048,12 @@ func (n *sros) CheckDeploymentConditions(ctx context.Context) error {
 		return err
 	}
 
+	if hook := n.plat().checkDeploy; hook != nil {
+		if err := hook(n, ctx); err != nil {
+			return err
+		}
+	}
+
 	return n.DefaultNode.CheckDeploymentConditions(ctx)
 }
 
@@ -1028,7 +1067,7 @@ func (n *sros) createSROSFiles(ctx context.Context) error {
 
 	var err error
 
-	if n.Cfg.License != "" && (n.isCPM("") || n.isStandaloneNode()) {
+	if n.srsimLicenseBind() {
 		// copy license file to node specific directory in lab
 		licPath := filepath.Join(n.Cfg.LabDir, "license.key")
 		if err := clabutils.CopyFile(context.Background(), n.Cfg.License, licPath,
@@ -1083,6 +1122,9 @@ func (n *sros) createSROSFiles(ctx context.Context) error {
 // (via graph driver, same as srosVersionFromImage) and writes it under n.Cfg.LabDir
 // with the same filename (chassis_info.json).
 func (n *sros) writeChassisInfoToLabDir(ctx context.Context) error {
+	if !n.plat().chassisInfo {
+		return nil
+	}
 	imageInspect, err := n.Runtime.InspectImage(ctx, n.Cfg.Image)
 	if err != nil {
 		return fmt.Errorf("inspect image: %w", err)
@@ -1197,6 +1239,10 @@ func (n *sros) isCPM(cpm string) bool {
 }
 
 func (n *sros) GetContainers(ctx context.Context) ([]clabruntime.GenericContainer, error) {
+	if n.plat().cvsr && n.netnsNode != nil {
+		return n.getCVSRContainers(ctx)
+	}
+
 	// if not a distributed setup call regular GetContainers
 	if n.isStandaloneNode() || n.isDistributedCardNode() {
 		return n.DefaultNode.GetContainers(ctx)
@@ -1312,6 +1358,9 @@ func (n *sros) populateHosts(ctx context.Context, nodes map[string]clabnodes.Nod
 }
 
 func (n *sros) GetMappedInterfaceName(ifName string) (string, error) {
+	if n.plat().cvsr {
+		return n.vsrMappedInterfaceName(ifName)
+	}
 	captureGroups, err := clabutils.GetRegexpCaptureGroups(n.InterfaceRegexp, ifName)
 	if err != nil {
 		return "", err
@@ -1387,6 +1436,10 @@ func (n *sros) CheckInterfaceName() error {
 	err := n.CheckInterfaceOverlap()
 	if err != nil {
 		return err
+	}
+
+	if n.plat().cvsr {
+		return n.vsrCheckInterfaceNames()
 	}
 
 	for _, e := range n.Endpoints {
@@ -1560,7 +1613,8 @@ func (n *sros) IsHealthy(ctx context.Context) (bool, error) {
 		"addr",
 		fmt.Sprintf("%q:830", addr),
 	)
-	return CheckPortWithRetry(addr, 830, readyTimeout, int(readyTimeout/retryTimer), retryTimer)
+	timeout := n.plat().readyTimeout
+	return CheckPortWithRetry(addr, 830, timeout, int(timeout/retryTimer), retryTimer)
 }
 
 // CheckPortWithRetry checks if a port is open with retry logic.
@@ -1709,6 +1763,8 @@ func (n *sros) GetHostsEntries(ctx context.Context) (clabtypes.HostEntries, erro
 // It returns an error if neither is set in the node config.
 func (n *sros) MgmtIPAddr(ctx context.Context) (string, error) {
 	switch {
+	case n.plat().preferIPv4Mgmt && n.Cfg.MgmtIPv4Address != "":
+		return n.Cfg.MgmtIPv4Address, nil
 	case n.Cfg.MgmtIPv6Address != "":
 		return n.Cfg.MgmtIPv6Address, nil
 	case n.Cfg.MgmtIPv4Address != "":
@@ -1784,10 +1840,18 @@ func (n *sros) MonitorLogs(ctx context.Context, reader io.ReadCloser, exitChan c
 	}
 }
 
-// verifyNokiaSrosImage ensures the image used with kind nokia_srsim has the correct labels
-// It inspects the image label
-// org.opencontainers.image.title and returns an error if it is not "srsim".
-func (n *sros) verifyNokiaSrsimImage(ctx context.Context) error {
+// srosImageKinds maps the org.opencontainers.image.title label of the SR OS images to the kind
+// that runs them.
+var srosImageKinds = map[string]string{
+	srosImageTitle: kindNames[0],
+	vsrImageTitle:  cvsrKindNames[0],
+}
+
+// verifyImage ensures the image matches the node's platform. It errors on vrnetlab images and
+// on images of the other SR OS kind, and warns when the org.opencontainers.image.title label is
+// not the platform's image title.
+func (n *sros) verifyImage(ctx context.Context) error {
+	p := n.plat()
 	if n.GetRuntime() == nil {
 		return nil
 	}
@@ -1795,8 +1859,9 @@ func (n *sros) verifyNokiaSrsimImage(ctx context.Context) error {
 	if err != nil {
 		// Skip check when runtime does not support image inspection (e.g. Podman).
 		if strings.Contains(err.Error(), "not implemented") {
-			log.FromContext(ctx).Debug(
-				"Skipping nokia_srsim image kind check: runtime does not support image inspection",
+			log.FromContext(ctx).Debugf(
+				"Skipping %s image kind check: runtime does not support image inspection",
+				p.kind,
 			)
 			return nil
 		}
@@ -1805,17 +1870,25 @@ func (n *sros) verifyNokiaSrsimImage(ctx context.Context) error {
 	if insp != nil && insp.Config.Labels != nil {
 		if _, hasVrnetlab := insp.Config.Labels[vrnetlabVersionLabel]; hasVrnetlab {
 			return fmt.Errorf(
-				"node %q: kind is nokia_srsim but the image is a vrnetlab image; use kind: nokia_sros with this image, or use the SR-SIM container image for kind: nokia_srsim",
+				"node %q: kind is %s but the image is a vrnetlab image; use kind: nokia_sros with this image, or use the %s container image for kind: %s",
 				n.Cfg.ShortName,
+				p.kind,
+				p.productName,
+				p.kind,
 			)
 		}
-		if title, ok := insp.Config.Labels[srosImageTitleLabel]; ok && title == srosImageTitle {
+		title, ok := insp.Config.Labels[srosImageTitleLabel]
+		if ok && title == p.imageTitle {
 			return nil
+		}
+		if kind, known := srosImageKinds[title]; ok && known {
+			return fmt.Errorf("node %q: kind is %s but the image is a %s image; use kind: %s",
+				n.Cfg.ShortName, p.kind, kind, kind)
 		}
 	}
 	log.FromContext(ctx).Warnf(
-		"node %q: kind is nokia_srsim but the provided image does not have the correct labels; please use a valid SR-SIM container image or run a more recent version of the SR-SIM container image to suppress this warning",
-		n.Cfg.ShortName,
+		"node %q: kind is %s but the provided image does not have the correct labels; please use a valid %s container image or run a more recent version of the %s container image to suppress this warning",
+		n.Cfg.ShortName, p.kind, p.productName, p.productName,
 	)
 	return nil
 }
@@ -1870,6 +1943,12 @@ func (n *sros) GetContainerStatus(ctx context.Context) clabruntime.ContainerStat
 }
 
 func (n *sros) Start(ctx context.Context) error {
+	if hook := n.plat().beforeStart; hook != nil {
+		if err := hook(n, ctx); err != nil {
+			return err
+		}
+	}
+
 	if n.isStandaloneNode() || n.isDistributedCardNode() {
 		if err := n.DefaultNode.Start(ctx); err != nil {
 			return err

@@ -224,11 +224,15 @@ func (r *PodmanRuntime) createContainerSpec(
 				netMode,
 			)
 		}
-		// Compile the net spec
+		target, ok := runtime.NetworkTarget(ctx, netMode[1])
+		if !ok {
+			target = cfg.LabContainerName(netMode[1])
+		}
+
 		specNetConfig = specgen.ContainerNetworkConfig{
 			NetNS: specgen.Namespace{
 				NSMode: "container",
-				Value:  cfg.LabContainerName(netMode[1]),
+				Value:  target,
 			},
 		}
 	case "host":

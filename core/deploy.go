@@ -185,6 +185,10 @@ func (c *CLab) deploy( //nolint: funlen
 		return c.deployWithLabRuntime(ctx, options)
 	}
 
+	if err := c.checkLabConditions(); err != nil {
+		return nil, err
+	}
+
 	var err error
 
 	err = c.ResolveLinks()
@@ -793,7 +797,8 @@ func (c *CLab) waitForApplyNetworkModeTarget(ctx context.Context, nodeName strin
 		return fmt.Errorf("container runtime is not initialized")
 	}
 
-	return clabruntime.WaitForContainerRunning(ctx, runtime, targetNode.Config().LongName, nodeName)
+	owner := namespaceOwner(ctx, targetNode)
+	return clabruntime.WaitForContainerRunning(ctx, runtime, owner.Config().LongName, nodeName)
 }
 
 func (c *CLab) deployNode(ctx context.Context, node clabnodes.Node) error {
@@ -805,6 +810,13 @@ func (c *CLab) deployNode(ctx context.Context, node clabnodes.Node) error {
 		SSHPubKeys:   c.SSHPubKeys,
 	}); err != nil {
 		return fmt.Errorf("node %q pre-deploy: %w", nodeName, err)
+	}
+
+	target := networkModeContainerTarget(node.Config().NetworkMode)
+	if targetNode := c.Nodes[target]; targetNode != nil {
+		if owner := namespaceOwner(ctx, targetNode); owner != targetNode {
+			ctx = clabruntime.WithNetworkTarget(ctx, target, owner.Config().LongName)
+		}
 	}
 
 	if err := node.Deploy(ctx, &clabnodes.DeployParams{Nodes: c.Nodes}); err != nil {

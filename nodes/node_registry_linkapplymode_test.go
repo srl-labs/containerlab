@@ -40,6 +40,7 @@ func TestNodeRegistryLinkApplyModeForKind(t *testing.T) {
 		{kind: "nokia_srlinux", want: nodes.LinkApplyModeLive},
 		{kind: "arista_ceos", want: nodes.LinkApplyModeRestart},
 		{kind: "nokia_srsim", want: nodes.LinkApplyModeLive},
+		{kind: "nokia_cvsr", want: nodes.LinkApplyModeRecreate},
 		{kind: "nokia_sros", want: nodes.LinkApplyModeRecreate},
 		{kind: "cisco_c8000v", want: nodes.LinkApplyModeRecreate},
 		{kind: "alpine", want: nodes.LinkApplyModeRecreate},

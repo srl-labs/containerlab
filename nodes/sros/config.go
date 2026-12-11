@@ -76,7 +76,7 @@ func (n *sros) createSROSConfigFiles(ctx context.Context) error {
 	if n.swVersion == nil {
 		version, err := n.srosVersionFromImage(ctx)
 		if err != nil {
-			n.swVersion = n.parseVersionString(srosDefaultVersion)
+			n.swVersion = n.parseVersionString(n.plat().fallbackVersion)
 			log.FromContext(ctx).Warn("Failed to get SR OS version from image",
 				"node", n.Cfg.ShortName, "version", n.swVersion, "error", err)
 		} else {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	clabconstants "github.com/srl-labs/containerlab/constants"
+	clabexec "github.com/srl-labs/containerlab/exec"
 	clabmocksmocknodes "github.com/srl-labs/containerlab/mocks/mocknodes"
 	clabmocksmockruntime "github.com/srl-labs/containerlab/mocks/mockruntime"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
@@ -27,6 +29,72 @@ func TestSrosLinkApplyMode(t *testing.T) {
 	if got := (&sros{}).LinkApplyMode(context.Background()); got != clabnodes.LinkApplyModeLive {
 		t.Fatalf("LinkApplyMode() = %q, want %q", got, clabnodes.LinkApplyModeLive)
 	}
+}
+
+func TestSrsimPlatform(t *testing.T) {
+	assert.Same(t, srsimPlatform, (&sros{}).plat())
+	assert.Equal(t, &srosPlatform{
+		kind:            "nokia_srsim",
+		productName:     "SR-SIM",
+		imageTitle:      "srsim",
+		readyTimeout:    time.Minute,
+		readyProbes:     srsimReadyProbes,
+		interfaceHelp:   InterfaceHelp,
+		linkApplyMode:   clabnodes.LinkApplyModeLive,
+		fallbackVersion: "25.7.R1",
+		requireSlot:     true,
+		mountLicense:    true,
+		chassisInfo:     true,
+	}, srsimPlatform)
+}
+
+func TestReadyFailsFastOnExitedContainer(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mockRt := clabmocksmockruntime.NewMockContainerRuntime(ctrl)
+	mockRt.EXPECT().GetContainerStatus(gomock.Any(), gomock.Any()).Return(clabruntime.Stopped)
+
+	n := newSrosComponentConfigTestNode("sr-1", nil, nil)
+	n.WithRuntime(mockRt)
+
+	start := time.Now()
+	err := n.Ready(context.Background())
+	require.ErrorContains(t, err, "exited while waiting for it to boot")
+	assert.Less(t, time.Since(start), time.Second)
+
+	t.Run("transient inspect error keeps polling", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		mockRt := clabmocksmockruntime.NewMockContainerRuntime(ctrl)
+		gomock.InOrder(
+			mockRt.EXPECT().GetContainerStatus(gomock.Any(), gomock.Any()).
+				Return(clabruntime.NotFound),
+			mockRt.EXPECT().GetContainerStatus(gomock.Any(), gomock.Any()).
+				Return(clabruntime.Running).AnyTimes(),
+		)
+		mockRt.EXPECT().Exec(gomock.Any(), gomock.Any(), gomock.Any()).
+			DoAndReturn(func(_ context.Context, _ string, cmd *clabexec.ExecCmd) (*clabexec.ExecResult, error) {
+				return clabexec.NewExecResult(cmd), nil
+			})
+
+		n := newSrosComponentConfigTestNode("sr-1", nil, nil)
+		n.WithRuntime(mockRt)
+
+		require.NoError(t, n.Ready(context.Background()))
+	})
+
+	t.Run("Running", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		mockRt := clabmocksmockruntime.NewMockContainerRuntime(ctrl)
+		mockRt.EXPECT().GetContainerStatus(gomock.Any(), gomock.Any()).Return(clabruntime.Running)
+		mockRt.EXPECT().Exec(gomock.Any(), gomock.Any(), gomock.Any()).
+			DoAndReturn(func(_ context.Context, _ string, cmd *clabexec.ExecCmd) (*clabexec.ExecResult, error) {
+				return clabexec.NewExecResult(cmd), nil
+			})
+
+		n := newSrosComponentConfigTestNode("sr-1", nil, nil)
+		n.WithRuntime(mockRt)
+
+		require.NoError(t, n.Ready(context.Background()))
+	})
 }
 
 func TestCheckPortWithRetry(t *testing.T) {
@@ -74,14 +142,14 @@ func TestCheckPortWithRetry(t *testing.T) {
 	}
 }
 
-func Test_sros_verifyNokiaSrsimImage(t *testing.T) {
+func Test_sros_verifyImage(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("nil_runtime_returns_nil", func(t *testing.T) {
 		n := &sros{}
 		n.DefaultNode = *clabnodes.NewDefaultNode(n)
 		n.Cfg = &clabtypes.NodeConfig{ShortName: "n1", Image: "img"}
-		err := n.verifyNokiaSrsimImage(ctx)
+		err := n.verifyImage(ctx)
 		assert.NoError(t, err)
 	})
 
@@ -95,7 +163,7 @@ func Test_sros_verifyNokiaSrsimImage(t *testing.T) {
 		n.DefaultNode = *clabnodes.NewDefaultNode(n)
 		n.Cfg = &clabtypes.NodeConfig{ShortName: "n1", Image: "img"}
 		n.WithRuntime(mockRt)
-		err := n.verifyNokiaSrsimImage(ctx)
+		err := n.verifyImage(ctx)
 		assert.NoError(t, err)
 	})
 
@@ -113,10 +181,12 @@ func Test_sros_verifyNokiaSrsimImage(t *testing.T) {
 		n.DefaultNode = *clabnodes.NewDefaultNode(n)
 		n.Cfg = &clabtypes.NodeConfig{ShortName: "n1", Image: "img"}
 		n.WithRuntime(mockRt)
-		err := n.verifyNokiaSrsimImage(ctx)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "vrnetlab")
-		assert.Contains(t, err.Error(), "n1")
+		err := n.verifyImage(ctx)
+		require.EqualError(
+			t,
+			err,
+			`node "n1": kind is nokia_srsim but the image is a vrnetlab image; use kind: nokia_sros with this image, or use the SR-SIM container image for kind: nokia_srsim`,
+		)
 	})
 
 	t.Run("image_with_srsim_title_returns_nil", func(t *testing.T) {
@@ -133,7 +203,7 @@ func Test_sros_verifyNokiaSrsimImage(t *testing.T) {
 		n.DefaultNode = *clabnodes.NewDefaultNode(n)
 		n.Cfg = &clabtypes.NodeConfig{ShortName: "n1", Image: "img"}
 		n.WithRuntime(mockRt)
-		err := n.verifyNokiaSrsimImage(ctx)
+		err := n.verifyImage(ctx)
 		assert.NoError(t, err)
 	})
 
@@ -151,7 +221,7 @@ func Test_sros_verifyNokiaSrsimImage(t *testing.T) {
 		n.DefaultNode = *clabnodes.NewDefaultNode(n)
 		n.Cfg = &clabtypes.NodeConfig{ShortName: "n1", Image: "img"}
 		n.WithRuntime(mockRt)
-		err := n.verifyNokiaSrsimImage(ctx)
+		err := n.verifyImage(ctx)
 		assert.NoError(t, err)
 	})
 }
@@ -728,6 +798,20 @@ func newSrosInitTestNode(nodeType string, components []*Component) *sros {
 	}
 	kindSpecificConfig.Of(n.Cfg).Components = components
 	return n
+}
+
+func TestInitDoesNotMutateDefaultEnv(t *testing.T) {
+	want := maps.Clone(srosEnv)
+
+	a := newSrosInitTestNode("sr-1", nil)
+	require.NoError(t, a.Init(a.Cfg))
+	b := newSrosInitTestNode("ixr-r6", nil)
+	b.Cfg.ShortName = "n2"
+	require.NoError(t, b.Init(b.Cfg))
+
+	assert.Equal(t, want, srosEnv)
+	assert.Equal(t, "sr-1", a.Cfg.Env[envNokiaSrosChassis])
+	assert.Equal(t, "ixr-r6", b.Cfg.Env[envNokiaSrosChassis])
 }
 
 func TestDistributedComponentsUseNetnsContainer(t *testing.T) {

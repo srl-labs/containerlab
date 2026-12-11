@@ -278,6 +278,25 @@ func Test_vrSROS_verifyNokiaSrosImage(t *testing.T) {
 		assert.Contains(t, err.Error(), "n1")
 	})
 
+	t.Run("image_with_cvsr_label_returns_error", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		mockRt := clabmocksmockruntime.NewMockContainerRuntime(ctrl)
+		mockRt.EXPECT().
+			InspectImage(gomock.Any(), "img").
+			Return(&clabruntime.ImageInspect{
+				Config: clabruntime.ImageConfig{
+					Labels: map[string]string{ociImageTitleLabel: cvsrImageTitle},
+				},
+			}, nil)
+		s := &vrSROS{}
+		s.VRNode = *clabnodes.NewVRNode(s, defaultCredentials, scrapliPlatformName)
+		s.Cfg = &clabtypes.NodeConfig{ShortName: "n1", Image: "img"}
+		s.OverwriteNode = s
+		s.WithRuntime(mockRt)
+		err := s.verifyNokiaSrosImage(ctx)
+		require.ErrorContains(t, err, "use kind: nokia_cvsr")
+	})
+
 	t.Run("image_without_srsim_label_returns_nil", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		mockRt := clabmocksmockruntime.NewMockContainerRuntime(ctrl)
