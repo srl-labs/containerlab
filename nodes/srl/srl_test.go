@@ -190,6 +190,7 @@ func TestSRLAdminPasswordConfig(t *testing.T) {
 			}}}
 
 			buf := new(bytes.Buffer)
+
 			err := srlCfgTpl.Execute(buf, srlTemplateData{
 				AdminPassword: n.adminPasswordOverride(context.Background()),
 			})
@@ -201,6 +202,7 @@ func TestSRLAdminPasswordConfig(t *testing.T) {
 			if tc.want == "" && hasLine {
 				tt.Errorf("unexpected admin-user password line in config:\n%s", buf.String())
 			}
+
 			if tc.want != "" && !strings.Contains(buf.String(), tc.want+"\n") {
 				tt.Errorf("config does not contain %q:\n%s", tc.want, buf.String())
 			}
