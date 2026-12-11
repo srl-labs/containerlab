@@ -583,7 +583,11 @@ func PrintContainerInspect(containers []clabruntime.GenericContainer, o *Options
 			cdet.Name = containers[idx].Names[0]
 		}
 
-		cdet.Netns = netnsOf(&containers[idx], netnsOwners)
+		// The network namespace is a wide field, so that the default view of a node only
+		// shows the node itself and not its netns holder.
+		if o.Inspect.Wide {
+			cdet.Netns = netnsOf(&containers[idx], netnsOwners)
+		}
 
 		if group, ok := containers[idx].Labels[clabconstants.NodeGroup]; ok {
 			cdet.Group = group
@@ -637,21 +641,17 @@ const (
 )
 
 // resolveNetworkModes replaces the container ID in the "container:<id>" network mode of the
-// containers with the name of that container, when it is among the containers or the known
-// containers.
-func resolveNetworkModes(
-	containers []clabruntime.GenericContainer,
-	known ...clabruntime.GenericContainer,
-) {
-	names := make(map[string]string, len(containers)+len(known))
+// containers with the name of that container, when it is among the listed containers.
+func resolveNetworkModes(containers []clabruntime.GenericContainer) {
+	names := make(map[string]string, len(containers))
 
-	for _, ctr := range slices.Concat(containers, known) {
-		if len(ctr.Names) == 0 {
+	for idx := range containers {
+		if len(containers[idx].Names) == 0 {
 			continue
 		}
 
-		names[ctr.ID] = ctr.Names[0]
-		names[ctr.ShortID] = ctr.Names[0]
+		names[containers[idx].ID] = containers[idx].Names[0]
+		names[containers[idx].ShortID] = containers[idx].Names[0]
 	}
 
 	for idx := range containers {

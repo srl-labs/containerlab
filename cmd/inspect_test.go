@@ -131,22 +131,3 @@ func TestNetns(t *testing.T) {
 		t.Fatalf("netns mismatch\n got: %q\nwant: %q", got, want)
 	}
 }
-
-func TestResolveNetworkModesWithKnownContainers(t *testing.T) {
-	holderID := strings.Repeat("b", 64)
-	node := clabruntime.GenericContainer{
-		Names:       []string{"clab-lab1-srl"},
-		NetworkMode: "container:" + holderID,
-	}
-	holder := clabruntime.GenericContainer{
-		Names: []string{"clab-lab1-srl-netns"}, ID: holderID, ShortID: holderID[:12],
-	}
-
-	// the deploy summary drops the holder, it is only among the known containers.
-	containers := []clabruntime.GenericContainer{node}
-	resolveNetworkModes(containers, holder)
-
-	if got, want := containers[0].NetworkMode, "container:clab-lab1-srl-netns"; got != want {
-		t.Fatalf("network mode = %q, want %q", got, want)
-	}
-}

@@ -333,21 +333,6 @@ func deployFn(cobraCmd *cobra.Command, o *Options) error {
 		m.DisplayNewVersionAvailable(versionCheckContext, false)
 	}
 
-	// The json output names the network namespace a node joins. The netns holders are internal
-	// containers that are not part of the deploy result, so the lab containers are listed to
-	// resolve their names.
-	if o.Inspect.Format == clabconstants.FormatJSON {
-		labContainers, err := c.ListContainers(
-			cobraCmd.Context(),
-			clabcore.WithListLabName(c.Config.Name),
-		)
-		if err != nil {
-			log.Debugf("could not list the lab containers to resolve network modes: %v", err)
-		}
-
-		resolveNetworkModes(result.Containers, labContainers...)
-	}
-
 	containers := slices.DeleteFunc(
 		result.Containers,
 		func(ctr clabruntime.GenericContainer) bool {

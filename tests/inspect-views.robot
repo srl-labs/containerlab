@@ -63,13 +63,13 @@ Logical Node Should Carry Holder Address
     Should Be Equal As Strings    ${got}    ${want}
 
 Inspect Should Show Netns
-    [Documentation]    Checks that the node runs in the network namespace of the holder: in the
-    ...    json output for every way of selecting the lab, and in the wide table and csv output.
+    [Documentation]    Checks that the node runs in the network namespace of the holder in the
+    ...    wide json output for every way of selecting the lab, and in the wide table and csv output.
     [Arguments]    ${node}    ${holder}
     FOR    ${selector}    IN    -t ${topo}    --name ${lab-name}    --all
         ${rc}    ${netns} =    Run Checked Pipeline
-        ...    ${CLAB_BIN} --runtime ${runtime} inspect ${selector} -f json | jq -r '.["${lab-name}"][] | select(.name == "clab-${lab-name}-${node}") | .netns'
-        Should Be Equal As Strings    ${netns}    clab-${lab-name}-${holder}    ${selector} -f json
+        ...    ${CLAB_BIN} --runtime ${runtime} inspect ${selector} --wide -f json | jq -r '.["${lab-name}"][] | select(.name == "clab-${lab-name}-${node}") | .netns'
+        Should Be Equal As Strings    ${netns}    clab-${lab-name}-${holder}    ${selector} --wide -f json
     END
     ${rc}    ${netns} =    Run Checked Pipeline
     ...    ${CLAB_BIN} --runtime ${runtime} inspect -t ${topo} --wide -f csv | awk -F, '$4 == "clab-${lab-name}-${node}" { print $NF }'
@@ -83,13 +83,15 @@ Inspect Should Show Netns
     Should Be Equal As Strings    ${mode}    container:clab-${lab-name}-${holder}    --details
 
 Inspect Should Not Show Netns Without Wide Flag
-    [Documentation]    The netns column is a wide column of the table and csv output.
+    [Documentation]    The netns column is a wide column of the table and csv output and the
+    ...    netns field a wide field of the json output.
     FOR    ${selector}    IN    -t ${topo}    --name ${lab-name}    --all
-        FOR    ${format}    IN    table    csv
+        FOR    ${format}    IN    table    csv    json
             ${rc}    ${output} =    Run Checked Pipeline
             ...    ${CLAB_BIN} --runtime ${runtime} inspect ${selector} --containers -f ${format}
             Should Not Contain    ${output}    Netns    ${selector} -f ${format}
             Should Not Contain    ${output}    ,netns    ${selector} -f ${format}
+            Should Not Contain    ${output}    "netns"    ${selector} -f ${format}
         END
     END
 

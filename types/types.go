@@ -394,9 +394,10 @@ type ContainerDetails struct {
 	IPv6Address string                `json:"ipv6_address,omitempty"`
 	Ports       []*GenericPortBinding `json:"ports,omitempty"`
 	Owner       string                `json:"owner,omitempty"`
-	// Netns is where the network namespace of the container comes from: the container it
-	// joins, its own name when other containers join it, "host" or "none". It is empty when
-	// the container has a network namespace of its own that no other container joins.
+	// Netns is where the network namespace of the container comes from: the container or the
+	// path it joins, its own name when other containers join it, "host" or "none". It is only
+	// set for the wide output and is empty when the container has a network namespace of its
+	// own that no other container joins.
 	Netns string `json:"netns,omitempty"`
 	// LabRuntimeWorkload is set for nodes a lab runtime (c9s) runs. Its fields are inlined,
 	// so local runtime output is unchanged.
