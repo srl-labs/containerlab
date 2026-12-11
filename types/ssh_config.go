@@ -16,6 +16,7 @@ func (p PubkeyAuthValue) String() string {
 // SSHConfig is the SSH client configuration that a clab node requires.
 type SSHConfig struct {
 	PubkeyAuthentication PubkeyAuthValue
+	ExtraNames           []string
 }
 
 func NewSSHConfig() *SSHConfig {
