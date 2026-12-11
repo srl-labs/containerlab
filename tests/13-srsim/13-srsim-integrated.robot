@@ -19,7 +19,7 @@ ${topo}             ${CURDIR}/${lab-file-name}
 ${logical}          ixr-e2n ixr-r6-a sr-1s
 ${all}              ixr-e2n ixr-r6-a ixr-r6-b ixr-r6-netns sr-1s
 ${runtime}          docker
-${gnmic_image}      ghcr.io/openconfig/gnmic:0.49.0
+${gnmic_image}      ghcr.io/openconfig/gnmic:0.50.0
 ${gnmic_flags}      --username admin --password NokiaSros1! --values-only --insecure
 
 
