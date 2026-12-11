@@ -64,6 +64,9 @@ set / interface {{ $ep.FullName }} subinterface 0 ipv6 admin-state enable
 set / system aaa authentication linuxadmin-user ssh-key [ {{ .SSHPubKeys }} ]
 set / system aaa authentication admin-user ssh-key [ {{ .SSHPubKeys }} ]
 {{- end }}
+{{- if .AdminPassword }}
+set / system aaa authentication admin-user password {{ .AdminPassword }}
+{{- end }}
 set / system banner login-banner "{{ .Banner }}"
 
 {{- if .EnableCustomPrompt }}

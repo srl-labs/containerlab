@@ -807,9 +807,12 @@ type srlTemplateData struct {
 	Banner     string
 	IFaces     map[string]tplIFace
 	SSHPubKeys string
-	MgmtMTU    int
-	MgmtIPMTU  int
-	DNSServers []string
+	// AdminPassword is the CLI-quoted admin user password. Empty when the topology does not
+	// override the kind default.
+	AdminPassword string
+	MgmtMTU       int
+	MgmtIPMTU     int
+	DNSServers    []string
 	// EnableGNMIUnixSockServices enables GNMI unix socket services
 	// for the node. This is needed for "23.10 <= ver < 24.3" versions
 	EnableGNMIUnixSockServices bool
@@ -845,6 +848,30 @@ type tplIFace struct {
 	IPv6        string
 }
 
+// adminPasswordOverride returns the CLI-quoted topology password for the admin user, or an empty
+// string when the password is the kind default and nothing needs to be configured. SR Linux
+// has a single built-in admin-user, so credentials with another username are not applied.
+func (n *srl) adminPasswordOverride(ctx context.Context) string {
+	creds := n.Cfg.Credentials
+	if creds.Password == defaultCredentials.GetPassword() {
+		return ""
+	}
+
+	if creds.Username != "admin" {
+		log.FromContext(ctx).Warnf(
+			"node %q: credentials username %q is not supported for SR Linux, "+
+				"the password is only applied to the admin user",
+			n.Cfg.ShortName, creds.Username)
+	}
+
+	return cliQuoted(creds.Password)
+}
+
+// cliQuoted returns s as a double-quoted CLI string.
+func cliQuoted(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
+}
+
 // addDefaultConfig adds srl default configuration such as tls certs, gnmi/json-rpc, login-banner.
 func (n *srl) addDefaultConfig(ctx context.Context) error {
 	b, err := n.banner()
@@ -872,6 +899,7 @@ func (n *srl) addDefaultConfig(ctx context.Context) error {
 		OCServerConfig:   "",
 		NDKServerConfig:  "",
 		DNSServersConfig: "",
+		AdminPassword:    n.adminPasswordOverride(ctx),
 	}
 
 	if err := n.setVersionSpecificParams(ctx, &tplData); err != nil {
