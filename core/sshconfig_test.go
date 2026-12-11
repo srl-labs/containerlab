@@ -86,6 +86,18 @@ func TestSSHConfigIdentityFileRendering(t *testing.T) {
 			},
 			wantContains: []string{`IdentityFile "/home/user/my keys/id_node"`},
 		},
+		{
+			name: "extra hostnames rendered on Host line",
+			node: SSHConfigNodeTmpl{
+				Names:     []string{"clab-test-sr2se", "clab-test-sr2se-a", "20a28c8c1aa2"},
+				Username:  "admin",
+				SSHConfig: &clabtypes.SSHConfig{},
+			},
+			wantContains: []string{
+				"Host clab-test-sr2se clab-test-sr2se-a 20a28c8c1aa2",
+				"User admin",
+			},
+		},
 	}
 
 	for _, tt := range tests {

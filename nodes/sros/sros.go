@@ -769,6 +769,7 @@ func (n *sros) deployFabric(ctx context.Context, deployParams *clabnodes.DeployP
 	}
 	// store the CPM container name
 	n.cpmContainerName = n.calcComponentName(n.Cfg.LongName, cpmSlot)
+	n.SSHConfig.ExtraNames = append(n.SSHConfig.ExtraNames, n.cpmContainerName)
 	n.renameDone = true
 
 	// adjust also the mgmt IP addresses of the general node

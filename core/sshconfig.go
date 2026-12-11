@@ -78,7 +78,7 @@ func (c *CLab) addSSHConfig(ctx context.Context) error {
 
 		cfg := n.Config()
 		nodeData := SSHConfigNodeTmpl{
-			Names:        []string{cfg.LongName},
+			Names:        append([]string{cfg.LongName}, n.GetSSHConfig().ExtraNames...),
 			Username:     cfg.Credentials.Username,
 			IdentityFile: cfg.Credentials.IdentityFile,
 			SSHConfig:    n.GetSSHConfig(),
