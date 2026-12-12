@@ -3,10 +3,20 @@ package nodes
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	clabruntime "github.com/srl-labs/containerlab/runtime"
 	clabtypes "github.com/srl-labs/containerlab/types"
 )
+
+func NetnsHolderAliases(longName string, nodeAliases []string) []string {
+	aliases := slices.Clone(nodeAliases)
+	if longName != "" && !slices.Contains(aliases, longName) {
+		aliases = append(aliases, longName)
+	}
+
+	return aliases
+}
 
 // NetnsHolder is an internal container that owns the network namespace of a node. The node's
 // containers join it, so the links and the management address outlive their restarts.

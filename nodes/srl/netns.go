@@ -79,7 +79,7 @@ func (n *srl) newNetnsConfig() *clabtypes.NodeConfig {
 		MgmtIPv4Gateway:       n.Cfg.MgmtIPv4Gateway,
 		MgmtIPv6Gateway:       n.Cfg.MgmtIPv6Gateway,
 		MacAddress:            n.Cfg.MacAddress,
-		Aliases:               n.Cfg.Aliases,
+		Aliases:               clabnodes.NetnsHolderAliases(n.Cfg.LongName, n.Cfg.Aliases),
 		DNS:                   n.Cfg.DNS,
 		ExtraHosts:            n.Cfg.ExtraHosts,
 		Labels:                labels,

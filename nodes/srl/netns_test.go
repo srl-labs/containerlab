@@ -66,6 +66,7 @@ func TestNetnsNodeConfig(t *testing.T) {
 	assert.Equal(t, n.Cfg.RestartPolicy, holder.RestartPolicy)
 	assert.Equal(t, n.Cfg.MgmtIPv4Address, holder.MgmtIPv4Address)
 	assert.Equal(t, n.Cfg.Sysctls, holder.Sysctls)
+	assert.Equal(t, []string{testNodeName}, holder.Aliases)
 	assert.Equal(t, "/bin/sh", holder.Entrypoint)
 	assert.Empty(t, holder.Env)
 	assert.Empty(t, holder.Binds)
@@ -74,6 +75,15 @@ func TestNetnsNodeConfig(t *testing.T) {
 	assert.Equal(t, n.Cfg.ShortName, holder.Labels[clabconstants.RootNodeName])
 	assert.Equal(t, n.Cfg.LongName, holder.Labels[clabconstants.RootNodeLongName])
 	assert.Empty(t, n.Cfg.Labels[clabconstants.InternalNode])
+}
+
+func TestNetnsNodePreservesAndDeduplicatesAliases(t *testing.T) {
+	cfg := newSRLTestConfig(t)
+	cfg.Aliases = []string{"srl1.example", testNodeName}
+	n := newSRLTestNode(t, cfg, nil)
+
+	require.NotNil(t, n.netnsNode)
+	assert.Equal(t, []string{"srl1.example", testNodeName}, n.netnsNode.Config().Aliases)
 }
 
 func TestUserRestartPolicyIsKept(t *testing.T) {
