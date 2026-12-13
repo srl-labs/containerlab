@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -15,6 +16,30 @@ import (
 
 	"golang.org/x/crypto/ssh"
 )
+
+const (
+	defaultKeySize     = 2048
+	serialNumberBits   = 128
+	subjectKeyIDLength = 20
+)
+
+func generateSerialNumber() (*big.Int, error) {
+	limit := new(big.Int).Lsh(big.NewInt(1), serialNumberBits)
+	serial, err := rand.Int(rand.Reader, limit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate certificate serial number: %w", err)
+	}
+	if serial.Sign() == 0 {
+		serial.SetInt64(1)
+	}
+
+	return serial, nil
+}
+
+func subjectKeyID(pub *rsa.PublicKey) []byte {
+	sum := sha256.Sum256(x509.MarshalPKCS1PublicKey(pub))
+	return sum[:subjectKeyIDLength]
+}
 
 // CA is a Certificate Authority.
 type CA struct {
@@ -54,9 +79,31 @@ func (ca *CA) SetCACert(cert *Certificate) error {
 
 // GenerateCACert generates a CA certificate, key and CSR based on the provided input.
 func (ca *CA) GenerateCACert(input *CACSRInput) (*Certificate, error) {
+	keysize := defaultKeySize
+	if input.KeySize > 0 {
+		keysize = input.KeySize
+	}
+
+	now := time.Now()
+	expiry := now.AddDate(1, 0, 0).Sub(now)
+	if input.Expiry > 0 {
+		expiry = input.Expiry
+	}
+
+	serial, err := generateSerialNumber()
+	if err != nil {
+		return nil, err
+	}
+
+	// generate key
+	caPrivKey, err := rsa.GenerateKey(rand.Reader, keysize)
+	if err != nil {
+		return nil, err
+	}
+
 	// prepare the certificate template
 	certTemplate := &x509.Certificate{
-		SerialNumber: big.NewInt(2019),
+		SerialNumber: serial,
 		Subject: pkix.Name{
 			CommonName:         input.CommonName,
 			Country:            []string{input.Country},
@@ -64,21 +111,16 @@ func (ca *CA) GenerateCACert(input *CACSRInput) (*Certificate, error) {
 			Organization:       []string{input.Organization},
 			OrganizationalUnit: []string{input.OrganizationUnit},
 		},
-		NotBefore: time.Now(),
-		NotAfter:  time.Now().Add(input.Expiry),
-		IsCA:      true,
+		NotBefore:    now,
+		NotAfter:     now.Add(expiry),
+		IsCA:         true,
+		SubjectKeyId: subjectKeyID(&caPrivKey.PublicKey),
 		ExtKeyUsage: []x509.ExtKeyUsage{
 			x509.ExtKeyUsageClientAuth,
 			x509.ExtKeyUsageServerAuth,
 		},
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
 		BasicConstraintsValid: true,
-	}
-
-	// generate key
-	caPrivKey, err := rsa.GenerateKey(rand.Reader, input.KeySize)
-	if err != nil {
-		return nil, err
 	}
 
 	// create the certificate
@@ -123,22 +165,39 @@ func (ca *CA) GenerateCACert(input *CACSRInput) (*Certificate, error) {
 // GenerateAndSignNodeCert generates and signs a node certificate, key and CSR based on the provided
 // input and signs it with the CA.
 func (ca *CA) GenerateAndSignNodeCert(input *NodeCSRInput) (*Certificate, error) {
+	if ca.cert == nil || ca.key == nil {
+		return nil, fmt.Errorf(
+			"CA certificate and key must be set before signing node certificates",
+		)
+	}
+
 	// parse hosts from input to retrieve dns and ip SANs
 	dns, ip := parseHostsInput(input.Hosts)
 
-	keysize := 2048
+	keysize := defaultKeySize
 	if input.KeySize > 0 {
 		keysize = input.KeySize
 	}
 
-	expiry := time.Until(time.Now().AddDate(1, 0, 0)) // 1 year as default
+	now := time.Now()
+	expiry := now.AddDate(1, 0, 0).Sub(now) // 1 year as default
 	if input.Expiry > 0 {
 		expiry = input.Expiry
 	}
 
+	serial, err := generateSerialNumber()
+	if err != nil {
+		return nil, err
+	}
+
+	newPrivKey, err := rsa.GenerateKey(rand.Reader, keysize)
+	if err != nil {
+		return nil, err
+	}
+
 	certTemplate := &x509.Certificate{
 		RawSubject:   []byte{},
-		SerialNumber: big.NewInt(1658),
+		SerialNumber: serial,
 		Subject: pkix.Name{
 			Organization:       []string{input.Organization},
 			OrganizationalUnit: []string{input.OrganizationUnit},
@@ -146,18 +205,18 @@ func (ca *CA) GenerateAndSignNodeCert(input *NodeCSRInput) (*Certificate, error)
 			Country:            []string{input.Country},
 			Locality:           []string{input.Locality},
 		},
-		DNSNames:     dns,
-		IPAddresses:  ip,
-		NotBefore:    time.Now(),
-		NotAfter:     time.Now().Add(expiry),
-		SubjectKeyId: []byte{1, 2, 3, 4, 6},
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth, x509.ExtKeyUsageServerAuth},
-		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
-	}
-
-	newPrivKey, err := rsa.GenerateKey(rand.Reader, keysize)
-	if err != nil {
-		return nil, err
+		DNSNames:              dns,
+		IPAddresses:           ip,
+		NotBefore:             now,
+		NotAfter:              now.Add(expiry),
+		BasicConstraintsValid: true,
+		IsCA:                  false,
+		SubjectKeyId:          subjectKeyID(&newPrivKey.PublicKey),
+		ExtKeyUsage: []x509.ExtKeyUsage{
+			x509.ExtKeyUsageClientAuth,
+			x509.ExtKeyUsageServerAuth,
+		},
+		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
 	}
 
 	// create the certificate
