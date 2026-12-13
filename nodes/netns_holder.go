@@ -9,7 +9,9 @@ import (
 	clabtypes "github.com/srl-labs/containerlab/types"
 )
 
-func NetnsHolderAliases(longName string, nodeAliases []string) []string {
+// CombinedNodeAliases catenates the longName of the node with its configured
+// node aliases.
+func CombinedNodeAliases(longName string, nodeAliases []string) []string {
 	aliases := slices.Clone(nodeAliases)
 	if longName != "" && !slices.Contains(aliases, longName) {
 		aliases = append(aliases, longName)
