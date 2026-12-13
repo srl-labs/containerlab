@@ -104,8 +104,8 @@ func (c *CLab) Destroy(ctx context.Context, options ...DestroyOption) (err error
 
 			// A deploy that failed before it created a container, or a destroy
 			// interrupted after removing them, leaves the management networks behind.
-			// DeleteNet keeps the networks that are still in use and, on docker, the
-			// ones containerlab didn't create.
+			// DeleteNet keeps the networks that are still in use and the ones
+			// containerlab didn't create.
 			c.deleteMgmtNetworks(ctx, opts.keepMgmtNet)
 		}
 		return nil

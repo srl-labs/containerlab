@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
+	clabconstants "github.com/srl-labs/containerlab/constants"
 	"github.com/srl-labs/containerlab/exec"
 	"github.com/srl-labs/containerlab/labruntime"
 	"github.com/srl-labs/containerlab/links"
@@ -274,9 +275,29 @@ func (r *PodmanRuntime) DeleteNet(ctx context.Context) error {
 	if r.config.KeepMgmtNet {
 		return nil
 	}
-	ctx, err := r.connect(ctx)
+	if _, err := bindings.GetClient(ctx); err != nil {
+		var connectErr error
+		ctx, connectErr = r.connect(ctx)
+		if connectErr != nil {
+			return connectErr
+		}
+	}
+
+	// Like on docker, only networks carrying the containerlab label are deleted, so
+	// a destroy keeps a network the user created and named in the topology.
+	details, err := network.Inspect(ctx, r.mgmt.Network, &network.InspectOptions{})
+	if isNotFound(err) {
+		return nil
+	}
 	if err != nil {
 		return err
+	}
+	if _, ok := details.Labels[clabconstants.Containerlab]; !ok {
+		log.FromContext(ctx).Debugf(
+			"network %q was not created by containerlab, deletion skipped",
+			r.mgmt.Network,
+		)
+		return nil
 	}
 	log.FromContext(ctx).Debugf("trying to delete mgmt network %v", r.mgmt.Network)
 
