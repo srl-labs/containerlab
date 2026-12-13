@@ -6,16 +6,23 @@ package linux
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
+	"net/netip"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/charmbracelet/log"
+	"github.com/containernetworking/plugins/pkg/ns"
 	clabconstants "github.com/srl-labs/containerlab/constants"
+	clablinks "github.com/srl-labs/containerlab/links"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
 	clabnodesstate "github.com/srl-labs/containerlab/nodes/state"
 	clabtypes "github.com/srl-labs/containerlab/types"
 	clabutils "github.com/srl-labs/containerlab/utils"
+	"github.com/vishvananda/netlink"
 )
 
 const (
@@ -93,7 +100,124 @@ func (n *linux) PostDeploy(ctx context.Context, _ *clabnodes.PostDeployParams) e
 
 	n.disableEth0TxOffload(ctx)
 
-	return nil
+	return n.ReconcileLinkIPs(ctx, nil)
+}
+
+// RestoreEndpoints restores parked dataplane interfaces and re-applies declared link IP
+// addresses before lifecycle start runs user exec commands, since moving a netdev across
+// namespaces flushes its kernel IP configuration.
+func (n *linux) RestoreEndpoints(ctx context.Context) error {
+	if err := n.DefaultNode.RestoreEndpoints(ctx); err != nil {
+		return err
+	}
+
+	return n.ReconcileLinkIPs(ctx, nil)
+}
+
+type linkIPOp struct {
+	iface string
+	del   []netip.Prefix
+	add   []netip.Prefix
+}
+
+func planLinkIPChanges(
+	endpoints []clablinks.Endpoint,
+	prev map[string]clablinks.EndpointIPs,
+) []linkIPOp {
+	var ops []linkIPOp
+
+	for _, ep := range endpoints {
+		iface := ep.GetIfaceName()
+		oldIPs := prev[iface]
+		newV4 := ep.GetIPv4Addr()
+		newV6 := ep.GetIPv6Addr()
+
+		var op linkIPOp
+		if oldIPs.IPv4.IsValid() && oldIPs.IPv4 != newV4 {
+			op.del = append(op.del, oldIPs.IPv4)
+		}
+		if oldIPs.IPv6.IsValid() && oldIPs.IPv6 != newV6 {
+			op.del = append(op.del, oldIPs.IPv6)
+		}
+		if newV4.IsValid() {
+			op.add = append(op.add, newV4)
+		}
+		if newV6.IsValid() {
+			op.add = append(op.add, newV6)
+		}
+
+		if len(op.del) > 0 || len(op.add) > 0 {
+			op.iface = iface
+			ops = append(ops, op)
+		}
+	}
+
+	return ops
+}
+
+func prefixToNetlinkAddr(p netip.Prefix) *netlink.Addr {
+	return &netlink.Addr{
+		IPNet: &net.IPNet{
+			IP:   p.Addr().AsSlice(),
+			Mask: net.CIDRMask(p.Bits(), p.Addr().BitLen()),
+		},
+	}
+}
+
+// ReconcileLinkIPs removes stale previously declared link IPs and applies the currently
+// declared IPv4/IPv6 prefixes to the node's dataplane interfaces via netlink.
+func (n *linux) ReconcileLinkIPs(
+	ctx context.Context,
+	prev map[string]clablinks.EndpointIPs,
+) error {
+	ops := planLinkIPChanges(n.GetEndpoints(), prev)
+	if len(ops) == 0 {
+		return nil
+	}
+
+	return n.ExecFunction(ctx, func(ns.NetNS) error {
+		var errs []error
+
+		for _, op := range ops {
+			link, err := netlink.LinkByName(clabutils.SanitizeInterfaceName(op.iface))
+			if _, notFound := err.(netlink.LinkNotFoundError); notFound {
+				log.FromContext(ctx).Warn(
+					"Skipping link IP configuration for missing interface",
+					"node", n.GetShortName(),
+					"interface", op.iface,
+				)
+				continue
+			}
+			if err != nil {
+				errs = append(errs, fmt.Errorf(
+					"node %q interface %q lookup failed: %w",
+					n.GetShortName(), op.iface, err,
+				))
+				continue
+			}
+
+			for _, p := range op.del {
+				err := netlink.AddrDel(link, prefixToNetlinkAddr(p))
+				if err != nil && !errors.Is(err, syscall.EADDRNOTAVAIL) {
+					errs = append(errs, fmt.Errorf(
+						"node %q interface %q delete address %s: %w",
+						n.GetShortName(), op.iface, p, err,
+					))
+				}
+			}
+
+			for _, p := range op.add {
+				if err := netlink.AddrReplace(link, prefixToNetlinkAddr(p)); err != nil {
+					errs = append(errs, fmt.Errorf(
+						"node %q interface %q set address %s: %w",
+						n.GetShortName(), op.iface, p, err,
+					))
+				}
+			}
+		}
+
+		return errors.Join(errs...)
+	})
 }
 
 // Start re-applies the eth0 TX offload fix after a stop/start cycle. The runtime recreates
