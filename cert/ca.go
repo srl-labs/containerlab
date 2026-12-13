@@ -10,6 +10,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"math/big"
 	"net"
 	"time"
@@ -23,9 +24,9 @@ const (
 	subjectKeyIDLength = 20
 )
 
-func generateSerialNumber() (*big.Int, error) {
+func generateSerialNumber(r io.Reader) (*big.Int, error) {
 	limit := new(big.Int).Lsh(big.NewInt(1), serialNumberBits)
-	serial, err := rand.Int(rand.Reader, limit)
+	serial, err := rand.Int(r, limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate certificate serial number: %w", err)
 	}
@@ -43,13 +44,24 @@ func subjectKeyID(pub *rsa.PublicKey) []byte {
 
 // CA is a Certificate Authority.
 type CA struct {
-	key  crypto.PrivateKey
-	cert *x509.Certificate
+	key        crypto.PrivateKey
+	cert       *x509.Certificate
+	randReader io.Reader
 }
 
 // NewCA initializes a Certificate Authority.
 func NewCA() *CA {
-	return &CA{}
+	return &CA{
+		randReader: rand.Reader,
+	}
+}
+
+func (ca *CA) randomReader() io.Reader {
+	if ca.randReader != nil {
+		return ca.randReader
+	}
+
+	return rand.Reader
 }
 
 // SetCACert sets the CA certificate with the provided certificate and key.
@@ -90,13 +102,15 @@ func (ca *CA) GenerateCACert(input *CACSRInput) (*Certificate, error) {
 		expiry = input.Expiry
 	}
 
-	serial, err := generateSerialNumber()
+	r := ca.randomReader()
+
+	serial, err := generateSerialNumber(r)
 	if err != nil {
 		return nil, err
 	}
 
 	// generate key
-	caPrivKey, err := rsa.GenerateKey(rand.Reader, keysize)
+	caPrivKey, err := rsa.GenerateKey(r, keysize)
 	if err != nil {
 		return nil, err
 	}
@@ -185,12 +199,14 @@ func (ca *CA) GenerateAndSignNodeCert(input *NodeCSRInput) (*Certificate, error)
 		expiry = input.Expiry
 	}
 
-	serial, err := generateSerialNumber()
+	r := ca.randomReader()
+
+	serial, err := generateSerialNumber(r)
 	if err != nil {
 		return nil, err
 	}
 
-	newPrivKey, err := rsa.GenerateKey(rand.Reader, keysize)
+	newPrivKey, err := rsa.GenerateKey(r, keysize)
 	if err != nil {
 		return nil, err
 	}

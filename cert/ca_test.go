@@ -4,12 +4,27 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
+	"math/big"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+type errReader struct{}
+
+func (errReader) Read([]byte) (int, error) {
+	return 0, errors.New("entropy unavailable")
+}
+
+type zeroReader struct{}
+
+func (zeroReader) Read(p []byte) (int, error) {
+	clear(p)
+	return len(p), nil
+}
 
 func parseX509FromPEM(t *testing.T, pemBytes []byte) *x509.Certificate {
 	t.Helper()
@@ -139,5 +154,55 @@ func TestGenerateAndSignNodeCert(t *testing.T) {
 func TestSetCACertInvalidPEM(t *testing.T) {
 	ca := NewCA()
 	err := ca.SetCACert(&Certificate{Cert: []byte("not-a-pem"), Key: []byte("not-a-key")})
+	require.Error(t, err)
+
+	badCertPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("bad-der")})
+	err = ca.SetCACert(&Certificate{Cert: badCertPEM, Key: []byte("not-a-key")})
+	require.Error(t, err)
+
+	validCA, err := ca.GenerateCACert(&CACSRInput{CommonName: "default-expiry-ca"})
+	require.NoError(t, err)
+	err = ca.SetCACert(&Certificate{Cert: validCA.Cert, Key: []byte("not-a-key")})
+	require.Error(t, err)
+}
+
+func TestGenerateSerialNumberEdgeCases(t *testing.T) {
+	serial, err := generateSerialNumber(zeroReader{})
+	require.NoError(t, err)
+	assert.Equal(t, big.NewInt(1), serial)
+
+	_, err = generateSerialNumber(errReader{})
+	require.Error(t, err)
+}
+
+func TestCAErrorAndDefaultPaths(t *testing.T) {
+	// Zero-value CA falls back to crypto/rand.Reader and default expiry/keysize.
+	var zeroCA CA
+	caCert, err := zeroCA.GenerateCACert(&CACSRInput{CommonName: "zero-ca"})
+	require.NoError(t, err)
+	require.NoError(t, zeroCA.SetCACert(caCert))
+
+	// Default KeySize and Expiry on node cert.
+	leaf, err := zeroCA.GenerateAndSignNodeCert(&NodeCSRInput{
+		CommonName: "default-node",
+		Hosts:      []string{"default-node"},
+	})
+	require.NoError(t, err)
+	leafX509 := parseX509FromPEM(t, leaf.Cert)
+	assert.GreaterOrEqual(t, leafX509.NotAfter.Sub(leafX509.NotBefore), 365*24*time.Hour)
+
+	// Invalid RSA key size triggers rsa.GenerateKey errors.
+	_, err = zeroCA.GenerateCACert(&CACSRInput{CommonName: "bad-key", KeySize: 1})
+	require.Error(t, err)
+
+	_, err = zeroCA.GenerateAndSignNodeCert(&NodeCSRInput{CommonName: "bad-key", KeySize: 1})
+	require.Error(t, err)
+
+	// Failing entropy source triggers generateSerialNumber errors.
+	failingCA := &CA{cert: zeroCA.cert, key: zeroCA.key, randReader: errReader{}}
+	_, err = failingCA.GenerateCACert(&CACSRInput{CommonName: "err-ca"})
+	require.Error(t, err)
+
+	_, err = failingCA.GenerateAndSignNodeCert(&NodeCSRInput{CommonName: "err-node"})
 	require.Error(t, err)
 }
