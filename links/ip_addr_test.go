@@ -46,6 +46,35 @@ func TestExtractDeclaredEndpointIPs(t *testing.T) {
 				Endpoint: &EndpointRaw{Node: "l1", Iface: "eth4", IPv4: "10.10.10.1/32"},
 			},
 		},
+		// invalid brief link (conversion error)
+		{
+			Type: string(LinkTypeBrief),
+			Link: &LinkBriefRaw{
+				Endpoints: []string{"invalid-endpoint"},
+			},
+		},
+		// empty node/iface and invalid/mismatched prefixes are ignored
+		{
+			Type: string(LinkTypeVEth),
+			Link: &LinkVEthRaw{
+				Endpoints: []*EndpointRaw{
+					{Node: "", Iface: "eth9", IPv4: "10.0.0.1/24"},
+					{Node: "l1", Iface: "", IPv4: "10.0.0.2/24"},
+					{
+						Node:  "l1",
+						Iface: "eth5",
+						IPv4:  "2001:db8::1/64",
+						IPv6:  "10.0.0.1/24",
+					},
+					{
+						Node:  "l1",
+						Iface: "eth6",
+						IPv4:  "not-a-prefix",
+						IPv6:  "also-invalid",
+					},
+				},
+			},
+		},
 	}
 
 	got := ExtractDeclaredEndpointIPs(linkDefs)

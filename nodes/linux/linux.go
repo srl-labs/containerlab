@@ -164,6 +164,67 @@ func prefixToNetlinkAddr(p netip.Prefix) *netlink.Addr {
 	}
 }
 
+type linkNetlinkOps struct {
+	linkByName  func(string) (netlink.Link, error)
+	addrDel     func(netlink.Link, *netlink.Addr) error
+	addrReplace func(netlink.Link, *netlink.Addr) error
+}
+
+var defaultLinkNetlinkOps = linkNetlinkOps{
+	linkByName:  netlink.LinkByName,
+	addrDel:     netlink.AddrDel,
+	addrReplace: netlink.AddrReplace,
+}
+
+func applyLinkIPOps(
+	ctx context.Context,
+	nodeName string,
+	ops []linkIPOp,
+	nl linkNetlinkOps,
+) error {
+	var errs []error
+
+	for _, op := range ops {
+		link, err := nl.linkByName(clabutils.SanitizeInterfaceName(op.iface))
+		if _, notFound := err.(netlink.LinkNotFoundError); notFound {
+			log.FromContext(ctx).Warn(
+				"Skipping link IP configuration for missing interface",
+				"node", nodeName,
+				"interface", op.iface,
+			)
+			continue
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf(
+				"node %q interface %q lookup failed: %w",
+				nodeName, op.iface, err,
+			))
+			continue
+		}
+
+		for _, p := range op.del {
+			err := nl.addrDel(link, prefixToNetlinkAddr(p))
+			if err != nil && !errors.Is(err, syscall.EADDRNOTAVAIL) {
+				errs = append(errs, fmt.Errorf(
+					"node %q interface %q delete address %s: %w",
+					nodeName, op.iface, p, err,
+				))
+			}
+		}
+
+		for _, p := range op.add {
+			if err := nl.addrReplace(link, prefixToNetlinkAddr(p)); err != nil {
+				errs = append(errs, fmt.Errorf(
+					"node %q interface %q set address %s: %w",
+					nodeName, op.iface, p, err,
+				))
+			}
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
 // ReconcileLinkIPs removes stale previously declared link IPs and applies the currently
 // declared IPv4/IPv6 prefixes to the node's dataplane interfaces via netlink.
 func (n *linux) ReconcileLinkIPs(
@@ -176,47 +237,7 @@ func (n *linux) ReconcileLinkIPs(
 	}
 
 	return n.ExecFunction(ctx, func(ns.NetNS) error {
-		var errs []error
-
-		for _, op := range ops {
-			link, err := netlink.LinkByName(clabutils.SanitizeInterfaceName(op.iface))
-			if _, notFound := err.(netlink.LinkNotFoundError); notFound {
-				log.FromContext(ctx).Warn(
-					"Skipping link IP configuration for missing interface",
-					"node", n.GetShortName(),
-					"interface", op.iface,
-				)
-				continue
-			}
-			if err != nil {
-				errs = append(errs, fmt.Errorf(
-					"node %q interface %q lookup failed: %w",
-					n.GetShortName(), op.iface, err,
-				))
-				continue
-			}
-
-			for _, p := range op.del {
-				err := netlink.AddrDel(link, prefixToNetlinkAddr(p))
-				if err != nil && !errors.Is(err, syscall.EADDRNOTAVAIL) {
-					errs = append(errs, fmt.Errorf(
-						"node %q interface %q delete address %s: %w",
-						n.GetShortName(), op.iface, p, err,
-					))
-				}
-			}
-
-			for _, p := range op.add {
-				if err := netlink.AddrReplace(link, prefixToNetlinkAddr(p)); err != nil {
-					errs = append(errs, fmt.Errorf(
-						"node %q interface %q set address %s: %w",
-						n.GetShortName(), op.iface, p, err,
-					))
-				}
-			}
-		}
-
-		return errors.Join(errs...)
+		return applyLinkIPOps(ctx, n.GetShortName(), ops, defaultLinkNetlinkOps)
 	})
 }
 
