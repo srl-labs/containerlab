@@ -2,10 +2,12 @@ package cmd
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	clabconstants "github.com/srl-labs/containerlab/constants"
 	clabruntime "github.com/srl-labs/containerlab/runtime"
+	clabtypes "github.com/srl-labs/containerlab/types"
 )
 
 func TestLogicalNodeContainers(t *testing.T) {
@@ -67,5 +69,65 @@ func TestLogicalNodeContainers(t *testing.T) {
 
 	if !slices.Equal(gotRows, want) {
 		t.Fatalf("logical node containers mismatch\n got: %v\nwant: %v", gotRows, want)
+	}
+}
+
+func TestNetns(t *testing.T) {
+	ctr := func(id, name, mode string) clabruntime.GenericContainer {
+		return clabruntime.GenericContainer{
+			Names: []string{name}, ID: id, ShortID: id[:12], NetworkMode: mode,
+		}
+	}
+
+	containers := []clabruntime.GenericContainer{
+		// node joining the namespace of its holder, referenced by ID (docker).
+		ctr("aaaaaaaaaaaa1111", "clab-lab1-srl", "container:bbbbbbbbbbbb2222"),
+		ctr("bbbbbbbbbbbb2222", "clab-lab1-srl-netns", "clab"),
+		// node joining a container by name (user-defined network-mode).
+		ctr("cccccccccccc3333", "clab-lab1-sidecar", "container:clab-lab1-linux"),
+		ctr("dddddddddddd4444", "clab-lab1-linux", "clab"),
+		// node joining a container that is not listed, referenced by its full ID.
+		ctr("eeeeeeeeeeee5555", "clab-lab1-ext", "container:"+strings.Repeat("f", 64)),
+		// node joining the network namespace at a path (podman).
+		ctr("555555555555eeee", "clab-lab1-ns", "ns:/run/netns/blue"),
+		ctr("111111111111aaaa", "clab-lab1-host", "host"),
+		ctr("222222222222bbbb", "clab-lab1-none", "none"),
+		ctr("333333333333cccc", "clab-lab1-own", "clab"),
+		// lab runtime containers have no network mode.
+		ctr("444444444444dddd", "clab-lab1-c9s", ""),
+	}
+
+	resolveNetworkModes(containers)
+
+	if got := containers[0].NetworkMode; got != "container:clab-lab1-srl-netns" {
+		t.Fatalf("resolved network mode = %q", got)
+	}
+
+	owners := netnsOwnerNames(containers)
+
+	want := []string{
+		"clab-lab1-srl|clab-lab1-srl-netns|clab-lab1-srl-netns",
+		"clab-lab1-srl-netns|clab-lab1-srl-netns|clab-lab1-srl-netns (holder)",
+		"clab-lab1-sidecar|clab-lab1-linux|clab-lab1-linux",
+		"clab-lab1-linux|clab-lab1-linux|clab-lab1-linux (holder)",
+		"clab-lab1-ext|ffffffffffff|ffffffffffff",
+		"clab-lab1-ns|/run/netns/blue|/run/netns/blue",
+		"clab-lab1-host|host|host",
+		"clab-lab1-none|none|none",
+		"clab-lab1-own||-",
+		"clab-lab1-c9s||-",
+	}
+
+	got := make([]string, 0, len(containers))
+	for idx := range containers {
+		d := clabtypes.ContainerDetails{
+			Name:  containers[idx].Names[0],
+			Netns: netnsOf(&containers[idx], owners),
+		}
+		got = append(got, d.Name+"|"+d.Netns+"|"+netnsCell(&d))
+	}
+
+	if !slices.Equal(got, want) {
+		t.Fatalf("netns mismatch\n got: %q\nwant: %q", got, want)
 	}
 }

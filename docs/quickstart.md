@@ -19,7 +19,7 @@ Once installed, containerlab manages the labs defined in the so-called topology 
 
 In this quickstart we will be using [one of the provided labs](lab-examples/srl-ceos.md) which consists of [Nokia SR Linux](manual/kinds/srl.md) and [Arista cEOS](manual/kinds/ceos.md) nodes connected one to another.
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:2,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/srlceos01.drawio&quot;}"></div>
+-{{ clab_topology(file="lab-examples/srlceos01/srlceos01.clab.yml", annotations="docs/diagrams/srlceos01/srlceos01.clab.yml.logical.annotations.json", title="SR Linux and cEOS lab", view="split", leading_comment=False, height=380, fit_padding=0.4) }}-
 
 The lab topology is defined in the [srlceos01.clab.yml](https://github.com/srl-labs/containerlab/blob/main/lab-examples/srlceos01/srlceos01.clab.yml) file. To make use of this lab example, we need to fetch the clab file:
 
@@ -208,6 +208,12 @@ Do not forget to check out the [Lab examples](lab-examples/lab-examples.md) sect
 ## Command Line Reference
 
 Containerlab CLI has a rich set of commands and flags. Check out the [**Command reference**](cmd/deploy.md) section to get familiar with all the commands and their usage.
+
+## Containerlab GUI
+
+Everything you did in this quickstart from the command line can also be done from the [Containerlab GUI](manual/gui.md). Open the `srlceos01.clab.yml` file there to see the lab on a canvas, deploy and destroy it from the toolbar, and connect to the nodes with a right click.
+
+The GUI comes as a [VS Code extension](https://containerlab.app/install/vscode/), a [web app](https://containerlab.app/install/web/) and a [desktop app](https://containerlab.app/install/desktop/), and works with the same topology files as the CLI. Head over to [containerlab.app](https://containerlab.app/) to get started, or [try the topology editor in your browser](https://containerlab.app/sandbox/) without installing anything.
 
 [^1]: For other installation options such as package managers, manual binary downloads or instructions to get containerlab for non-RHEL/Debian distros, refer to the [installation guide](install.md).
 

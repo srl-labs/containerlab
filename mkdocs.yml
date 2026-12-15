@@ -95,11 +95,8 @@ nav:
       - Inventory: manual/inventory.md
       - Image management: manual/images.md
       - Labs and Codespaces: manual/codespaces.md
-      - Containerlab GUI:
-          - manual/gui/index.md
-          - VS Code Extension: manual/gui/vsc-extension.md
-          - Desktop: manual/gui/desktop.md
-          - Web: manual/gui/web.md
+      - Containerlab GUI: manual/gui.md
+      - Containerlab TUI: manual/tui.md
       - API Server: manual/api-server.md
       - Link Impairments: manual/impairments.md
       - Share lab access: manual/share-access.md
@@ -432,6 +429,10 @@ extra_css:
   # load it so the diagrams.net SVGs render in their intended font, not a fallback
   - https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap
   - stylesheets/extra.css
+  # the topology viewer component the clab_topology macro draws with. Its version is set
+  # here and in extra_javascript below; `containerlab graph` vendors its own copy, see
+  # GRAPH_VIEWER_VERSION in the Makefile
+  - https://unpkg.com/@containerlab/clab-viewer@0.5.2/dist/component.css
 
 extra_javascript:
   # instant-reinit.js must load BEFORE the diagrams.net viewer so it can define
@@ -441,6 +442,8 @@ extra_javascript:
   # navigation; instant-reinit.js re-renders it on page swaps.
   - javascripts/instant-reinit.js
   - https://viewer.diagrams.net/js/viewer-static.min.js
+  - path: https://unpkg.com/@containerlab/clab-viewer@0.5.2/dist/component.mjs
+    type: module
 
 # Extensions
 markdown_extensions:

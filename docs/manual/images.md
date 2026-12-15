@@ -20,7 +20,7 @@ topology:
       image: ubuntu:20.04
     node3:
       # image from github registry
-      image: ghcr.io/hellt/network-multitool
+      image: ghcr.io/srl-labs/network-multitool
     node4:
       # image from some private registry
       image: myregistry.local/private/alpine:custom

@@ -1,3 +1,5 @@
+# Nokia SR Linux and FRR
+
 |                               |                                                                                          |
 | ----------------------------- | ---------------------------------------------------------------------------------------- |
 | **Description**               | A Nokia SR Linux connected back-to-back FRR router                                       |
@@ -11,7 +13,7 @@
 
 A lab consists of an SR Linux node connected with FRR router via a point-to-point ethernet link. Both nodes are also connected with their management interfaces to the `clab` docker network.
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:2,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/srlsonic01.drawio&quot;}"></div>
+-{{ clab_topology(file="lab-examples/srlfrr01/srlfrr01.clab.yml", annotations="docs/diagrams/srlfrr01/srlfrr01.clab.yml.annotations.json", title="SR Linux and FRR lab and its management network", height=590, fit_padding=0.17) }}-
 
 ## Use cases
 
@@ -19,7 +21,7 @@ This lab allows users to launch basic control plane interoperability scenarios b
 
 The lab directory [contains](https://github.com/srl-labs/containerlab/tree/main/lab-examples/srlfrr01) files with essential configurations which can be used to jumpstart the interop demonstration. There you will find the config files to demonstrate a classic iBGP peering use case:
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:3,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/srlsonic01.drawio&quot;}"></div>
+-{{ clab_topology(file="lab-examples/srlfrr01/srlfrr01.clab.yml", annotations="docs/diagrams/srlfrr01/srlfrr01.clab.yml.bgp.annotations.json", title="BGP peering between SR Linux and FRR", height=340, fit_padding=0.26) }}-
 
 - `daemons`: frr daemons config that is bind mounted to the frr container to trigger the start of the relevant FRR services
 - `frr.cfg`: vtysh config lines to configure a basic iBGP peering

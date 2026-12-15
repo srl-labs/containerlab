@@ -1,0 +1,75 @@
+# The platforms containerlab runs, in one lab: containerized network operating
+# systems, virtual machine based routers and plain Linux containers.
+name: multivendor
+
+topology:
+  nodes:
+    # containerized network operating systems
+    srlinux:
+      kind: nokia_srlinux
+      image: ghcr.io/nokia/srlinux
+    ceos:
+      kind: arista_ceos
+      image: ceos:4.32.0F
+    sonic:
+      kind: sonic-vs
+      image: docker-sonic-vs:202511
+    xrd:
+      kind: cisco_xrd
+      image: xrd-control-plane
+    crpd:
+      kind: juniper_crpd
+      image: crpd:24.4R1.9
+    srsim:
+      kind: nokia_srsim
+      image: nokia_srsim:25.7.R1
+
+    # virtual machine based routers, packaged in a container with vrnetlab
+    sros:
+      kind: nokia_sros
+      image: vrnetlab/nokia_sros:24.10.R1
+    vjunos:
+      kind: juniper_vjunosrouter
+      image: vrnetlab/juniper_vjunos-router:23.2R1.15
+    xrv9k:
+      kind: cisco_xrv9k
+      image: vrnetlab/cisco_xrv9k:7.11.1
+
+    # linux containers
+    client1:
+      kind: linux
+      image: ghcr.io/srl-labs/network-multitool
+    client2:
+      kind: linux
+      image: ghcr.io/srl-labs/network-multitool
+    frr:
+      kind: linux
+      image: quay.io/frrouting/frr:10.2.1
+    ixia-c:
+      kind: keysight_ixia-c-one
+      image: ghcr.io/open-traffic-generator/ixia-c-one
+
+  links:
+    # routers to spines
+    - endpoints: ["sros:eth1", "srlinux:e1-1"]
+    - endpoints: ["sros:eth2", "ceos:eth1"]
+    - endpoints: ["vjunos:eth1", "srlinux:e1-2"]
+    - endpoints: ["vjunos:eth2", "ceos:eth2"]
+    - endpoints: ["xrv9k:eth1", "srlinux:e1-3"]
+    - endpoints: ["xrv9k:eth2", "ceos:eth3"]
+
+    # spines to leaves
+    - endpoints: ["srlinux:e1-4", "sonic:eth1"]
+    - endpoints: ["srlinux:e1-5", "xrd:Gi0-0-0-0"]
+    - endpoints: ["srlinux:e1-6", "crpd:eth1"]
+    - endpoints: ["srlinux:e1-7", "srsim:1/1/c1/1"]
+    - endpoints: ["ceos:eth4", "sonic:eth2"]
+    - endpoints: ["ceos:eth5", "xrd:Gi0-0-0-1"]
+    - endpoints: ["ceos:eth6", "crpd:eth2"]
+    - endpoints: ["ceos:eth7", "srsim:1/1/c2/1"]
+
+    # leaves to linux containers
+    - endpoints: ["sonic:eth3", "client1:eth1"]
+    - endpoints: ["xrd:Gi0-0-0-2", "client2:eth1"]
+    - endpoints: ["crpd:eth3", "frr:eth1"]
+    - endpoints: ["srsim:1/1/c3/1", "ixia-c:eth1"]

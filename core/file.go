@@ -78,8 +78,13 @@ func (c *CLab) LoadTopologyFromFile(topo string, varsFiles []string) error {
 
 	log.Debugf("topology:\n%s\n", buf.String())
 
+	env := c.topologyEnv
+	if c.topologyFileEnv != nil {
+		env = c.topologyFileEnv
+	}
+
 	// expand env vars if any
-	yamlFile, err := clabutils.SubstituteEnvs(buf.Bytes(), c.topologyEnv)
+	yamlFile, err := clabutils.SubstituteEnvs(buf.Bytes(), env)
 	if err != nil {
 		return err
 	}

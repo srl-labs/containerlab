@@ -15,6 +15,8 @@ It shows live tables of labs, nodes, interfaces and links, and runs the usual op
 * capture packets and watch them live in the UI, in Wireshark or keep them in a file;
 * share a terminal with [sshx](tools/sshx/attach.md) or [GoTTY](tools/gotty/attach.md).
 
+The user manual has a [tour of the UI](../manual/tui.md) with screenshots.
+
 ## Usage
 
 `containerlab [global-flags] tui [local-flags]`
@@ -286,9 +288,6 @@ Like for other commands, the flags can be set with environment variables: `CLAB_
 ```bash
 # open the UI
 containerlab tui
-
-# the same, a bare command in a terminal opens the UI
-containerlab
 
 # open the UI on the nodes of one lab, with the colors for a light terminal
 containerlab tui --name srl02 --theme light

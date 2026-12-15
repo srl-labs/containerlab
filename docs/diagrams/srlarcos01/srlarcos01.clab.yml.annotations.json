@@ -1,0 +1,77 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "srl",
+      "position": {
+        "x": -178,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "arcos",
+      "position": {
+        "x": 122,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#8b5cf6",
+      "box": {
+        "borderColor": "#8b5cf6",
+        "borderWidth": 1
+      }
+    }
+  ],
+  "freeTextAnnotations": [
+    {
+      "id": "srl-platform",
+      "text": "Nokia SR Linux",
+      "position": {
+        "x": -250,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "arcos-platform",
+      "text": "Arrcus ArcOS",
+      "position": {
+        "x": 50,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    }
+  ],
+  "edgeAnnotations": [
+    {
+      "source": "srl",
+      "sourceEndpoint": "e1-1",
+      "target": "arcos",
+      "targetEndpoint": "swp1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "show-all",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56
+  }
+}

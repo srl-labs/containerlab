@@ -17,6 +17,7 @@ import (
 	netTypes "go.podman.io/common/libnetwork/types"
 	netUtil "go.podman.io/common/libnetwork/util"
 	"go.podman.io/image/v5/manifest"
+	"go.podman.io/podman/v6/libpod/define"
 	"go.podman.io/podman/v6/pkg/bindings/containers"
 	"go.podman.io/podman/v6/pkg/domain/entities"
 	"go.podman.io/podman/v6/pkg/specgen"
@@ -453,7 +454,7 @@ func (r *PodmanRuntime) produceGenericContainerList(ctx context.Context,
 ) ([]runtime.GenericContainer, error) {
 	genericList := make([]runtime.GenericContainer, len(cList))
 	for i, v := range cList {
-		netSettings, err := r.extractMgmtIP(ctx, v.ID)
+		netSettings, netMode, err := r.extractNetworkInfo(ctx, v.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -466,6 +467,7 @@ func (r *PodmanRuntime) produceGenericContainerList(ctx context.Context,
 			Status:          v.Status,
 			Labels:          v.Labels,
 			Pid:             v.Pid,
+			NetworkMode:     netMode,
 			NetworkSettings: netSettings,
 			Ports:           []*types.GenericPortBinding{},
 		}
@@ -505,22 +507,42 @@ func netTypesPortMappingToGenericPortBinding(pm netTypes.PortMapping) []*types.G
 	return result
 }
 
-func (*PodmanRuntime) extractMgmtIP(
+// extractNetworkInfo returns the mgmt IPs and the network mode of a container.
+func (*PodmanRuntime) extractNetworkInfo(
 	ctx context.Context,
 	cID string,
-) (runtime.GenericMgmtIPs, error) {
-	// First get all the data from the inspect
-	toReturn := runtime.GenericMgmtIPs{}
+) (runtime.GenericMgmtIPs, string, error) {
 	inspectRes, err := containers.Inspect(ctx, cID, &containers.InspectOptions{})
-	if err != nil {
-		log.FromContext(ctx).Debugf("Couldn't extract mgmt IPs for container %q, %v", cID, err)
+	if err != nil || inspectRes == nil {
+		log.FromContext(ctx).Debugf("Couldn't inspect container %q, %v", cID, err)
+		return runtime.GenericMgmtIPs{}, "", nil
 	}
-	// Extract the data only for a specific CNI. Network name is taken from a container's label
+
+	var netMode string
+	if inspectRes.HostConfig != nil {
+		netMode = inspectRes.HostConfig.NetworkMode
+	}
+
+	return mgmtIPsFromInspect(ctx, cID, inspectRes), netMode, nil
+}
+
+// mgmtIPsFromInspect extracts the mgmt IPs of a container from its inspect data. The mgmt
+// network name is taken from a container's label.
+func mgmtIPsFromInspect(
+	ctx context.Context,
+	cID string,
+	inspectRes *define.InspectContainerData,
+) runtime.GenericMgmtIPs {
+	if inspectRes.Config == nil || inspectRes.NetworkSettings == nil {
+		return runtime.GenericMgmtIPs{}
+	}
+
 	netName, ok := inspectRes.Config.Labels["clab-net-mgmt"]
 	if !ok || netName == "" {
 		log.FromContext(ctx).Debugf("Couldn't extract mgmt net data for container %q", cID)
-		return toReturn, nil
+		return runtime.GenericMgmtIPs{}
 	}
+
 	mgmtData, ok := inspectRes.NetworkSettings.Networks[netName]
 	if !ok || mgmtData == nil {
 		log.FromContext(ctx).Debugf(
@@ -528,27 +550,23 @@ func (*PodmanRuntime) extractMgmtIP(
 			cID,
 			netName,
 		)
-		return toReturn, nil
+
+		return runtime.GenericMgmtIPs{}
 	}
+
 	log.FromContext(ctx).Debugf(
-		"extractMgmtIPs was called and we got a struct %T %+v",
+		"extractNetworkInfo was called and we got a struct %T %+v",
 		mgmtData,
 		mgmtData,
 	)
-	v4addr := mgmtData.IPAddress
-	v4pLen := mgmtData.IPPrefixLen
-	v4Gw := mgmtData.Gateway
-	v6addr := mgmtData.GlobalIPv6Address
-	v6pLen := mgmtData.GlobalIPv6PrefixLen
 
-	toReturn = runtime.GenericMgmtIPs{
-		IPv4addr: v4addr,
-		IPv4pLen: v4pLen,
-		IPv6addr: v6addr,
-		IPv6pLen: v6pLen,
-		IPv4Gw:   v4Gw,
+	return runtime.GenericMgmtIPs{
+		IPv4addr: mgmtData.IPAddress,
+		IPv4pLen: mgmtData.IPPrefixLen,
+		IPv6addr: mgmtData.GlobalIPv6Address,
+		IPv6pLen: mgmtData.GlobalIPv6PrefixLen,
+		IPv4Gw:   mgmtData.Gateway,
 	}
-	return toReturn, nil
 }
 
 func (r *PodmanRuntime) disableTXOffload(ctx context.Context) error {

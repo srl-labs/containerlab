@@ -1,0 +1,578 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "sros",
+      "position": {
+        "x": 97,
+        "y": 171
+      },
+      "icon": "router",
+      "iconColor": "#2f7df6",
+      "groupId": "vm",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "vjunos",
+      "position": {
+        "x": 97,
+        "y": 305
+      },
+      "icon": "router",
+      "iconColor": "#7ab02c",
+      "groupId": "vm",
+      "box": {
+        "borderColor": "#7ab02c",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "xrv9k",
+      "position": {
+        "x": 97,
+        "y": 439
+      },
+      "icon": "router",
+      "iconColor": "#0aa5d3",
+      "groupId": "vm",
+      "box": {
+        "borderColor": "#0aa5d3",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "srlinux",
+      "position": {
+        "x": 422,
+        "y": 171
+      },
+      "icon": "spine",
+      "iconColor": "#2f7df6",
+      "groupId": "nos",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "ceos",
+      "position": {
+        "x": 422,
+        "y": 439
+      },
+      "icon": "spine",
+      "iconColor": "#6366f1",
+      "groupId": "nos",
+      "box": {
+        "borderColor": "#6366f1",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "sonic",
+      "position": {
+        "x": 682,
+        "y": 104
+      },
+      "icon": "leaf",
+      "iconColor": "#14b8a6",
+      "groupId": "nos",
+      "box": {
+        "borderColor": "#14b8a6",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "xrd",
+      "position": {
+        "x": 682,
+        "y": 238
+      },
+      "icon": "leaf",
+      "iconColor": "#0aa5d3",
+      "groupId": "nos",
+      "box": {
+        "borderColor": "#0aa5d3",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "crpd",
+      "position": {
+        "x": 682,
+        "y": 372
+      },
+      "icon": "leaf",
+      "iconColor": "#7ab02c",
+      "groupId": "nos",
+      "box": {
+        "borderColor": "#7ab02c",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "srsim",
+      "position": {
+        "x": 682,
+        "y": 506
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "groupId": "nos",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "client1",
+      "position": {
+        "x": 1007,
+        "y": 104
+      },
+      "icon": "client",
+      "iconColor": "#f59e0b",
+      "groupId": "linux",
+      "box": {
+        "borderColor": "#f59e0b",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "client2",
+      "position": {
+        "x": 1007,
+        "y": 238
+      },
+      "icon": "client",
+      "iconColor": "#f59e0b",
+      "groupId": "linux",
+      "box": {
+        "borderColor": "#f59e0b",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "frr",
+      "position": {
+        "x": 1007,
+        "y": 372
+      },
+      "icon": "container",
+      "iconColor": "#f97316",
+      "groupId": "linux",
+      "box": {
+        "borderColor": "#f97316",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "ixia-c",
+      "position": {
+        "x": 1007,
+        "y": 506
+      },
+      "icon": "server",
+      "iconColor": "#e11d48",
+      "groupId": "linux",
+      "box": {
+        "borderColor": "#e11d48",
+        "borderWidth": 1
+      }
+    }
+  ],
+  "groupStyleAnnotations": [
+    {
+      "id": "vm",
+      "name": "VM-based routers",
+      "level": "1",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "width": 250,
+      "height": 628,
+      "backgroundColor": "#8b5cf6",
+      "backgroundOpacity": 9,
+      "borderColor": "#8b5cf6",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "transparent",
+      "labelPosition": "top-left",
+      "zIndex": -5
+    },
+    {
+      "id": "nos",
+      "name": "Containerized NOS",
+      "level": "1",
+      "position": {
+        "x": 320,
+        "y": 0
+      },
+      "width": 520,
+      "height": 628,
+      "backgroundColor": "#0ea5e9",
+      "backgroundOpacity": 9,
+      "borderColor": "#0ea5e9",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "transparent",
+      "labelPosition": "top-left",
+      "zIndex": -5
+    },
+    {
+      "id": "linux",
+      "name": "Linux containers",
+      "level": "1",
+      "position": {
+        "x": 910,
+        "y": 0
+      },
+      "width": 250,
+      "height": 628,
+      "backgroundColor": "#f59e0b",
+      "backgroundOpacity": 9,
+      "borderColor": "#f59e0b",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "transparent",
+      "labelPosition": "top-left",
+      "zIndex": -5
+    }
+  ],
+  "freeTextAnnotations": [
+    {
+      "id": "sros-platform",
+      "text": "Nokia SR OS vSIM",
+      "position": {
+        "x": 35,
+        "y": 256
+      },
+      "width": 180,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "groupId": "vm",
+      "zIndex": 5
+    },
+    {
+      "id": "vjunos-platform",
+      "text": "Juniper vJunos-router",
+      "position": {
+        "x": 35,
+        "y": 390
+      },
+      "width": 180,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "groupId": "vm",
+      "zIndex": 5
+    },
+    {
+      "id": "xrv9k-platform",
+      "text": "Cisco XRv9k",
+      "position": {
+        "x": 35,
+        "y": 524
+      },
+      "width": 180,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "groupId": "vm",
+      "zIndex": 5
+    },
+    {
+      "id": "srlinux-platform",
+      "text": "Nokia SR Linux",
+      "position": {
+        "x": 360,
+        "y": 256
+      },
+      "width": 180,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "groupId": "nos",
+      "zIndex": 5
+    },
+    {
+      "id": "ceos-platform",
+      "text": "Arista cEOS",
+      "position": {
+        "x": 360,
+        "y": 524
+      },
+      "width": 180,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "groupId": "nos",
+      "zIndex": 5
+    },
+    {
+      "id": "sonic-platform",
+      "text": "SONiC",
+      "position": {
+        "x": 620,
+        "y": 189
+      },
+      "width": 180,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "groupId": "nos",
+      "zIndex": 5
+    },
+    {
+      "id": "xrd-platform",
+      "text": "Cisco XRd",
+      "position": {
+        "x": 620,
+        "y": 323
+      },
+      "width": 180,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "groupId": "nos",
+      "zIndex": 5
+    },
+    {
+      "id": "crpd-platform",
+      "text": "Juniper cRPD",
+      "position": {
+        "x": 620,
+        "y": 457
+      },
+      "width": 180,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "groupId": "nos",
+      "zIndex": 5
+    },
+    {
+      "id": "srsim-platform",
+      "text": "Nokia SR-SIM",
+      "position": {
+        "x": 620,
+        "y": 591
+      },
+      "width": 180,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "groupId": "nos",
+      "zIndex": 5
+    },
+    {
+      "id": "client1-platform",
+      "text": "Linux",
+      "position": {
+        "x": 945,
+        "y": 189
+      },
+      "width": 180,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "groupId": "linux",
+      "zIndex": 5
+    },
+    {
+      "id": "client2-platform",
+      "text": "Linux",
+      "position": {
+        "x": 945,
+        "y": 323
+      },
+      "width": 180,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "groupId": "linux",
+      "zIndex": 5
+    },
+    {
+      "id": "frr-platform",
+      "text": "FRRouting",
+      "position": {
+        "x": 945,
+        "y": 457
+      },
+      "width": 180,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "groupId": "linux",
+      "zIndex": 5
+    },
+    {
+      "id": "ixia-c-platform",
+      "text": "Keysight Ixia-c",
+      "position": {
+        "x": 945,
+        "y": 591
+      },
+      "width": 180,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "groupId": "linux",
+      "zIndex": 5
+    },
+    {
+      "id": "vm-title",
+      "text": "**VM-BASED ROUTERS**",
+      "position": {
+        "x": 14,
+        "y": 10
+      },
+      "width": 222,
+      "fontSize": 13,
+      "fontColor": "light-dark(#5033e8, #9f8ef2)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "left",
+      "fontFamily": "sans-serif",
+      "groupId": "vm",
+      "zIndex": 5
+    },
+    {
+      "id": "vm-about",
+      "text": "Virtual machines, packaged in a container with vrnetlab",
+      "position": {
+        "x": 14,
+        "y": 32
+      },
+      "width": 222,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "left",
+      "fontFamily": "sans-serif",
+      "groupId": "vm",
+      "zIndex": 5
+    },
+    {
+      "id": "nos-title",
+      "text": "**CONTAINERIZED NOS**",
+      "position": {
+        "x": 334,
+        "y": 10
+      },
+      "width": 492,
+      "fontSize": 13,
+      "fontColor": "light-dark(#195f80, #38a5d8)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "left",
+      "fontFamily": "sans-serif",
+      "groupId": "nos",
+      "zIndex": 5
+    },
+    {
+      "id": "nos-about",
+      "text": "Network operating systems that ship as a container image",
+      "position": {
+        "x": 334,
+        "y": 32
+      },
+      "width": 492,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "left",
+      "fontFamily": "sans-serif",
+      "groupId": "nos",
+      "zIndex": 5
+    },
+    {
+      "id": "linux-title",
+      "text": "**LINUX CONTAINERS**",
+      "position": {
+        "x": 924,
+        "y": 10
+      },
+      "width": 222,
+      "fontSize": 13,
+      "fontColor": "light-dark(#75510f, #d08f1b)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "left",
+      "fontFamily": "sans-serif",
+      "groupId": "linux",
+      "zIndex": 5
+    },
+    {
+      "id": "linux-about",
+      "text": "Any image: clients, traffic generators, routing daemons",
+      "position": {
+        "x": 924,
+        "y": 32
+      },
+      "width": 222,
+      "fontSize": 12,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "fontWeight": "normal",
+      "textAlign": "left",
+      "fontFamily": "sans-serif",
+      "groupId": "linux",
+      "zIndex": 5
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "hide",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56
+  }
+}

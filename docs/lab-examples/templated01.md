@@ -1,3 +1,5 @@
+# Leaf-spine topology
+
 |                            |                                                           |
 | -------------------------- | --------------------------------------------------------- |
 | **Description**            | A Full Meshed **X** Leaf(s), **Y** Spine(s) Clos topology |
@@ -29,7 +31,9 @@ leaves:
   prefix: leaf
 ```
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:0,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/clab-lab-examples-templated.drawio&quot;}"></div>
+With these variables the template renders a fabric of two spines and four leaves:
+
+-{{ clab_topology(file="docs/diagrams/templated01/templated01.clab.yml", annotations="docs/diagrams/templated01/templated01.clab.yml.annotations.json", title="Clos fabric of two spines and four leaves that the template renders", height=470, fit_padding=0.2) }}-
 
 ## Configuration
 

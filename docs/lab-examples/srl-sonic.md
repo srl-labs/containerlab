@@ -1,3 +1,5 @@
+# Nokia SR Linux and SONiC
+
 |                               |                                                                                            |
 | ----------------------------- | ------------------------------------------------------------------------------------------ |
 | **Description**               | A Nokia SR Linux connected back-to-back with SONiC-VS                                      |
@@ -10,13 +12,14 @@
 ## Description
 A lab consists of an SR Linux node connected with Opensource SONiC via a point-to-point ethernet link. Both nodes are also connected with their management interfaces to the `containerlab` docker network.
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:0,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/srlsonic01.drawio&quot;}"></div>
+-{{ clab_topology(file="lab-examples/sonic01/sonic01.clab.yml", annotations="docs/diagrams/sonic01/sonic01.clab.yml.annotations.json", title="SR Linux and SONiC lab and its management network", height=590, fit_padding=0.17) }}-
 
 ## Use cases
 This lab allows users to launch basic interoperability scenarios between Nokia SR Linux and SONiC operating systems.
 
 ### BGP
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:1,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/srlsonic01.drawio&quot;}"></div>
+
+-{{ clab_topology(file="lab-examples/sonic01/sonic01.clab.yml", annotations="docs/diagrams/sonic01/sonic01.clab.yml.bgp.annotations.json", title="BGP peering between SR Linux and SONiC", height=340, fit_padding=0.26) }}-
 
 This lab demonstrates a simple iBGP peering scenario between Nokia SR Linux and SONiC. Both nodes exchange NLRI with their loopback prefix making it reachable.
 

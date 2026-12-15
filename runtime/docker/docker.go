@@ -1610,6 +1610,7 @@ func (d *DockerRuntime) produceGenericContainerList(
 			State:           i.State,
 			Status:          i.Status,
 			Labels:          i.Labels,
+			NetworkMode:     i.HostConfig.NetworkMode,
 			NetworkSettings: clabruntime.GenericMgmtIPs{},
 		}
 

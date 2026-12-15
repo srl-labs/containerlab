@@ -76,6 +76,9 @@ type CLab struct {
 	// topologyEnv holds the env vars (key=value) the topology and the startup config
 	// templates are expanded with; nil means the process environment.
 	topologyEnv []string
+	// topologyFileEnv holds the env vars (key=value) only the topology file is expanded with;
+	// nil means topologyEnv, or the process environment.
+	topologyFileEnv []string
 	// gitBranch and gitHash cache Git repository information
 	// to avoid repeated repository opens. Empty strings indicate not yet cached.
 	gitBranch string

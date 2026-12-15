@@ -1,3 +1,5 @@
+# RtBrick BNG Blaster and FRR IS-IS
+
 |                               |                                                                                    |
 | ----------------------------- | ---------------------------------------------------------------------------------- |
 | **Description**               | RtBrick BNG Blaster emulating an IS-IS topology towards FRR, verified with traffic |
@@ -12,10 +14,7 @@ The BNG Blaster forms an IS-IS level 1 adjacency with FRR on `eth1` and advertis
 
 Two traffic streams are sent from the second BNG Blaster interface `eth2` to the loopback addresses of the emulated routers `node1` (192.168.0.0) and `node20` (192.168.0.11). FRR routes them back to the BNG Blaster on `eth1`, which verifies the streams for loss. The packets sent before FRR installed the routes, usually within a few seconds after the start, are not received.
 
-```
-bngblaster eth1 <---- IS-IS adjacency ----> eth1 frr
-bngblaster eth2 ---- traffic streams -----> eth2 frr
-```
+-{{ clab_topology(file="lab-examples/bngblaster02/bngblaster02.clab.yml", annotations="docs/diagrams/bngblaster02/bngblaster02.clab.yml.annotations.json", title="BNG Blaster and FRR: the IS-IS adjacency on eth1 and the traffic streams on eth2", height=240, fit_padding=0.21) }}-
 
 The test starts automatically once both links are attached.
 
