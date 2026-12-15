@@ -44,6 +44,6 @@ Ensure l1 can ping sros over 1/1/1 interface
 Do a gNOI cert get-certs
     Skip If    '${runtime}' != 'docker'
     ${rc}    ${output} =    Run And Return Rc And Output
-    ...    sudo docker run --network host --rm --mount type=bind,source=${CURDIR}/clab-${lab-name}/.tls/ca,target=/tls ghcr.io/karimra/gnoic:0.2.1 cert get-certs --username ${sros-user} --password '${sros-password}' --tls-ca /tls/ca.pem --address clab-${lab-name}-sros-a
+    ...    sudo docker run --network host --rm --mount type=bind,source=${CURDIR}/clab-${lab-name}/.tls/ca,target=/tls ${gnoic_image} cert get-certs --username ${sros-user} --password '${sros-password}' --tls-ca /tls/ca.pem --address clab-${lab-name}-sros-a
     Log    ${output}
     Should Contain    ${output}    sros-a.${lab-name}.io
