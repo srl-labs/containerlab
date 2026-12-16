@@ -177,7 +177,7 @@ Another important part of the `devcontainer.json` file is the `hostRequirements`
 Using the machine types displayed above you can tune the `hostRequirements` section by choosing the machine type that fits the requirements of your lab.
 
 /// note
-Codespaces VMs **do not support** nested virtualization, so you **can't** run [VM-based kinds](../manual/vrnetlab.md)
+Codespaces VMs **do not support** nested virtualization, so you **can't** run [VM-based kinds](../manual/vrnetlab.md). See [Hosts for VM-based kinds](vm-host.md) for where they do run.
 ///
 
 ### Testing the environment

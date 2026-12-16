@@ -28,7 +28,7 @@ To make this work, vrnetlab provides a set of scripts that build the container i
 
 /// admonition
     type: warning
-Ensure that the VM that containerlab runs on has [Nested virtualization enabled](https://stafwag.github.io/blog/blog/2018/06/04/nested-virtualization-in-kvm/) to support vrnetlab-based containers.
+When containerlab runs in a VM, that VM needs nested virtualization to support vrnetlab-based containers. See [Hosts for VM-based kinds](vm-host.md) for how to check and how to get it.
 ///
 
 ### Compatibility matrix
