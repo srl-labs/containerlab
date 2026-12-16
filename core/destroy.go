@@ -97,6 +97,7 @@ func (c *CLab) Destroy(ctx context.Context, options ...DestroyOption) (err error
 		// file behind; clear its topology baseline so the next deploy runs
 		// fresh instead of reconciling a lab that no longer exists.
 		if !opts.all && len(opts.nodeFilter) == 0 && c.TopoPaths.TopologyFileIsSet() {
+			c.releaseHostBridges(ctx)
 			if err := c.clearDeployedTopology(); err != nil {
 				log.FromContext(ctx).
 					Warnf("failed to clear deployed topology from state file: %v", err)
@@ -479,6 +480,7 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 		if len(c.Nodes) > 0 && len(c.Links) > 0 {
 			c.deleteSpecialLinkNodes(ctx)
 		}
+		c.releaseHostBridges(ctx)
 		return nil
 	}
 
@@ -508,7 +510,11 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 		c.deleteContainersDirect(ctx, containers)
 	}
 
+	// the tool containers carry the lab label, so they go before the bridges are released
 	c.deleteToolContainers(ctx)
+
+	// the ports of the host bridges that are not gone with the nodes are deleted by the release
+	c.releaseHostBridges(ctx)
 
 	log.FromContext(ctx).Info("Removing host entries", "path", "/etc/hosts")
 
@@ -640,7 +646,7 @@ func (c *CLab) deleteApplyNodes(ctx context.Context, plan *applyPlan) error {
 		if runtimeNode == nil {
 			return fmt.Errorf("runtime node %q not found", nodeName)
 		}
-		if runtimeNode.external || runtimeNode.rootNamespaceBased {
+		if runtimeNode.external || runtimeNode.rootNamespaceBased || runtimeNode.namespaced {
 			continue
 		}
 		if len(runtimeNode.containers) > 0 &&
@@ -661,7 +667,7 @@ func (c *CLab) deleteApplyNodes(ctx context.Context, plan *applyPlan) error {
 
 	for _, nodeName := range nodeNames {
 		runtimeNode := plan.currentNodes[nodeName]
-		if runtimeNode.external || runtimeNode.rootNamespaceBased {
+		if runtimeNode.external || runtimeNode.rootNamespaceBased || runtimeNode.namespaced {
 			continue
 		}
 

@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../../schemas/clab.schema.json
+# Copyright 2026 Nokia
+# Licensed under the BSD 3-Clause License.
+# SPDX-License-Identifier: BSD-3-Clause
+
+# Lab A of the labs sharing the host bridge br-06-srl.
+
+name: bridge-srl-a
+
+topology:
+  kinds:
+    nokia_srlinux:
+      image: ghcr.io/nokia/srlinux
+  nodes:
+    srla:
+      kind: nokia_srlinux
+      startup-config: 06-srla-startup.cli
+    la:
+      kind: linux
+      image: alpine:3
+      exec:
+        - ip address add 192.168.6.11/24 dev eth1
+    br-06-srl:
+      kind: bridge
+
+  links:
+    - endpoints: ["srla:e1-1", "br-06-srl:srla-e1-1"]
+    - endpoints: ["la:eth1", "br-06-srl:la-eth1"]

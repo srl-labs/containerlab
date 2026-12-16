@@ -55,6 +55,10 @@ jobs:
           - "32*.robot"
           - "33*.robot"
           - "34*.robot"
+          - "35*.robot"
+          - "36*.robot"
+          - "37*.robot"
+          - "38*.robot"
 
     # allow podman job to fail, since it started to fail on github actions
     continue-on-error: ${{ inputs.runtime == 'podman' }}
@@ -74,6 +78,11 @@ jobs:
       - name: Setup Podman
         if: inputs.runtime == 'podman'
         run: sudo bash ./.github/workflows/install-podman.sh
+
+      # the ovs-bridge suite is skipped on a host without Open vSwitch
+      - name: Install Open vSwitch
+        if: startsWith(matrix.test-suite, '38')
+        run: sudo apt-get update && sudo apt-get install -y openvswitch-switch
 
       - name: Install uv
         uses: astral-sh/setup-uv@v7

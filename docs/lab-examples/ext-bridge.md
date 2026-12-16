@@ -14,7 +14,7 @@ This lab consists of three Nokia SR Linux nodes connected to a linux bridge.
 -{{ clab_topology(file="lab-examples/br01/br01.clab.yml", annotations="docs/diagrams/br01/br01.clab.yml.annotations.json", title="Three SR Linux nodes connected to the Linux bridge br-clab", height=400, fit_padding=0.07) }}-
 
 !!!note
-    `containerlab` **will not** create/remove the bridge interface on your behalf.
+    `containerlab` creates the bridge when it does not exist, and deletes the bridges it created on destroy when no other lab uses them. See [bridge lifecycle](../manual/kinds/bridge.md#bridge-lifecycle).
 
     bridge element must be part of the lab nodes. Consult with the [topology file][topofile] to see how to reference a bridge.
 
