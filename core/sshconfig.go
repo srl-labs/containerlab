@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	clabconstants "github.com/srl-labs/containerlab/constants"
+	clabnodes "github.com/srl-labs/containerlab/nodes"
 	clabtypes "github.com/srl-labs/containerlab/types"
 	clabutils "github.com/srl-labs/containerlab/utils"
 	"golang.org/x/mod/semver"
@@ -34,6 +35,21 @@ type SSHConfigNodeTmpl struct {
 //
 //go:embed assets/ssh_config.go.tpl
 var sshConfigTemplate string
+
+func sshConfigNodeNames(n clabnodes.Node) []string {
+	cfg := n.Config()
+	names := []string{cfg.LongName}
+
+	if containerName := n.GetContainerName(); containerName != cfg.LongName {
+		names = append(names, containerName)
+	}
+
+	if len(cfg.ContainerID) >= 12 {
+		names = append(names, cfg.ContainerID[:12])
+	}
+
+	return names
+}
 
 // RemoveSSHConfig removes the lab specific ssh config file.
 func (c *CLab) RemoveSSHConfig(topoPaths *clabtypes.TopoPaths) error {
@@ -78,13 +94,10 @@ func (c *CLab) addSSHConfig(ctx context.Context) error {
 
 		cfg := n.Config()
 		nodeData := SSHConfigNodeTmpl{
-			Names:        append([]string{cfg.LongName}, n.GetSSHConfig().ExtraNames...),
+			Names:        sshConfigNodeNames(n),
 			Username:     cfg.Credentials.Username,
 			IdentityFile: cfg.Credentials.IdentityFile,
 			SSHConfig:    n.GetSSHConfig(),
-		}
-		if len(cfg.ContainerID) >= 12 {
-			nodeData.Names = append(nodeData.Names, cfg.ContainerID[:12])
 		}
 
 		// if we couldn't parse the ssh version we assume we can't use unbound option

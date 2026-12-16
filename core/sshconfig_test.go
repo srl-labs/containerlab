@@ -5,11 +5,14 @@
 package core
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"text/template"
 
+	clabmocksmocknodes "github.com/srl-labs/containerlab/mocks/mocknodes"
 	clabtypes "github.com/srl-labs/containerlab/types"
+	"go.uber.org/mock/gomock"
 )
 
 // renderSSHConfig renders the embedded ssh_config template for the given nodes and
@@ -31,6 +34,56 @@ func renderSSHConfig(t *testing.T, nodes []SSHConfigNodeTmpl) string {
 	}
 
 	return sb.String()
+}
+
+func TestSSHConfigNodeNames(t *testing.T) {
+	tests := []struct {
+		name          string
+		cfg           *clabtypes.NodeConfig
+		containerName string
+		want          []string
+	}{
+		{
+			name: "container name matching long name is not duplicated",
+			cfg: &clabtypes.NodeConfig{
+				LongName:    "clab-test-node",
+				ContainerID: "20a28c8c1aa2d9dc",
+			},
+			containerName: "clab-test-node",
+			want:          []string{"clab-test-node", "20a28c8c1aa2"},
+		},
+		{
+			name: "different container name is included",
+			cfg: &clabtypes.NodeConfig{
+				LongName:    "clab-test-sr2se",
+				ContainerID: "20a28c8c1aa2d9dc",
+			},
+			containerName: "clab-test-sr2se-a",
+			want:          []string{"clab-test-sr2se", "clab-test-sr2se-a", "20a28c8c1aa2"},
+		},
+		{
+			name: "short container ID is omitted",
+			cfg: &clabtypes.NodeConfig{
+				LongName:    "clab-test-node",
+				ContainerID: "short",
+			},
+			containerName: "clab-test-node",
+			want:          []string{"clab-test-node"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			n := clabmocksmocknodes.NewMockNode(ctrl)
+			n.EXPECT().Config().Return(tt.cfg)
+			n.EXPECT().GetContainerName().Return(tt.containerName)
+
+			if got := sshConfigNodeNames(n); !slices.Equal(got, tt.want) {
+				t.Fatalf("sshConfigNodeNames() = %v, want %v", got, tt.want)
+			}
+		})
+	}
 }
 
 func TestSSHConfigIdentityFileRendering(t *testing.T) {
