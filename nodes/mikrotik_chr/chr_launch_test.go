@@ -295,8 +295,15 @@ func TestFollowCarrier(t *testing.T) {
 			after:    " down down up up up",
 			failures: 2,
 			sessions: [][]string{changes, retried, retried},
-			logs: []string{"QMP set_link not confirmed, retrying carrier updates: " + changed,
-				"link " + strings.Replace(changed, "eth3 down: RouterOS ether4 link down", "eth3 up: RouterOS ether4 link up", 1)},
+			logs: []string{
+				"QMP set_link not confirmed, retrying carrier updates: " + changed,
+				"link " + strings.Replace(
+					changed,
+					"eth3 down: RouterOS ether4 link down",
+					"eth3 up: RouterOS ether4 link up",
+					1,
+				),
+			},
 		},
 		"no-change-no-session": {
 			before: " down down down up up",
@@ -313,7 +320,11 @@ func TestFollowCarrier(t *testing.T) {
 		}
 	}
 	for port, state := range map[string]string{"eth3": "down", "eth4": "up", "eth5": "up"} {
-		if err := os.WriteFile(filepath.Join(sysnet, port, "operstate"), []byte(state+"\n"), 0o600); err != nil {
+		if err := os.WriteFile(
+			filepath.Join(sysnet, port, "operstate"),
+			[]byte(state+"\n"),
+			0o600,
+		); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -375,8 +386,10 @@ echo "$_set"
 
 func TestReplugNIC(t *testing.T) {
 	var functions strings.Builder
-	for _, name := range []string{"qmp", "nic_limit", "ether_names",
-		"qmp_nic_present", "replug_nic", "check_data_nics", "follow_carrier"} {
+	for _, name := range []string{
+		"qmp", "nic_limit", "ether_names",
+		"qmp_nic_present", "replug_nic", "check_data_nics", "follow_carrier",
+	} {
 		functions.WriteString(launcherFunction(t, name))
 	}
 	const script = `
@@ -421,7 +434,14 @@ qom-list|{"return": {}}
 qom-list|{"return": {}}\n{"return": [{"name": "nic1"}]}
 "name":"d1","up":false|{"return": {}}\n{"return": {}}
 `
-	cmd := exec.CommandContext(t.Context(), "/bin/sh", "-uc", functions.String()+script, "chr-launch-test", t.TempDir())
+	cmd := exec.CommandContext(
+		t.Context(),
+		"/bin/sh",
+		"-uc",
+		functions.String()+script,
+		"chr-launch-test",
+		t.TempDir(),
+	)
 	cmd.Stdin = strings.NewReader(replies)
 	if out, err := cmd.CombinedOutput(); err != nil || len(out) != 0 {
 		t.Fatalf("re-plug failed: %v\n%s", err, out)
