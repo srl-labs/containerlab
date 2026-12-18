@@ -598,6 +598,123 @@ topology:
 	}
 }
 
+var registerMgmtNetsDestroyRuntimeOnce sync.Once
+
+// registerMgmtNetsDestroyRuntime registers the fake destroy runtime that supports
+// multiple management networks and records the ones it deletes.
+func registerMgmtNetsDestroyRuntime() {
+	registerMgmtNetsDestroyRuntimeOnce.Do(func() {
+		clabruntime.Register("mgmtnetsdestroytest", func() clabruntime.ContainerRuntime {
+			return &fakeMgmtNetsDestroyRuntime{deletedNets: new([]string)}
+		})
+	})
+}
+
+type fakeMgmtNetsDestroyRuntime struct {
+	fakeDestroyRuntime
+	// deletedNets records the management networks DeleteNet was called for. The
+	// copies ForMgmtNet binds to other networks share it.
+	deletedNets *[]string
+}
+
+func (*fakeMgmtNetsDestroyRuntime) GetName() string { return "mgmtnetsdestroytest" }
+
+func (f *fakeMgmtNetsDestroyRuntime) ForMgmtNet(
+	m *clabtypes.MgmtNet,
+) clabruntime.ContainerRuntime {
+	c := *f
+	c.mgmt = m
+	return &c
+}
+
+func (f *fakeMgmtNetsDestroyRuntime) DeleteNet(context.Context) error {
+	*f.deletedNets = append(*f.deletedNets, f.mgmt.Network)
+	return nil
+}
+
+// TestDestroyWithNoContainersDeletesMgmtNetworks checks that a destroy that finds
+// no containers still deletes the management networks of the lab, which a deploy
+// that failed before it created a container, or an interrupted destroy, leaves
+// behind.
+func TestDestroyWithNoContainersDeletesMgmtNetworks(t *testing.T) {
+	registerMgmtNetsDestroyRuntime()
+
+	tests := map[string]struct {
+		options []DestroyOption
+		// seedState writes a lab state that records the clab-main network, as an
+		// earlier deploy of the lab does
+		seedState bool
+		want      []string
+	}{
+		"deleted": {
+			want: []string{"clab-leftover"},
+		},
+		"deleted with the networks of the lab state": {
+			seedState: true,
+			want:      []string{"clab-leftover", "clab-main"},
+		},
+		"kept with keep-mgmt-net": {
+			options: []DestroyOption{WithDestroyKeepMgmtNet()},
+		},
+		"kept with a node filter": {
+			options: []DestroyOption{WithDestroyNodeFilter([]string{"n1"})},
+		},
+		"kept with all": {
+			options: []DestroyOption{WithDestroyAll()},
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			setDestroyTestBehavior(t, &destroyTestBehavior{})
+
+			topoDir := t.TempDir()
+			topo := filepath.Join(topoDir, "leftover.clab.yml")
+			const definition = `name: leftover
+mgmt:
+  network: clab-leftover
+topology:
+  nodes:
+    n1:
+      kind: linux
+      image: alpine:3
+`
+			if err := os.WriteFile(topo, []byte(definition), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if tt.seedState {
+				labDir := filepath.Join(topoDir, "clab-leftover")
+				if err := os.MkdirAll(labDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				seedStateFile(t, labDir, "n1")
+			}
+
+			c, err := NewContainerLab(
+				WithTimeout(time.Minute),
+				WithTopoPath(topo, nil),
+				WithRuntime("mgmtnetsdestroytest", &clabruntime.RuntimeConfig{}),
+				WithSkippedBindsPathsCheck(),
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if err := c.Destroy(context.Background(), tt.options...); err != nil {
+				t.Fatalf("destroy failed: %v", err)
+			}
+
+			rt, ok := c.Runtimes["mgmtnetsdestroytest"].(*fakeMgmtNetsDestroyRuntime)
+			if !ok {
+				t.Fatalf("unexpected runtime %T", c.Runtimes["mgmtnetsdestroytest"])
+			}
+			if diff := cmp.Diff(tt.want, *rt.deletedNets); diff != "" {
+				t.Fatalf("deleted management networks mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 // TestFilteredDestroyKeepsDeployedTopology checks that a destroy with a node
 // filter keeps the topology baseline: the lab is only partially destroyed, so
 // the next deploy must reconcile it instead of running fresh.
