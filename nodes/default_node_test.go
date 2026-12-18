@@ -976,3 +976,79 @@ func TestDefaultNodeComputeDiffKindSpecificConfig(t *testing.T) {
 		)
 	}
 }
+
+type restoreEndpointsOverrideNode struct {
+	DefaultNode
+	restoreCalled bool
+	restoreErr    error
+}
+
+func (n *restoreEndpointsOverrideNode) RestoreEndpoints(context.Context) error {
+	n.restoreCalled = true
+	return n.restoreErr
+}
+
+func TestDefaultNodeRestoreEndpointsDispatch(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	t.Run("dispatches to OverwriteNode.RestoreEndpoints", func(t *testing.T) {
+		t.Parallel()
+		node := &restoreEndpointsOverrideNode{}
+		node.DefaultNode = *NewDefaultNode(node)
+
+		if err := node.restoreEndpoints(ctx); err != nil {
+			t.Fatalf("restoreEndpoints() error = %v, want nil", err)
+		}
+		if !node.restoreCalled {
+			t.Fatal("expected OverwriteNode.RestoreEndpoints to be called")
+		}
+	})
+
+	t.Run(
+		"falls back to DefaultNode.RestoreEndpoints when OverwriteNode is nil",
+		func(t *testing.T) {
+			t.Parallel()
+			node := &DefaultNode{
+				Cfg: &clabtypes.NodeConfig{
+					ShortName: "n1",
+					LongName:  "clab-test-n1-no-park",
+				},
+			}
+
+			if err := node.restoreEndpoints(ctx); err != nil {
+				t.Fatalf("restoreEndpoints() error = %v, want nil", err)
+			}
+		},
+	)
+
+	t.Run("Start stops container if OverwriteNode.RestoreEndpoints fails", func(t *testing.T) {
+		t.Parallel()
+		ctrl := gomock.NewController(t)
+		rt := mockruntime.NewMockContainerRuntime(ctrl)
+
+		node := &restoreEndpointsOverrideNode{
+			restoreErr: errors.New("restore failed"),
+		}
+		node.DefaultNode = *NewDefaultNode(node)
+		node.Cfg = &clabtypes.NodeConfig{
+			ShortName: "n1",
+			LongName:  "clab-test-n1",
+		}
+		node.Runtime = rt
+
+		gomock.InOrder(
+			rt.EXPECT().GetContainerStatus(ctx, "clab-test-n1").Return(clabruntime.Stopped),
+			rt.EXPECT().StartContainer(ctx, "clab-test-n1", &node.DefaultNode).Return(nil, nil),
+			rt.EXPECT().StopContainer(ctx, "clab-test-n1", node.StopSignal).Return(nil),
+		)
+
+		err := node.Start(ctx)
+		if err == nil || !strings.Contains(err.Error(), "restore failed") {
+			t.Fatalf("Start() error = %v, want restore failed", err)
+		}
+		if !node.restoreCalled {
+			t.Fatal("expected OverwriteNode.RestoreEndpoints to be called on Start")
+		}
+	})
+}

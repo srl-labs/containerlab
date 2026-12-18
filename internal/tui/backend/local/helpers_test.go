@@ -363,22 +363,25 @@ func (b *testBackend) setLabs(containers ...clabruntime.GenericContainer) {
 	}))
 }
 
-// awaitJob blocks until a job finished and returns it.
+// awaitJob blocks until a job finished and released its locks, and returns it.
 func (b *testBackend) awaitJob(
 	t *testing.T,
 	id clabinternaltuibackend.JobID,
 ) clabinternaltuibackend.JobInfo {
 	t.Helper()
 
-	var info clabinternaltuibackend.JobInfo
+	j := b.jobs.get(id)
+	if j == nil {
+		t.Fatalf("job %d not found", id)
+	}
 
-	eventually(t, "the job to finish", func() bool {
-		info, _ = b.Job(id)
-
-		return info.State.Done()
-	})
-
-	return info
+	select {
+	case <-j.done:
+		return j.snapshot()
+	case <-time.After(testTimeout):
+		t.Fatalf("timed out waiting for the job to finish")
+		return clabinternaltuibackend.JobInfo{}
+	}
 }
 
 // drainTopics returns the topics signaled so far.

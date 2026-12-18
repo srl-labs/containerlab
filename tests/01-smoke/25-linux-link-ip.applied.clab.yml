@@ -1,0 +1,86 @@
+# yaml-language-server: $schema=../../schemas/clab.schema.json
+name: linux-link-ip
+topology:
+  nodes:
+    l1:
+      kind: linux
+      image: alpine:3
+      cmd: ash -c "sleep 9999"
+      exec:
+        - ip route replace 198.51.100.0/24 via 192.168.0.2
+    l2:
+      kind: linux
+      image: alpine:3
+      cmd: ash -c "sleep 9999"
+  links:
+    - endpoints: [l1:eth1, l2:eth1]
+      ipv4: [192.168.10.1/24, 192.168.10.2/24]
+      ipv6: [2001:db8:1::1/64, 2001:db8:1::2/64]
+    - endpoints: [l1:eth2, l2:eth2]
+      ipv6: ["", 2001:db8:2::2/64]
+    - type: veth
+      endpoints:
+        - node: l1
+          interface: eth3
+          ipv4: 192.168.3.1/24
+          ipv6: 2001:db8:3::1/64
+        - node: l2
+          interface: eth3/1
+          ipv4: 192.168.3.2/24
+          ipv6: 2001:db8:3::2/64
+    - type: dummy
+      endpoint:
+        node: l1
+        interface: eth4
+        ipv4: 10.10.10.1/32
+    - type: veth-stitch
+      endpoints:
+        - node: l1
+          interface: eth6
+          ipv4: 192.168.6.1/24
+          ipv6: 2001:db8:6::1/64
+        - node: l2
+          interface: eth6
+          ipv4: 192.168.6.2/24
+          ipv6: 2001:db8:6::2/64
+    - type: host
+      host-interface: clab-lip-host
+      endpoint:
+        node: l1
+        interface: eth7
+        ipv4: 192.168.7.1/24
+        ipv6: 2001:db8:7::1/64
+    - type: mgmt-net
+      host-interface: clab-lip-mgmt
+      endpoint:
+        node: l1
+        interface: eth8
+        ipv4: 192.168.8.1/24
+        ipv6: 2001:db8:8::1/64
+    - type: macvlan
+      host-interface: clab-lip-mv
+      mode: bridge
+      endpoint:
+        node: l1
+        interface: eth9
+        ipv4: 192.168.9.1/24
+        ipv6: 2001:db8:9::1/64
+    - type: vxlan
+      remote: 172.20.20.1
+      vni: 110
+      dst-port: 14791
+      endpoint:
+        node: l1
+        interface: eth10
+        ipv4: 192.168.11.1/24
+    - type: vxlan-stitch
+      remote: 172.20.20.1
+      vni: 111
+      dst-port: 14792
+      endpoint:
+        node: l2
+        interface: eth10
+        ipv4: 192.168.12.1/24
+        ipv6: 2001:db8:12::1/64
+    - endpoints: [l1:eth5, l2:eth5]
+      ipv4: [192.168.5.1/24, 192.168.5.2/24]
