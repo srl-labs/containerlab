@@ -89,6 +89,12 @@ With more than about 30 data ports, RouterOS can reject a NIC while it boots, an
 
 Sparse interface numbering also consumes VM resources for the intervening ports; memory defaults scale with the highest index, not just the number of links.
 
+### Link state
+
+A RouterOS data interface has link only while its container interface is up and has carrier, as with a cable. The link goes down when the peer node stops ([`containerlab stop`](../../cmd/stop.md)), when either end of the link is set down (`ip link set ethN down` in the node or in its peer), and while the container interface is missing: an unlinked port in a gap, a node whose links containerlab has parked, or a node restarted through Docker. It comes back with the link.
+
+In steady state, the launcher polls the container interfaces every 100 ms and sets the guest NIC link through QEMU's monitor (QMP, port 5001 inside the container). It also reapplies carrier after recreating a NIC. QEMU serves one client on that port at a time. A session that overlaps another client, including a NIC re-plug, can miss replies. The launcher retries pending carrier updates after a short delay, so changes can take longer while the monitor is busy or unavailable. RouterOS 7.26beta7 updates the interface's `running` flag once per second, and its addresses answer only once that flag is set.
+
 ### Port speed
 
 Data interfaces report 10 Gbit/s and full duplex by default, matching a container veth. RouterOS needs full-duplex member links for an 802.3ad bond. Each data bridge must also forward LACP frames between the container veth and the QEMU tap so RouterOS and its peer can negotiate the bond.
@@ -244,7 +250,7 @@ As with RouterOS's normal discovery rules, including a bridge or bonding master 
 
 ## Restarts
 
-[`containerlab restart`](../../cmd/restart.md) and a `/system reboot` inside RouterOS keep the interface names, MAC addresses, configuration and links: the launcher persists the NIC identity in the container on first boot and does not re-run the bootstrap. A plain `docker restart` or `docker stop`/`docker start` keeps the router and its management, but Docker deletes the node's veth links. A later `containerlab restart` does not restore them; they return only when the lab is redeployed. To restart a node and keep its links, use `containerlab restart`, or `containerlab stop` and `containerlab start`, instead of Docker.
+[`containerlab restart`](../../cmd/restart.md) and a `/system reboot` inside RouterOS keep the interface names, MAC addresses, configuration and links: the launcher persists the NIC identity in the container on first boot and does not re-run the bootstrap. A plain `docker restart` or `docker stop`/`docker start` keeps the router and its management, but Docker deletes the node's veth links, and RouterOS shows those interfaces as not running. A later `containerlab restart` does not restore them; they return only when the lab is redeployed. To restart a node and keep its links, use `containerlab restart`, or `containerlab stop` and `containerlab start`, instead of Docker.
 
 ## File mounts
 
