@@ -4,9 +4,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	clablinks "github.com/srl-labs/containerlab/links"
 	clabmocksmocknodes "github.com/srl-labs/containerlab/mocks/mocknodes"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
 	clabtypes "github.com/srl-labs/containerlab/types"
@@ -223,5 +225,49 @@ func TestClearDeployedTopologyWithoutStateFile(t *testing.T) {
 	c := &CLab{TopoPaths: paths}
 	if err := c.clearDeployedTopology(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestStateRecordsLinkEndpoints(t *testing.T) {
+	paths := &clabtypes.TopoPaths{}
+	if err := paths.SetLabDir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+
+	l1 := &applyFakeLinkNode{name: "l1"}
+	host := &applyFakeLinkNode{name: "host"}
+	link := &applyFakeLink{}
+	link.endpoints = []clablinks.Endpoint{
+		clablinks.NewEndpointVeth(clablinks.NewEndpointGeneric(l1, "1/1/c3/1", link)),
+		clablinks.NewEndpointVeth(clablinks.NewEndpointGeneric(host, "vx-l1_1-1-c3-1", link)),
+		clablinks.NewEndpointVeth(clablinks.NewEndpointGeneric(host, "ve-l1_1-1-c3-1", link)),
+	}
+
+	c := &CLab{
+		TopoPaths: paths,
+		Config:    &Config{Topology: clabtypes.NewTopology(), Mgmt: &clabtypes.MgmtNet{}},
+		Links:     map[int]clablinks.Link{0: link},
+	}
+	if err := c.WriteState(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	state, err := c.LoadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []StateEndpoint{
+		{Node: "host", Interface: "ve-l1_1-1-c3-1"},
+		{Node: "host", Interface: "vx-l1_1-1-c3-1"},
+		{Node: "l1", Interface: "1/1/c3/1"},
+	}
+	if !slices.Equal(state.Endpoints, want) {
+		t.Fatalf("recorded endpoints = %v, want %v", state.Endpoints, want)
+	}
+
+	plan := newApplyPlan(nil, state)
+	if _, known := plan.knownEndpointSet()[applyEndpointKey{node: "l1", iface: "1/1/c3/1"}]; !known {
+		t.Fatal("recorded endpoint is not known to the apply plan")
 	}
 }
