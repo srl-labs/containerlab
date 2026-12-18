@@ -249,9 +249,9 @@ func TestLiveCaptureIntoFile(t *testing.T) {
 		t.Errorf("unexpected job output: %+v", out)
 	}
 
-	if len(b.Packets(id, 0)) != 1 {
-		t.Error("the packet was not decoded")
-	}
+	eventually(t, "the decoded packet", func() bool {
+		return len(b.Packets(id, 0)) == 1
+	})
 }
 
 func TestLiveCaptureFileThatCannotBeWritten(t *testing.T) {

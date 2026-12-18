@@ -17,6 +17,7 @@ import (
 	clabruntime "github.com/srl-labs/containerlab/runtime"
 	clabruntimedocker "github.com/srl-labs/containerlab/runtime/docker"
 	clabtypes "github.com/srl-labs/containerlab/types"
+	clabutils "github.com/srl-labs/containerlab/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -182,6 +183,20 @@ func TestApplyPropagatesLinkIPReconcileErrors(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.action != clabtypes.TopologyDiffActionNone {
+				for _, module := range []string{"ip_tables", "ip6_tables"} {
+					loaded, err := clabutils.IsKernelModuleLoaded(module)
+					if err != nil || !loaded {
+						t.Skipf(
+							"active apply requires kernel module %s: loaded=%t, err=%v",
+							module,
+							loaded,
+							err,
+						)
+					}
+				}
+			}
+
 			ctrl := gomock.NewController(t)
 			mockRuntime := clabmocksmockruntime.NewMockContainerRuntime(ctrl)
 
