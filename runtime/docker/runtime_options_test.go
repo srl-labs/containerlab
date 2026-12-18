@@ -8,9 +8,25 @@ import (
 
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/mount"
+	"github.com/docker/docker/api/types/network"
 	clabruntime "github.com/srl-labs/containerlab/runtime"
 	clabtypes "github.com/srl-labs/containerlab/types"
 )
+
+func TestProcessNetworkModeUsesNamespaceOwner(t *testing.T) {
+	ctx := clabruntime.WithNetworkTarget(context.Background(), "vsr", "clab-lab-vsr-netns")
+	host := &container.HostConfig{}
+	cfg := &container.Config{Hostname: "sidecar"}
+	node := &clabtypes.NodeConfig{ShortName: "sidecar", NetworkMode: "container:vsr"}
+
+	rt := new(DockerRuntime)
+	if err := rt.processNetworkMode(ctx, &network.NetworkingConfig{}, host, cfg, node); err != nil {
+		t.Fatal(err)
+	}
+	if host.NetworkMode != "container:clab-lab-vsr-netns" || cfg.Hostname != "" {
+		t.Fatalf("network mode = %q, hostname = %q", host.NetworkMode, cfg.Hostname)
+	}
+}
 
 func TestProcessCgroupnsMode(t *testing.T) {
 	tests := []struct {

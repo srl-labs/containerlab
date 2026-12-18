@@ -972,11 +972,25 @@ func (d *DefaultNode) GetHostsEntries(ctx context.Context) (clabtypes.HostEntrie
 	return result, nil
 }
 
+func (d *DefaultNode) linkNamespace(ctx context.Context) Node {
+	if n, ok := d.OverwriteNode.(interface {
+		GetLinkNamespace(context.Context) Node
+	}); ok {
+		return n.GetLinkNamespace(ctx)
+	}
+
+	return nil
+}
+
 func (d *DefaultNode) AddLinkToContainer(
 	ctx context.Context,
 	link netlink.Link,
 	f func(ns.NetNS) error,
 ) error {
+	if holder := d.linkNamespace(ctx); holder != nil {
+		return holder.AddLinkToContainer(ctx, link, f)
+	}
+
 	if !d.Cfg.IsRootNamespaceBased {
 		st := d.OverwriteNode.GetContainerStatus(ctx)
 		if !clabruntime.ContainerHasJoinableNetns(st) {
@@ -1015,6 +1029,10 @@ func (d *DefaultNode) AddLinkToContainer(
 
 // ExecFunction executes the given function in the nodes network namespace.
 func (d *DefaultNode) ExecFunction(ctx context.Context, f func(ns.NetNS) error) error {
+	if holder := d.linkNamespace(ctx); holder != nil {
+		return holder.ExecFunction(ctx, f)
+	}
+
 	if !d.Cfg.IsRootNamespaceBased {
 		st := d.OverwriteNode.GetContainerStatus(ctx)
 		if !clabruntime.ContainerHasJoinableNetns(st) {

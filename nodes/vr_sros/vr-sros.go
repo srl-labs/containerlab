@@ -56,6 +56,7 @@ const (
 	// OCI image title label used to detect SR-SIM container image (must use kind nokia_srsim).
 	ociImageTitleLabel = "org.opencontainers.image.title"
 	srsimImageTitle    = "srsim"
+	cvsrImageTitle     = "vsr"
 )
 
 // SROSTemplateData holds ssh keys for template generation.
@@ -218,6 +219,12 @@ func (s *vrSROS) verifyNokiaSrosImage(ctx context.Context) error {
 		if title, ok := insp.Config.Labels[ociImageTitleLabel]; ok && title == srsimImageTitle {
 			return fmt.Errorf(
 				"node %q: kind is nokia_sros (vrnetlab) but the provided image is for the nokia_srsim container image; use kind: nokia_srsim with this image, or use a vrnetlab nokia_sros image for kind: nokia_sros",
+				s.Cfg.ShortName,
+			)
+		}
+		if title, ok := insp.Config.Labels[ociImageTitleLabel]; ok && title == cvsrImageTitle {
+			return fmt.Errorf(
+				"node %q: kind is nokia_sros (vrnetlab) but the provided image is the cVSR container image; use kind: nokia_cvsr with this image",
 				s.Cfg.ShortName,
 			)
 		}

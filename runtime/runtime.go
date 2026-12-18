@@ -103,6 +103,27 @@ type ContainerRuntime interface {
 	SyncMgmtHostRoutes(context.Context) error
 }
 
+type networkTargetKey struct{}
+
+type networkTarget struct {
+	node, container string
+}
+
+// WithNetworkTarget maps a topology node to its namespace-owning container for this deployment.
+func WithNetworkTarget(ctx context.Context, node, container string) context.Context {
+	return context.WithValue(ctx, networkTargetKey{}, networkTarget{node, container})
+}
+
+// NetworkTarget returns the namespace-owning container, if the topology target was resolved.
+func NetworkTarget(ctx context.Context, node string) (string, bool) {
+	target, ok := ctx.Value(networkTargetKey{}).(networkTarget)
+	if !ok || target.node != node {
+		return "", false
+	}
+
+	return target.container, true
+}
+
 // ContainerLogOptions selects the part of a container log WriteContainerLogs writes.
 type ContainerLogOptions struct {
 	// Tail limits the output to the last lines of the log; nil writes the whole log.

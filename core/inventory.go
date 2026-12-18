@@ -179,7 +179,7 @@ func fillAnsibleConnectionFields(ansibleGroup string, props *AnsibleKindProps) {
 	case "nokia_srlinux", "srl":
 		props.NetworkOS = "nokia.srlinux.srlinux"
 		props.AnsibleConn = "ansible.netcommon.httpapi"
-	case "nokia_sros", "vr-sros", "nokia_srsim":
+	case "nokia_sros", "vr-sros", "nokia_srsim", "nokia_cvsr":
 		props.NetworkOS = "nokia.sros.md"
 		props.AnsibleConn = "ansible.netcommon.network_cli"
 	case "nokia_srsim_classic":

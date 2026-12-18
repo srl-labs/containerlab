@@ -21,6 +21,7 @@ Containerlab focuses on the containerized Network Operating Systems which are ty
 
 * [Nokia SR Linux](https://containerlab.dev/manual/kinds/srl/)
 * [Nokia virtual SR OS (SR-SIM)](https://containerlab.dev/manual/kinds/sros/)
+* [Nokia cVSR](https://containerlab.dev/manual/kinds/nokia_cvsr/)
 * [Arista cEOS](https://containerlab.dev/manual/kinds/ceos/)
 * [Cisco XRd](https://containerlab.dev/manual/kinds/xrd/)
 * [SONiC](https://containerlab.dev/manual/kinds/sonic-vs/)

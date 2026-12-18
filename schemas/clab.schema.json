@@ -231,6 +231,7 @@
                         "sonic-vm",
                         "nokia_sros",
                         "nokia_srsim",
+                        "nokia_cvsr",
                         "juniper_vmx",
                         "juniper_vqfx",
                         "juniper_vsrx",
@@ -528,12 +529,15 @@
                             },
                             {
                                 "$ref": "#/definitions/srl-component"
+                            },
+                            {
+                                "$ref": "#/definitions/cvsr-component"
                             }
                         ]
                     },
                     "uniqueItems": true,
-                    "description": "List of node components (nokia_srsim, nokia_sros and nokia_srlinux kinds)",
-                    "markdownDescription": "List of node components, a [kind-specific config](https://containerlab.dev/manual/nodes/#kind-specific-config) key of the `nokia_srsim`, `nokia_sros` and `nokia_srlinux` kinds"
+                    "description": "List of node components (nokia_srsim, nokia_cvsr, nokia_sros and nokia_srlinux kinds)",
+                    "markdownDescription": "List of node components, a [kind-specific config](https://containerlab.dev/manual/nodes/#kind-specific-config) key of the `nokia_srsim`, `nokia_cvsr`, `nokia_sros` and `nokia_srlinux` kinds"
                 },
                 "config-mode": {
                     "type": "string",
@@ -960,6 +964,28 @@
                     "if": {
                         "properties": {
                             "kind": {
+                                "pattern": "^nokia_cvsr$"
+                            }
+                        },
+                        "required": [
+                            "kind"
+                        ]
+                    },
+                    "then": {
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "vsr-i"
+                                ]
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "kind": {
                                 "pattern": "(nokia_srsim)"
                             }
                         },
@@ -1069,6 +1095,21 @@
                     },
                     "then": {
                         "$ref": "#/definitions/kind-specific-config-nokia_srsim"
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "kind": {
+                                "pattern": "^nokia_cvsr$"
+                            }
+                        },
+                        "required": [
+                            "kind"
+                        ]
+                    },
+                    "then": {
+                        "$ref": "#/definitions/kind-specific-config-nokia_cvsr"
                     }
                 },
                 {
@@ -1196,7 +1237,7 @@
                         "properties": {
                             "kind": {
                                 "not": {
-                                    "pattern": "^(nokia_srsim|nokia_sros|nokia_srlinux|cisco_iol|nvidia_cumulusvx|arista_ceos|frr|frrouting|k8s-kind|mikrotik_chr)$"
+                                    "pattern": "^(nokia_srsim|nokia_cvsr|nokia_sros|nokia_srlinux|cisco_iol|nvidia_cumulusvx|arista_ceos|frr|frrouting|k8s-kind|mikrotik_chr)$"
                                 }
                             }
                         },
@@ -2718,6 +2759,137 @@
             },
             "description": "kind-specific config keys of the nokia_srsim kind"
         },
+        "kind-specific-config-nokia_cvsr": {
+            "not": {
+                "anyOf": [
+                    {
+                        "required": [
+                            "inject-ssh-keys"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "custom-prompt"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "eda-default-grpc-server"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "pid-offset"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "mgmt-intf"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "bootstrap-config"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "port-count"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "breakouts"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "copy-to-flash"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "daemons"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "kubeconfig"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "wait"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "port-speeds"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "sfm"
+                        ]
+                    }
+                ]
+            },
+            "properties": {
+                "config-mode": {
+                    "enum": [
+                        "model-driven"
+                    ]
+                },
+                "components": {
+                    "maxItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/cvsr-component"
+                    }
+                }
+            },
+            "description": "kind-specific config keys of the nokia_cvsr kind"
+        },
+        "cvsr-component": {
+            "type": "object",
+            "properties": {
+                "slot": {
+                    "type": "string",
+                    "pattern": "^[Aa]$"
+                },
+                "mda": {
+                    "type": "array",
+                    "description": "MDAs of the cVSR card 1, slot N maps to port 1/N/x. Unlisted slots up to the highest one are left empty.",
+                    "maxItems": 4,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "slot": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 4
+                            },
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "m20-v",
+                                    "isa-aa-v",
+                                    "isa-bb-v",
+                                    "isa-tunnel-v",
+                                    "isa-ms-v",
+                                    "none"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "slot",
+                            "type"
+                        ],
+                        "additionalProperties": false
+                    }
+                }
+            },
+            "additionalProperties": false
+        },
         "kind-specific-config-nokia_sros": {
             "not": {
                 "anyOf": [
@@ -3580,6 +3752,16 @@
                                 },
                                 {
                                     "$ref": "#/definitions/kind-specific-config-nokia_srsim"
+                                }
+                            ]
+                        },
+                        "nokia_cvsr": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/node-config"
+                                },
+                                {
+                                    "$ref": "#/definitions/kind-specific-config-nokia_cvsr"
                                 }
                             ]
                         },

@@ -149,6 +149,26 @@ func TestCreateContainerSpecContainerNetworkModeWithLabNamedAsNode(t *testing.T)
 	}
 }
 
+func TestCreateContainerSpecUsesNamespaceOwner(t *testing.T) {
+	r := &PodmanRuntime{mgmt: &types.MgmtNet{Network: "clab"}}
+	ctx := clabruntime.WithNetworkTarget(context.Background(), "vsr", "clab-lab-vsr-netns")
+	cfg := &types.NodeConfig{
+		LongName:    "clab-lab-sidecar",
+		ShortName:   "sidecar",
+		Image:       "localhost/test:latest",
+		Labels:      map[string]string{},
+		NetworkMode: "container:vsr",
+	}
+
+	sg, err := r.createContainerSpec(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sg.NetNS.Value != "clab-lab-vsr-netns" {
+		t.Fatalf("NetNS value = %q, want clab-lab-vsr-netns", sg.NetNS.Value)
+	}
+}
+
 func TestCreateContainerSpecPreservesImageCommandDefaults(t *testing.T) {
 	r := &PodmanRuntime{mgmt: &types.MgmtNet{Network: "clab"}}
 	cfg := &types.NodeConfig{

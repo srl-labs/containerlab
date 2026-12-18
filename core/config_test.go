@@ -27,6 +27,55 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+func TestCVSRCPUSetOverlapPreflight(t *testing.T) {
+	const topology = `name: cvsr-overlap
+topology:
+  defaults:
+    kind: nokia_cvsr
+  nodes:
+    a:
+      cpu-set: 2-3
+    b:
+      cpu-set: 3-4
+`
+
+	for _, mode := range []string{"deploy", "apply", "reconcile", "reconfigure"} {
+		t.Run(mode, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "overlap.clab.yml")
+			if err := os.WriteFile(path, []byte(topology), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			c, err := NewContainerLab(WithTopoPath(path, nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			ctrl := gomock.NewController(t)
+			rt := clabmocksmockruntime.NewMockContainerRuntime(ctrl)
+			c.Runtimes[clabruntimedocker.RuntimeName] = rt
+			c.globalRuntimeName = clabruntimedocker.RuntimeName
+
+			var existing []clabruntime.GenericContainer
+			if mode == "apply" || mode == "reconcile" {
+				existing = []clabruntime.GenericContainer{
+					{Labels: map[string]string{clabconstants.NodeName: "a"}},
+				}
+			}
+			if mode != "reconfigure" {
+				rt.EXPECT().ListContainers(gomock.Any(), gomock.Any()).Return(existing, nil)
+			}
+
+			ctx := context.Background()
+			if mode == "apply" {
+				_, err = c.Apply(ctx, &ApplyOptions{})
+			} else {
+				_, err = c.Deploy(ctx, &DeployOptions{reconfigure: mode == "reconfigure"})
+			}
+			assert.ErrorContains(t, err, `nodes "a" and "b" share CPU 3`)
+		})
+	}
+}
+
 func TestLicenseInit(t *testing.T) {
 	tests := map[string]struct {
 		got  string

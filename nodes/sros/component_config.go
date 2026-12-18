@@ -275,6 +275,10 @@ func (n *sros) generateComponentConfig(ctx context.Context) string {
 		return ""
 	}
 
+	if n.plat().cvsr {
+		return n.cvsrComponentConfig()
+	}
+
 	if isIntegratedSrosNodeType(n.Cfg.NodeType) {
 		return n.generateIntegratedComponentConfig(ctx)
 	}
