@@ -1,0 +1,16 @@
+# Copyright 2020 Nokia
+# Licensed under the BSD 3-Clause License.
+# SPDX-License-Identifier: BSD-3-Clause
+
+name: lab-name-conflict
+
+topology:
+  nodes:
+    a:
+      kind: linux
+      image: alpine:3
+      cmd: ash -c "sleep 9999"
+    b:
+      kind: linux
+      image: alpine:3
+      cmd: ash -c "sleep 9999"
