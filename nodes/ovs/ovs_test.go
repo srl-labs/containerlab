@@ -4,16 +4,128 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	goOvs "github.com/digitalocean/go-openvswitch/ovs"
+	clabconstants "github.com/srl-labs/containerlab/constants"
 	clablinks "github.com/srl-labs/containerlab/links"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
 	clabtypes "github.com/srl-labs/containerlab/types"
 	"github.com/vishvananda/netlink"
 )
+
+func installFakeOVSVsctl(t *testing.T, script string) {
+	t.Helper()
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ovs-vsctl")
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+}
+
+// Two labs may use the same long logical endpoint name on one bridge. Their generated port names
+// differ, so endpoint cleanup must use the lab identity as well as the logical name.
+func TestRemoveEndpointPortsKeepsOtherLabsGeneratedPorts(t *testing.T) {
+	deletions := filepath.Join(t.TempDir(), "deletions")
+	t.Setenv("OVS_TEST_DELETIONS", deletions)
+	installFakeOVSVsctl(t, `#!/bin/sh
+case " $* " in
+*" find Interface "*)
+    case " $* " in
+    *lab-one*) printf 'clab-lab-one\n' ;;
+    *) printf 'clab-lab-one\nclab-lab-two\n' ;;
+    esac
+    ;;
+*" list-ports "*) printf 'clab-lab-one\nclab-lab-two\n' ;;
+*" del-port "*)
+    for port do :; done
+    printf '%s\n' "$port" >> "$OVS_TEST_DELETIONS"
+    ;;
+*)
+    printf 'unexpected ovs-vsctl call: %s\n' "$*" >&2
+    exit 2
+    ;;
+esac
+`)
+
+	n := new(ovs)
+	if err := n.Init(&clabtypes.NodeConfig{
+		ShortName: "br-shared",
+		Labels:    map[string]string{clabconstants.Containerlab: "lab-one"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.removeEndpointPorts("a-logical-name-over-fifteen-characters"); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := os.ReadFile(deletions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.Fields(
+		string(out),
+	), []string{
+		"clab-lab-one",
+	}; !slices.Equal(
+		got,
+		want,
+	) {
+		t.Fatalf("deleted OVS ports = %v, want only this lab's port %v", got, want)
+	}
+}
+
+// Inspecting a bridge must not start an ovs-vsctl process per port.
+func TestOVSAttachedPortsBatchesInterfaceErrors(t *testing.T) {
+	queries := filepath.Join(t.TempDir(), "queries")
+	t.Setenv("OVS_TEST_QUERIES", queries)
+	installFakeOVSVsctl(t, `#!/bin/sh
+case " $* " in
+*" list-ports "*) printf 'p1\np2\np3\n' ;;
+*" get Interface "*)
+    printf '%s\n' "$*" >> "$OVS_TEST_QUERIES"
+    printf '[]\n'
+    ;;
+*" list Interface "*)
+    printf '%s\n' "$*" >> "$OVS_TEST_QUERIES"
+    printf 'p1,[],system\np2,[],system\np3,[],system\n'
+    ;;
+*)
+    printf 'unexpected ovs-vsctl call: %s\n' "$*" >&2
+    exit 2
+    ;;
+esac
+`)
+
+	attached, err := ovsAttachedPorts("br-perf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"p1", "p2", "p3"}; !slices.Equal(attached, want) {
+		t.Fatalf("attached ports = %v, want %v", attached, want)
+	}
+
+	out, err := os.ReadFile(queries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queryText := strings.TrimSpace(string(out))
+	if queryText == "" {
+		t.Fatal("no interface queries were recorded")
+	}
+	if lines := strings.Split(queryText, "\n"); len(lines) != 1 {
+		t.Fatalf(
+			"interface inspection made %d ovs-vsctl calls for 3 ports, want one batch call: %v",
+			len(lines),
+			lines,
+		)
+	}
+}
 
 func TestOVSDeviceMissing(t *testing.T) {
 	t.Parallel()

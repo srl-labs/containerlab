@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"errors"
 	"net"
 	"os"
 	"os/exec"
@@ -510,6 +511,29 @@ func TestContainerBridgeRequiresContainerNameSuffix(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: unexpected error: %v", name, err)
 		}
+	}
+}
+
+// Host mode must not be mistaken for a container network namespace. Use a missing bridge so the
+// successful host-mode dispatch is distinguishable from the container-reference parsing error
+// without requiring permission to create network devices.
+func TestHostModeBridgeAttachesInHostNamespace(t *testing.T) {
+	t.Parallel()
+
+	b := new(bridge)
+	if err := b.Init(&clabtypes.NodeConfig{
+		ShortName: "br-host-test", Kind: KindName, NetworkMode: "host",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	err := b.AddLinkToContainer(context.Background(), &netlink.Dummy{}, nil)
+	var notFound netlink.LinkNotFoundError
+	if !errors.As(err, &notFound) {
+		t.Fatalf(
+			"AddLinkToContainer() error = %v, want the host bridge lookup to report a missing bridge",
+			err,
+		)
 	}
 }
 

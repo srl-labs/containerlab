@@ -307,7 +307,7 @@ func (b *bridge) AddLinkToContainer(
 	link netlink.Link,
 	f func(ns.NetNS) error,
 ) error {
-	if b.Cfg.NetworkMode != "" {
+	if b.containerNs != "" {
 		return b.addLinkToContainerNamespace(ctx, link, f)
 	}
 	return b.addLinkToContainerHost(ctx, link, f)
