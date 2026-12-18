@@ -106,12 +106,14 @@ func TestReconcileApplyLinkIPs(t *testing.T) {
 			Topology: &clabtypes.Topology{
 				Links: []*clablinks.LinkDefinition{
 					{
-						Type: string(clablinks.LinkTypeBrief),
-						Link: &clablinks.LinkBriefRaw{
-							Endpoints: []string{"l1:eth1", "l2:eth1"},
-							LinkCommonParams: clablinks.LinkCommonParams{
-								IPv4: []string{"192.168.0.1/24", "192.168.0.2/24"},
-								IPv6: []string{"2001:db8::1/64"},
+						Type: string(clablinks.LinkTypeVEth),
+						Link: &clablinks.LinkVEthRaw{
+							Endpoints: []*clablinks.EndpointRaw{
+								{
+									Node: "l1", Iface: "eth1",
+									IPv4: "192.168.0.1/24", IPv6: "2001:db8::1/64",
+								},
+								{Node: "l2", Iface: "eth1", IPv4: "192.168.0.2/24"},
 							},
 						},
 					},

@@ -18,17 +18,7 @@ func ExtractDeclaredEndpointIPs(linkDefs []*LinkDefinition) map[string]map[strin
 			continue
 		}
 
-		raw := ld.Link
-		if brief, ok := raw.(*LinkBriefRaw); ok {
-			converted, err := brief.ToTypeSpecificRawLink()
-			if err != nil {
-				continue
-			}
-			raw = converted
-		}
-
-		eps, _ := (&LinkDefinition{Link: raw}).netemEndpoints()
-		for _, ep := range eps {
+		for _, ep := range ld.rawEndpoints() {
 			if ep == nil || ep.Node == "" || ep.Iface == "" {
 				continue
 			}

@@ -581,6 +581,8 @@ The `ipv4` and `ipv6` fields allow for you to set the IPv4 and/or IPv6 address o
 The [Nokia SR Linux](../manual/kinds/srl.md), [Arista cEOS](../manual/kinds/ceos.md), [VyOS Networks VyOS](../manual/kinds/vyosnetworks_vyos.md), [Cisco IOL](../manual/kinds/cisco_iol.md), and [Linux container](../manual/kinds/linux.md) kinds support this feature. Contributions to add support for other kinds are welcomed.
 ///
 
+For Linux container nodes, containerlab configures the addresses directly in the container network namespace after deployment and reapplies them during `clab start` and `clab restart` operations before the node's `exec` commands run. When declarations change, `clab apply` adds, updates, or removes the corresponding addresses on running nodes while leaving addresses that are not managed by the topology declarations intact. The `--skip-post-deploy` flag disables address configuration during `deploy` and `apply`.
+
 Refer to the below example, where we configure some addressing on the node interfaces using the [brief](#brief-format) format where addresses are passed as an ordered list matching the order of which the endpoint interfaces are defined.
 
 ```yaml

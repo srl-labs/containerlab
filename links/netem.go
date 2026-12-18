@@ -92,32 +92,16 @@ func declaresNetem(e *EndpointRaw) bool {
 	return e != nil && e.Netem != nil && *e.Netem != (NetemRaw{})
 }
 
-// netemEndpoints returns the raw endpoints of the link and whether they support link impairments.
-func (ld *LinkDefinition) netemEndpoints() ([]*EndpointRaw, bool) {
-	switch l := ld.Link.(type) {
-	case *LinkVEthRaw:
-		return l.Endpoints, true
-	case *LinkVEthStitchedRaw:
-		return l.Endpoints, true
-	case *LinkHostRaw:
-		return []*EndpointRaw{l.Endpoint}, false
-	case *LinkMacVlanRaw:
-		return []*EndpointRaw{l.Endpoint}, false
-	case *LinkMgmtNetRaw:
-		return []*EndpointRaw{l.Endpoint}, false
-	case *LinkDummyRaw:
-		return []*EndpointRaw{l.Endpoint}, false
-	case *LinkVxlanRaw:
-		return []*EndpointRaw{&l.Endpoint}, false
-	}
-
-	return nil, false
-}
-
 // checkNetem validates the link impairments of the link. They are supported on the node endpoints
 // of veth and veth-stitch links.
 func (ld *LinkDefinition) checkNetem() error {
-	endpoints, supported := ld.netemEndpoints()
+	endpoints := ld.rawEndpoints()
+
+	var supported bool
+	switch ld.Link.(type) {
+	case *LinkVEthRaw, *LinkVEthStitchedRaw:
+		supported = true
+	}
 
 	for _, e := range endpoints {
 		if !declaresNetem(e) {
@@ -143,9 +127,7 @@ func (ld *LinkDefinition) checkNetem() error {
 
 // DeclaresNetem reports whether the link sets a link impairment on any of its endpoints.
 func (ld *LinkDefinition) DeclaresNetem() bool {
-	endpoints, _ := ld.netemEndpoints()
-
-	return slices.ContainsFunc(endpoints, declaresNetem)
+	return slices.ContainsFunc(ld.rawEndpoints(), declaresNetem)
 }
 
 // NetemEndpoint returns the endpoint whose interface gets the link impairment of e. On veth-stitch

@@ -13,21 +13,26 @@ func TestExtractDeclaredEndpointIPs(t *testing.T) {
 		nil,
 		{},
 		{
-			Type: string(LinkTypeBrief),
-			Link: &LinkBriefRaw{
-				Endpoints: []string{"l1:eth1", "l2:eth1"},
-				LinkCommonParams: LinkCommonParams{
-					IPv4: []string{"192.168.0.1/24", "192.168.0.2/24"},
-					IPv6: []string{"2001:db8::1/64", "2001:db8::2/64"},
+			Type: string(LinkTypeVEth),
+			Link: &LinkVEthRaw{
+				Endpoints: []*EndpointRaw{
+					{
+						Node: "l1", Iface: "eth1",
+						IPv4: "192.168.0.1/24", IPv6: "2001:db8::1/64",
+					},
+					{
+						Node: "l2", Iface: "eth1",
+						IPv4: "192.168.0.2/24", IPv6: "2001:db8::2/64",
+					},
 				},
 			},
 		},
 		{
-			Type: string(LinkTypeBrief),
-			Link: &LinkBriefRaw{
-				Endpoints: []string{"l1:eth2", "l2:eth2"},
-				LinkCommonParams: LinkCommonParams{
-					IPv4: []string{"", "192.168.2.2/24"},
+			Type: string(LinkTypeVEth),
+			Link: &LinkVEthRaw{
+				Endpoints: []*EndpointRaw{
+					{Node: "l1", Iface: "eth2"},
+					{Node: "l2", Iface: "eth2", IPv4: "192.168.2.2/24"},
 				},
 			},
 		},
@@ -44,13 +49,6 @@ func TestExtractDeclaredEndpointIPs(t *testing.T) {
 			Type: string(LinkTypeDummy),
 			Link: &LinkDummyRaw{
 				Endpoint: &EndpointRaw{Node: "l1", Iface: "eth4", IPv4: "10.10.10.1/32"},
-			},
-		},
-		// invalid brief link (conversion error)
-		{
-			Type: string(LinkTypeBrief),
-			Link: &LinkBriefRaw{
-				Endpoints: []string{"invalid-endpoint"},
 			},
 		},
 		// empty node/iface and invalid/mismatched prefixes are ignored
