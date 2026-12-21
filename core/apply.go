@@ -2,15 +2,16 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
 	"slices"
 
+	clablinks "github.com/srl-labs/containerlab/links"
+	clabnodes "github.com/srl-labs/containerlab/nodes"
 	clabtypes "github.com/srl-labs/containerlab/types"
 	clabutilsprogress "github.com/srl-labs/containerlab/utils/progress"
-
-	clablinks "github.com/srl-labs/containerlab/links"
 )
 
 func linksEndpoints(links map[int]clablinks.Link) []clablinks.Endpoint {
@@ -200,6 +201,9 @@ func (c *CLab) apply(
 		if err := c.SyncMgmtHostRoutes(ctx); err != nil {
 			return nil, err
 		}
+		if err := c.reconcileApplyLinkIPs(ctx, plan, options.skipPostDeploy); err != nil {
+			return nil, err
+		}
 		if options.finalizeNoop {
 			if _, err := c.finalize(ctx, options.exportTemplate, options.graph); err != nil {
 				return nil, err
@@ -261,6 +265,9 @@ func (c *CLab) apply(
 	}
 
 	if err := c.restartApplyNodes(ctx, plan.linkRestartNodeSet); err != nil {
+		return nil, err
+	}
+	if err := c.reconcileApplyLinkIPs(ctx, plan, options.skipPostDeploy); err != nil {
 		return nil, err
 	}
 
@@ -385,4 +392,33 @@ func (c *CLab) collectExistingManagementAddresses(
 		}
 	}
 	return existing
+}
+
+func (c *CLab) reconcileApplyLinkIPs(
+	ctx context.Context,
+	plan *applyPlan,
+	skipPostDeploy bool,
+) error {
+	if skipPostDeploy {
+		return nil
+	}
+
+	var prevByNode map[string]map[string]clablinks.EndpointIPs
+	if plan != nil && plan.state != nil && plan.state.Topology != nil {
+		prevByNode = clablinks.ExtractDeclaredEndpointIPs(plan.state.Topology.Links)
+	}
+
+	var errs []error
+	for _, nodeName := range sortedNodeNames(c.Nodes) {
+		reconciler, ok := c.Nodes[nodeName].(clabnodes.LinkIPReconciler)
+		if !ok {
+			continue
+		}
+
+		if err := reconciler.ReconcileLinkIPs(ctx, prevByNode[nodeName]); err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	return errors.Join(errs...)
 }

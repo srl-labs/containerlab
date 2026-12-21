@@ -64,7 +64,7 @@ USER ${USERNAME}
 COPY ./.devcontainer/dclab /usr/local/bin/dclab
 
 # Create SSH key for the devcontainer user to enable passwordless SSH to devices
-RUN ssh-keygen -t ecdsa -b 256 -N "" -f ~/.ssh/id_ecdsa
+RUN ssh-keygen -t ecdsa -b 384 -N "" -f ~/.ssh/id_ecdsa
 
 # Add empty docker config files to avoid clab warnings for the devcontainer user
 RUN mkdir -p ~/.docker ~/.config && echo "{}" > ~/.docker/config.json

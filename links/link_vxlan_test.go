@@ -1,6 +1,11 @@
 package links
 
-import "testing"
+import (
+	"net"
+	"testing"
+
+	"github.com/vishvananda/netlink"
+)
 
 func TestResolveVxlanStitchedSanitizesHostIfaceNames(t *testing.T) {
 	tests := []struct {
@@ -69,5 +74,109 @@ func TestResolveVxlanStitchedSanitizesHostIfaceNames(t *testing.T) {
 				t.Errorf("veth host iface = %q, want %q", got, tt.wantVe)
 			}
 		})
+	}
+}
+
+func TestVxlanTunnel(t *testing.T) {
+	want := VxlanParams{
+		VNI:     7,
+		Remote:  net.ParseIP("192.0.2.1"),
+		DstPort: 14788,
+		SrcPort: 5000,
+	}
+
+	resolve := func(t *testing.T, linkType LinkType) Link {
+		t.Helper()
+
+		r := &LinkVxlanRaw{
+			LinkType: linkType,
+			Remote:   "192.0.2.1",
+			VNI:      7,
+			DstPort:  14788,
+			SrcPort:  5000,
+			// set explicitly to skip the host route lookup for the remote address
+			ParentInterface: "eth0",
+			Endpoint:        EndpointRaw{Node: "d1", Iface: "eth1"},
+		}
+
+		link, err := r.Resolve(&ResolveParams{
+			Nodes: map[string]Node{
+				"d1":   newFakeNode("d1"),
+				"host": GetHostLinkNode(),
+			},
+		})
+		if err != nil {
+			t.Fatalf("Resolve() error = %v", err)
+		}
+
+		return link
+	}
+
+	tests := map[string]struct {
+		linkType  LinkType
+		wantNode  string
+		wantIface string
+	}{
+		"vxlan":        {linkType: LinkTypeVxlan, wantNode: "d1", wantIface: "eth1"},
+		"vxlan-stitch": {linkType: LinkTypeVxlanStitch, wantNode: "host", wantIface: "vx-d1_eth1"},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			ep, got := VxlanTunnel(resolve(t, tt.linkType))
+			if ep == nil {
+				t.Fatal("VxlanTunnel() returned no endpoint")
+			}
+			if ep.GetNode().GetShortName() != tt.wantNode || ep.GetIfaceName() != tt.wantIface {
+				t.Errorf("endpoint = %s, want %s:%s", ep, tt.wantNode, tt.wantIface)
+			}
+			if !got.Equal(want) {
+				t.Errorf("params = %+v, want %+v", got, want)
+			}
+		})
+	}
+
+	t.Run("not a vxlan link", func(t *testing.T) {
+		if ep, _ := VxlanTunnel(NewLinkVEth()); ep != nil {
+			t.Errorf("endpoint = %s, want none", ep)
+		}
+	})
+}
+
+func TestVxlanParamsOfMatchesDeployedInterface(t *testing.T) {
+	t.Parallel()
+
+	want := VxlanParams{VNI: 7, Remote: net.ParseIP("192.0.2.1"), DstPort: 14788, SrcPort: 5000}
+
+	// the kernel reports an IPv4 remote in its 4-byte form
+	live := vxlanParamsOf(&netlink.Vxlan{
+		VxlanId:  7,
+		Group:    net.IPv4(192, 0, 2, 1).To4(),
+		Port:     14788,
+		PortLow:  5000,
+		PortHigh: 5001,
+	})
+	if !live.Equal(want) {
+		t.Fatalf("params = %+v, want %+v", live, want)
+	}
+
+	want6 := VxlanParams{VNI: 7, Remote: net.ParseIP("2001:db8::1")}
+	live6 := vxlanParamsOf(&netlink.Vxlan{VxlanId: 7, Group: net.ParseIP("2001:db8::1")})
+	if !live6.Equal(want6) {
+		t.Fatalf("params = %+v, want %+v", live6, want6)
+	}
+
+	changes := map[string]func(*VxlanParams){
+		"vni":      func(p *VxlanParams) { p.VNI = 8 },
+		"remote":   func(p *VxlanParams) { p.Remote = net.ParseIP("192.0.2.2") },
+		"dst port": func(p *VxlanParams) { p.DstPort = 14789 },
+		"src port": func(p *VxlanParams) { p.SrcPort = 0 },
+	}
+	for name, change := range changes {
+		changed := want
+		change(&changed)
+		if live.Equal(changed) {
+			t.Errorf("params with changed %s are reported equal", name)
+		}
 	}
 }

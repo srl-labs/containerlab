@@ -22,7 +22,10 @@
 #      forwarded like a cable: LLDP, LACP and 802.1X pass, no MAC learning,
 #      no multicast snooping, no netfilter, no IPv6 of its own). NIC order
 #      in the VM follows the eth index, so container ethN is always RouterOS
-#      ether(N+1), even with gaps
+#      ether(N+1), even with gaps. The RouterOS link follows the container
+#      interface: it is up only while ethN is bridged and has carrier, so a
+#      stopped peer, a parked or missing ethN and an admin down at either end
+#      of the cable take the RouterOS link down once QEMU confirms the change
 #   4. after boot, over IPv6 link-local on the management bridge (no address is
 #      added to the management network): sets the credentials and the identity,
 #      configures ether1 with the management addresses and keeps their return
@@ -130,10 +133,12 @@ done
 rm -f "$READY_FILE"
 
 FETCH_PORT=8080
-# QEMU's QMP monitors, inside the container only: one re-plugs NICs RouterOS
-# rejected at boot, the other reports guest reboots
+# QEMU's QMP monitors, inside the container only: one sets the data NICs'
+# links and re-plugs NICs RouterOS rejected at boot, the other reports guest
+# reboots
 QMP_PORT=5001
 QMP_EVENT_PORT=5002
+REPLUG_MARKER=/.chr-launch-replug
 
 # ---- disk -----------------------------------------------------------------
 IMG=""
@@ -416,6 +421,74 @@ bridge_eth() { # bridge_eth <i>: container ethI joins brI beside tapI (brI made 
     ip link set "eth$1" up
     ip link set "br$1" up
 }
+nic_limit() { # nic_limit <sleep or timeout> <seconds> [command...]
+    _wait="$1"; _limit="$2"; shift 2
+    if [ -n "${nic_deadline:-}" ]; then
+        _left=$((nic_deadline - $(date +%s)))
+        [ "$_left" -gt 0 ] || return 1
+        [ "$_left" -ge "$_limit" ] || _limit=$_left
+    fi
+    "$_wait" "$_limit" "$@"
+}
+qmp() { # qmp <command>...: run QMP commands (one JSON object each), print the replies
+    # The session stays open QMP_HOLD seconds (default 1) for the replies.
+    { printf '%s\n' '{"execute":"qmp_capabilities"}' "$@"; nic_limit sleep "${QMP_HOLD:-1}"; } \
+        | nic_limit timeout "${QMP_TIMEOUT:-5}" nc 127.0.0.1 "$QMP_PORT" 2>/dev/null
+}
+# QEMU keeps tapN up whatever happens to ethN, so RouterOS would keep its link
+# when the peer node stops, either end of the cable is set down, or ethN is
+# parked or gone. The link of data NIC N (QMP set_link on its netdev dN, which
+# also stops tapN passing frames) is therefore up only while ethN is in brN and
+# up with carrier (operstate "up"). busybox has no netlink monitor, so this
+# polls every 100 ms. Changes from one poll share a QMP session, and a
+# session that does not return every reply is tried again.
+follow_carrier() { # follow_carrier: track carrier until the next bridge scan
+    _p=0
+    while [ "$_p" -lt 20 ] && kill -0 "$QEMU_PID" 2>/dev/null; do
+        set --
+        _new=""; _retry=""; _msg=""; i=1
+        for _was in $_set; do
+            # A new guest NIC needs its carrier set even if the veth did not
+            # change. Consume the marker before sampling so a later re-plug
+            # can request another refresh while this one is in flight.
+            if [ -f "$REPLUG_MARKER.$i" ]; then
+                rm -f "$REPLUG_MARKER.$i"
+                _was=unknown
+            fi
+            _os=missing
+            [ -e "$SYSNET/eth$i" ] && _os=unbridged
+            [ -e "$SYSNET/br$i/brif/eth$i" ] && read -r _os 2>/dev/null <"$SYSNET/eth$i/operstate"
+            _st=down
+            [ "$_os" = up ] && _st=up
+            _new="$_new $_st"
+            if [ "$_st" != "$_was" ]; then
+                _up=false
+                [ "$_st" = up ] && _up=true
+                set -- "$@" "{\"execute\":\"set_link\",\"arguments\":{\"name\":\"d$i\",\"up\":$_up}}"
+                _msg="$_msg, eth$i $_os: RouterOS ether$((i + 1)) link $_st"
+                _was=unknown
+            fi
+            _retry="$_retry $_was"
+            i=$((i + 1))
+        done
+        if [ $# -gt 0 ]; then
+            if [ "$(qmp "$@" | grep -c '^{"return": *{}')" -eq $(($# + 1)) ]; then
+                _set="$_new"
+                _qmp_warned=false
+                log "link${_msg#,}"
+            else
+                # Some commands may have run even if their replies were lost.
+                _set="$_retry"
+                [ "$_qmp_warned" = true ] || log "QMP set_link not confirmed, retrying carrier updates:${_msg#,}"
+                _qmp_warned=true
+                sleep 1
+                return
+            fi
+        fi
+        nap
+        _p=$((_p + 1))
+    done
+}
 # A veth that lands or returns while qemu runs (containerlab restores a link
 # right after a restart --node, a large lab attaches late, a peer node's
 # redeploy recreates the pair) joins its bridge as it appears, so the RouterOS
@@ -425,6 +498,36 @@ bridge_eth() { # bridge_eth <i>: container ethI joins brI beside tapI (brI made 
 # of its bridge, and bridging it then would only fail.
 watch_links() {
     _warned=""
+    # Use short sessions for carrier updates. QEMU starts with every NIC up.
+    # A read with a timeout on a fifo that nobody writes to is a sleep without
+    # a fork (the fifo is held open on an fd, as in rest_raw).
+    QMP_HOLD=0.1
+    QMP_TIMEOUT=1
+    _qmp_warned=false
+    _set=""
+    i=1
+    while [ "$i" -le "$max" ]; do _set="$_set up"; i=$((i + 1)); done
+    rm -f "/tmp/chr-links.$$"
+    if mkfifo "/tmp/chr-links.$$" 2>/dev/null; then
+        exec 3<>"/tmp/chr-links.$$"
+        rm -f "/tmp/chr-links.$$"
+        # shellcheck disable=SC3045  # busybox ash: read -t takes fractions of a second
+        nap() { read -r -t 0.1 _ <&3; }
+    else
+        nap() { sleep 0.1; }
+    fi
+    # QEMU opens its monitor a moment after it starts. Keep watching the
+    # veths if the monitor takes longer, and try pending changes with backoff.
+    _start=$(date +%s)
+    until [ "$(qmp | grep -c '^{"return": *{}')" -eq 1 ]; do
+        kill -0 "$QEMU_PID" 2>/dev/null || return
+        if [ $(( $(date +%s) - _start )) -ge 10 ]; then
+            log "QMP monitor did not answer within 10 s, will retry pending carrier updates"
+            _qmp_warned=true
+            break
+        fi
+        nap
+    done
     while kill -0 "$QEMU_PID" 2>/dev/null; do
         i=1
         while [ "$i" -le "$max" ]; do
@@ -442,7 +545,7 @@ watch_links() {
             _warned="$_warned $n"
             log "link eth$n attached after qemu started with $max data NICs: no RouterOS interface for it until the node is restarted"
         done
-        sleep 2
+        follow_carrier
     done
 }
 
@@ -472,6 +575,7 @@ $QEMU $ACCEL -display none -monitor none \
 QEMU_PID=$!
 trap 'kill "$QEMU_PID" 2>/dev/null; wait "$QEMU_PID" 2>/dev/null; exit 0' TERM INT
 log "qemu started (pid $QEMU_PID, mem ${MEM}M, cpus $CPUS, data nics $max)"
+rm -f "$REPLUG_MARKER".*
 watch_links &
 
 # ---- REST helpers ---------------------------------------------------------
@@ -485,7 +589,9 @@ rest() { # rest <user:pass> <path> [json]
         wget -q -O- -T "${REST_T:-20}" --header "Content-Type: application/json" \
             --header "$_auth" --post-data "$3" "http://[$VM_EP]/rest/$2" 2>/dev/null
     else
-        wget -q -O- -T "${REST_T:-20}" --header "$_auth" "http://[$VM_EP]/rest/$2" 2>/dev/null
+        set -- wget -q -O- -T "${REST_T:-20}" --header "$_auth" "http://[$VM_EP]/rest/$2"
+        [ -z "${REST_LIMIT:-}" ] || set -- nic_limit timeout "$REST_LIMIT" "$@"
+        "$@" 2>/dev/null
     fi
 }
 # busybox wget discards the body of an HTTP error response, and RouterOS puts
@@ -561,11 +667,12 @@ log "RouterOS answered after ${waited}s"
 # RouterOS lacks, at the same PCI address. The same happens on every boot of
 # RouterOS, so this runs again after a reboot from inside RouterOS (below).
 ros_macs() { # the orig-mac-address of every RouterOS ethernet interface, lower case
-    rest "$AUTH" interface/ethernet | tr '{' '\n' \
+    _ethernet="$(REST_LIMIT="${REST_T:-20}" rest "$AUTH" interface/ethernet)" || return 1
+    printf '%s' "$_ethernet" | tr '{' '\n' \
         | sed -n 's/.*"orig-mac-address":"\([^"]*\)".*/\1/p' | tr 'A-F' 'a-f'
 }
 missing_nics() { # indices of the data NICs RouterOS has no interface for
-    _have="$(ros_macs)"
+    _have="$(ros_macs)" || return 1
     _i=1
     while [ "$_i" -le "$max" ]; do
         case "$_have" in *"$(nic_mac "$_i")"*) ;; *) printf '%s ' "$_i" ;; esac
@@ -575,48 +682,68 @@ missing_nics() { # indices of the data NICs RouterOS has no interface for
 ether_names() { # ether_names <index>...: the RouterOS names of data NICs
     for _i; do printf 'ether%s ' $((_i + 1)); done
 }
-qmp() { # qmp <command>...: run QMP commands (one JSON object each), print the replies
-    { printf '%s\n' '{"execute":"qmp_capabilities"}' "$@"; sleep 1; } \
-        | timeout 5 nc 127.0.0.1 "$QMP_PORT" 2>/dev/null
+qmp_nic_present() { # 0: present, 1: absent, 2: monitor did not confirm either
+    # Only a successful list of the named devices can prove the ID is free.
+    _devices="$(qmp '{"execute":"qom-list","arguments":{"path":"/machine/peripheral"}}')" || return 2
+    _devices="$(printf '%s\n' "$_devices" | grep '^{"return": *\[.*\]}[[:space:]]*$')" || return 2
+    printf '%s\n' "$_devices" | grep -q "\"name\": *\"nic$1\""
 }
 replug_nic() { # replug_nic <index>: unplug data NIC <index>, plug it back at the same address
-    qmp "{\"execute\":\"device_del\",\"arguments\":{\"id\":\"nic$1\"}}" >/dev/null
-    # The guest ejects the device over ACPI hotplug; its id is free once it is gone.
-    _w=0
-    while qmp "{\"execute\":\"qom-get\",\"arguments\":{\"path\":\"/machine/peripheral/nic$1\",\"property\":\"type\"}}" \
-        | grep -q '"return": *"'; do
-        [ "$_w" -ge 20 ] && return 1
-        sleep 1
-        _w=$((_w + 1))
+    _delete="{\"execute\":\"device_del\",\"arguments\":{\"id\":\"nic$1\"}}"
+    _add="{\"execute\":\"human-monitor-command\",\"arguments\":{\"command-line\":\"device_add $(data_nic_device "$1" "$(nic_mac "$1")")\"}}"
+    _adding=false; _added=false
+    while :; do
+        if [ -n "$_delete" ] && _reply="$(qmp "$_delete")" &&
+            [ "$(printf '%s\n' "$_reply" | grep -c '^{"return": *{}')" -eq 2 ]; then
+            _delete=""
+        fi
+        # ACPI eject is asynchronous. Only a successful query showing absence
+        # permits an add, including after a previous add whose reply was lost.
+        qmp_nic_present "$1"
+        case "$?:$_adding" in
+            0:true) _added=true; break ;;
+            1:*)
+                _delete=""; _adding=true
+                if _reply="$(qmp "$_add")" && printf '%s\n' "$_reply" | grep -q '^{"return": *""}'; then
+                    _added=true
+                    break
+                fi
+                ;;
+        esac
+        nic_limit sleep 1 || break
     done
-    # human-monitor-command answers "" on success, the error text otherwise
-    qmp "{\"execute\":\"human-monitor-command\",\"arguments\":{\"command-line\":\"device_add $(data_nic_device "$1" "$(nic_mac "$1")")\"}}" \
-        | grep -q '"return": *""'
+    # A lost add reply can still leave a new NIC whose carrier needs refreshing.
+    [ "$_adding" = true ] && touch "$REPLUG_MARKER.$1" && [ "$_added" = true ]
 }
 check_data_nics() { # re-plug the data NICs RouterOS lacks; fails with $miss still missing
+    # Match the healthcheck's replugWait allowance for the entire check.
+    nic_deadline=$(( $(date +%s) + 180 ))
+    miss="$(seq 1 "$max")"
     _n=-1; _same=0; _t=0
     while [ "$_same" -lt 3 ] && [ "$_t" -lt 60 ]; do
         # grep -c, not wc -l: the REST reply ends without a newline
         _c=$(ros_macs | grep -c .)
         [ "$_c" -gt "$max" ] && break
         if [ "$_c" -eq "$_n" ]; then _same=$((_same + 1)); else _same=0; _n=$_c; fi
-        sleep 2
+        nic_limit sleep 2 || return 1
         _t=$((_t + 2))
     done
-    miss="$(missing_nics)"
+    if _missing="$(missing_nics)"; then miss="$_missing"; fi
     _round=1
     while [ -n "$miss" ] && [ "$PCI_BRIDGES" = 1 ] && [ "$_round" -le 3 ]; do
         # shellcheck disable=SC2086  # a list of indices
         log "RouterOS has no interface for $(ether_names $miss)(attempt $_round): re-plugging"
         for _i in $miss; do
+            [ "$(date +%s)" -lt "$nic_deadline" ] || return 1
             replug_nic "$_i" || log "re-plug of ether$((_i + 1)) did not complete"
         done
         _t=0
-        while [ -n "$(missing_nics)" ] && [ "$_t" -lt 20 ]; do
-            sleep 2
+        while :; do
+            if _missing="$(missing_nics)"; then miss="$_missing"; fi
+            [ -n "$miss" ] && [ "$_t" -lt 20 ] || break
+            nic_limit sleep 2 || return 1
             _t=$((_t + 2))
         done
-        miss="$(missing_nics)"
         _round=$((_round + 1))
     done
     [ -z "$miss" ] || return 1

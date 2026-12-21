@@ -41,6 +41,15 @@ topology:
 
 With a topology file like that, the nodes will start and both containers will have `eth1` link available.
 
+You can also assign [link IP addresses](../topo-def-file.md#ip-addresses) directly in the `links` section without needing `exec` commands. Note that declarative link IP addressing only applies to certain node kinds (`linux`, `nokia_srlinux`, `ceos`, `vyosnetworks_vyos`, and `cisco_iol`):
+
+```yaml
+  links:
+    - endpoints: ["n1:eth1", "n2:eth1"]
+      ipv4: ["192.168.0.1/24", "192.168.0.2/24"]
+      ipv6: ["2001:db8::1/64", "2001:db8::2/64"]
+```
+
 Containerlab tries to deliver the same level of flexibility in container configuration as docker-compose has. With linux containers it is possible to use the following node configuration parameters:
 
 * [image](../nodes.md#image) - to set an image source for the container

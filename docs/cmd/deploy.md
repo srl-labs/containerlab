@@ -134,7 +134,9 @@ Only a subset of topology changes can be reconciled:
 - `network-mode: container:<...>` users/providers are not supported, except for
   [bridge nodes in a container namespace](../manual/kinds/bridge.md#bridges-in-container-namespace)
 - existing node definition reconciliation is limited to fields captured in the state file
-- existing link parameter/type changes with the same runtime interface names are not applied in
+- a changed VNI, remote, destination port or source port of a `vxlan` or `vxlan-stitch` link is
+  applied by recreating that link
+- other link parameter/type changes with the same runtime interface names are not applied in
   place; use `redeploy` for those changes
 
 Containerlab discovers existing links from live interfaces that carry its ownership marker and
@@ -147,7 +149,10 @@ such an interface blocks a requested link change, deployment fails instead of de
 The marker of an interface in the host namespace, such as a port of a host bridge, includes the
 lab name, so a lab only reconciles its own ports on a bridge it shares with other labs. Ports that
 earlier releases created are recognized by the lab whose state file records them.
-Removed `vxlan-stitch` host-side interfaces are cleaned up on a best-effort basis when their
+The state file also records the interfaces of every deployed link, including the host-side
+interfaces of `vxlan-stitch` links, and reconciliation removes the recorded interfaces of links
+that left the topology. Host-side `vxlan-stitch` interfaces the state file does not record, such
+as those of labs deployed by older releases, are cleaned up on a best-effort basis when their
 default runtime names can be derived from the stale node endpoint.
 
 Deleted nodes are removed directly from the runtime. Node lab directories are kept.

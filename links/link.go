@@ -67,11 +67,33 @@ type LinkDefinition struct {
 
 // RawEndpoints returns the endpoints declared by the link definition.
 func (ld *LinkDefinition) RawEndpoints() []*EndpointRaw {
-	if ld == nil || ld.Link == nil {
+	if ld == nil {
 		return nil
 	}
-	endpoints, _ := ld.netemEndpoints()
-	return endpoints
+
+	return ld.rawEndpoints()
+}
+
+// rawEndpoints returns the raw endpoints associated with the link definition.
+func (ld *LinkDefinition) rawEndpoints() []*EndpointRaw {
+	switch l := ld.Link.(type) {
+	case *LinkVEthRaw:
+		return l.Endpoints
+	case *LinkVEthStitchedRaw:
+		return l.Endpoints
+	case *LinkHostRaw:
+		return []*EndpointRaw{l.Endpoint}
+	case *LinkMacVlanRaw:
+		return []*EndpointRaw{l.Endpoint}
+	case *LinkMgmtNetRaw:
+		return []*EndpointRaw{l.Endpoint}
+	case *LinkDummyRaw:
+		return []*EndpointRaw{l.Endpoint}
+	case *LinkVxlanRaw:
+		return []*EndpointRaw{&l.Endpoint}
+	}
+
+	return nil
 }
 
 // LinkType represents the type of a link definition.

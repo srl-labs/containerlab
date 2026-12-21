@@ -23,6 +23,8 @@ type OwnedInterface struct {
 	MasterIndex int
 	MasterName  string
 	Type        string
+	// Vxlan holds the tunnel parameters of a vxlan interface.
+	Vxlan *VxlanParams
 }
 
 // DiscoverOwnedInterfaces returns containerlab-owned interfaces and the
@@ -30,9 +32,9 @@ type OwnedInterface struct {
 func DiscoverOwnedInterfaces(
 	ctx context.Context,
 	node Node,
-	knownIfaceNames map[string]struct{},
+	endpointNames map[string]struct{},
 ) ([]OwnedInterface, error) {
-	return DiscoverOwnedInterfacesFor(ctx, node, ownershipName(node), knownIfaceNames, nil)
+	return DiscoverOwnedInterfacesFor(ctx, node, ownershipName(node), endpointNames, nil)
 }
 
 // DiscoverOwnedInterfacesFor discovers interfaces in node's namespace that
@@ -44,7 +46,7 @@ func DiscoverOwnedInterfacesFor(
 	ctx context.Context,
 	node Node,
 	ownerName string,
-	knownIfaceNames map[string]struct{},
+	endpointNames map[string]struct{},
 	legacyIfaceNames map[string]struct{},
 ) ([]OwnedInterface, error) {
 	var interfaces []OwnedInterface
@@ -56,17 +58,11 @@ func DiscoverOwnedInterfacesFor(
 		}
 
 		for _, link := range links {
-			name := link.Attrs().Name
-			if name == "lo" || name == "eth0" {
+			if link.Attrs().Name == "lo" || link.Attrs().Name == "eth0" {
 				continue
 			}
-			if knownIfaceNames != nil {
-				if _, known := knownIfaceNames[name]; !known {
-					continue
-				}
-			}
-			_, legacy := legacyIfaceNames[name]
-			if !isOwnedBy(link, node, ownerName, name, legacy) {
+			name, owned := ownedEndpointName(link, node, ownerName, endpointNames, legacyIfaceNames)
+			if !owned {
 				continue
 			}
 
@@ -86,6 +82,9 @@ func DiscoverOwnedInterfacesFor(
 					)
 				}
 				info.MasterName = master.Attrs().Name
+			}
+			if vxlan, ok := link.(*netlink.Vxlan); ok {
+				info.Vxlan = vxlanParamsOf(vxlan)
 			}
 			if info.Type == "veth" {
 				veth, ok := link.(*netlink.Veth)
@@ -118,9 +117,9 @@ func DiscoverOwnedInterfacesFor(
 func DiscoverOwnedInterfaceNames(
 	ctx context.Context,
 	node Node,
-	knownIfaceNames map[string]struct{},
+	endpointNames map[string]struct{},
 ) ([]string, error) {
-	interfaces, err := DiscoverOwnedInterfaces(ctx, node, knownIfaceNames)
+	interfaces, err := DiscoverOwnedInterfaces(ctx, node, endpointNames)
 	if err != nil {
 		return nil, err
 	}
@@ -246,6 +245,38 @@ func ownedByAnotherLab(link netlink.Link, node Node, ifaceName string) bool {
 	return ownershipKey(node, ownerName) != ownerName &&
 		hasOwnershipAltName(link) &&
 		!isOwnedBy(link, node, ownerName, ifaceName, true)
+}
+
+// ownedEndpointName returns the name of the endpoint of ownerName that link is
+// deployed for: its kernel name, or else the one of endpointNames whose
+// ownership marker it carries. Endpoints in legacyIfaceNames may carry the
+// marker without the lab name that earlier releases gave them.
+func ownedEndpointName(
+	link netlink.Link,
+	node Node,
+	ownerName string,
+	endpointNames map[string]struct{},
+	legacyIfaceNames map[string]struct{},
+) (string, bool) {
+	isLegacy := func(name string) bool {
+		_, legacy := legacyIfaceNames[name]
+		return legacy
+	}
+
+	if name := link.Attrs().Name; isOwnedBy(link, node, ownerName, name, isLegacy(name)) {
+		return name, true
+	}
+	if !hasOwnershipAltName(link) {
+		return "", false
+	}
+
+	for name := range endpointNames {
+		if isOwnedBy(link, node, ownerName, name, isLegacy(name)) {
+			return name, true
+		}
+	}
+
+	return "", false
 }
 
 // isOwnedBy reports whether link carries the ownership marker of the logical

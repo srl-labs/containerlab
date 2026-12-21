@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 
@@ -46,12 +47,14 @@ type applyPlan struct {
 	plannedLinkSet     map[int]struct{}
 	staleEndpoints     []applyEndpointRef
 	desiredEndpointSet map[applyEndpointKey]struct{}
-	liveEndpointSet    map[applyEndpointKey]struct{}
-	liveEndpointInfo   map[applyEndpointKey]clablinks.OwnedInterface
-	endpointNodes      map[string]clablinks.Node
-	state              *LabState
-	parkedNodeSet      map[string]struct{}
-	startNodeSet       map[string]struct{}
+	// stateEndpointSet holds the endpoints of the previously deployed topology.
+	stateEndpointSet map[applyEndpointKey]struct{}
+	liveEndpointSet  map[applyEndpointKey]struct{}
+	liveEndpointInfo map[applyEndpointKey]clablinks.OwnedInterface
+	endpointNodes    map[string]clablinks.Node
+	state            *LabState
+	parkedNodeSet    map[string]struct{}
+	startNodeSet     map[string]struct{}
 	// removedBridges maps the bridge nodes that left the topology to their network mode.
 	removedBridges map[string]string
 	// nodeChangeReasons explains per node why apply restarts or recreates it,
@@ -72,6 +75,13 @@ func (p *applyPlan) empty() bool {
 }
 
 func newApplyPlan(currentNodes map[string]*runtimeNodeGroup, state *LabState) *applyPlan {
+	stateEndpointSet := map[applyEndpointKey]struct{}{}
+	if state != nil {
+		for _, ep := range state.Endpoints {
+			stateEndpointSet[applyEndpointKey{node: ep.Node, iface: ep.Interface}] = struct{}{}
+		}
+	}
+
 	return &applyPlan{
 		currentNodes:       currentNodes,
 		addedNodeSet:       map[string]struct{}{},
@@ -84,6 +94,7 @@ func newApplyPlan(currentNodes map[string]*runtimeNodeGroup, state *LabState) *a
 		nodeDiffs:          map[string]*clabtypes.TopologyDiff{},
 		plannedLinkSet:     map[int]struct{}{},
 		desiredEndpointSet: map[applyEndpointKey]struct{}{},
+		stateEndpointSet:   stateEndpointSet,
 		liveEndpointSet:    map[applyEndpointKey]struct{}{},
 		liveEndpointInfo:   map[applyEndpointKey]clablinks.OwnedInterface{},
 		endpointNodes:      map[string]clablinks.Node{},
@@ -274,11 +285,7 @@ func (c *CLab) planApply(
 	c.planParkedNodes(ctx, plan)
 	c.planStoppedNodes(ctx, plan)
 
-	for _, linkIdx := range sortedLinkIndexes(c.Links) {
-		for _, ep := range clablinks.RuntimeEndpoints(c.Links[linkIdx]) {
-			plan.desiredEndpointSet[endpointKeyFromEndpoint(ep)] = struct{}{}
-		}
-	}
+	plan.desiredEndpointSet = c.linkEndpointSet()
 
 	if err := c.discoverLiveApplyEndpoints(ctx, plan); err != nil {
 		return nil, err
@@ -472,6 +479,10 @@ func (c *CLab) addStaleApplyEndpoint(
 	c.addDerivedHostStaleEndpoints(plan, plannedEndpointSet, key)
 }
 
+// addDerivedHostStaleEndpoints plans the removal of the host interfaces a
+// vxlan-stitch link of the stale endpoint key would have. The names are a guess
+// covering interfaces the state file does not record: those of labs deployed by
+// releases without recorded endpoints, and those left by a failed apply.
 func (c *CLab) addDerivedHostStaleEndpoints(
 	plan *applyPlan,
 	plannedEndpointSet map[applyEndpointKey]struct{},
@@ -500,6 +511,10 @@ func (c *CLab) addDerivedHostStaleEndpoints(
 		if _, desired := plan.desiredEndpointSet[hostKey]; desired {
 			continue
 		}
+		// Recorded endpoints are planned from the live interfaces instead.
+		if _, recorded := plan.stateEndpointSet[hostKey]; recorded {
+			continue
+		}
 
 		plannedEndpointSet[hostKey] = struct{}{}
 		plan.staleEndpoints = append(
@@ -513,6 +528,7 @@ func (c *CLab) discoverLiveApplyEndpoints(
 	ctx context.Context,
 	plan *applyPlan,
 ) error {
+	knownEndpointSet := plan.knownEndpointSet()
 	desiredNodes := c.applyEndpointDiscoveryNodes(plan)
 	for _, nodeName := range sortedLinkNodeNames(desiredNodes) {
 		n := desiredNodes[nodeName]
@@ -561,7 +577,7 @@ func (c *CLab) discoverLiveApplyEndpoints(
 			ctx,
 			n,
 			nodeName,
-			c.applyKnownEndpointNames(plan, nodeName),
+			endpointNames(knownEndpointSet, nodeName),
 			plan.legacyEndpointNames(nodeName),
 		)
 		if err != nil {
@@ -574,6 +590,10 @@ func (c *CLab) discoverLiveApplyEndpoints(
 
 		for _, iface := range interfaces {
 			key := applyEndpointKey{node: nodeName, iface: iface.Name}
+			// The host and management namespaces also hold the interfaces of other labs.
+			if _, known := knownEndpointSet[key]; !known && isApplySpecialNode(nodeName) {
+				continue
+			}
 			plan.liveEndpointSet[key] = struct{}{}
 			plan.liveEndpointInfo[key] = iface
 		}
@@ -641,16 +661,19 @@ func (c *CLab) applyParkingLinkNode(nodeName string) (clablinks.Node, bool) {
 	return clablinks.NewParkingNode(node.Config().LongName, parkPath), true
 }
 
-func (c *CLab) applyKnownEndpointNames(
-	plan *applyPlan,
-	nodeName string,
-) map[string]struct{} {
-	if !isApplySpecialNode(nodeName) {
-		return nil
-	}
+// knownEndpointSet returns the endpoints of the current and the previously deployed topology.
+func (p *applyPlan) knownEndpointSet() map[applyEndpointKey]struct{} {
+	known := map[applyEndpointKey]struct{}{}
+	maps.Copy(known, p.desiredEndpointSet)
+	maps.Copy(known, p.stateEndpointSet)
 
+	return known
+}
+
+// endpointNames returns the interface names of the endpoints of nodeName in endpointSet.
+func endpointNames(endpointSet map[applyEndpointKey]struct{}, nodeName string) map[string]struct{} {
 	names := map[string]struct{}{}
-	for key := range plan.desiredEndpointSet {
+	for key := range endpointSet {
 		if key.node == nodeName {
 			names[key.iface] = struct{}{}
 		}
@@ -673,14 +696,19 @@ func (p *applyPlan) legacyEndpointNames(nodeName string) map[string]struct{} {
 		return topologyEndpointNames(p.state.Topology, nodeName)
 	}
 
-	names := map[string]struct{}{}
-	for key := range p.desiredEndpointSet {
-		if key.node == nodeName {
-			names[key.iface] = struct{}{}
+	return endpointNames(p.desiredEndpointSet, nodeName)
+}
+
+// linkEndpointSet returns the runtime endpoints of the topology links.
+func (c *CLab) linkEndpointSet() map[applyEndpointKey]struct{} {
+	endpointSet := map[applyEndpointKey]struct{}{}
+	for _, link := range c.Links {
+		for _, ep := range clablinks.RuntimeEndpoints(link) {
+			endpointSet[endpointKeyFromEndpoint(ep)] = struct{}{}
 		}
 	}
 
-	return names
+	return endpointSet
 }
 
 func (c *CLab) applyEndpointDiscoveryNodes(plan *applyPlan) map[string]clablinks.Node {
@@ -689,7 +717,7 @@ func (c *CLab) applyEndpointDiscoveryNodes(plan *applyPlan) map[string]clablinks
 		nodes[nodeName] = node
 	}
 
-	for _, key := range sortedEndpointKeys(plan.desiredEndpointSet) {
+	for _, key := range sortedEndpointKeys(plan.knownEndpointSet()) {
 		if _, exists := nodes[key.node]; exists {
 			continue
 		}
@@ -978,8 +1006,15 @@ func (p *applyPlan) linkNeedsDeploy(link clablinks.Link) bool {
 }
 
 func (p *applyPlan) linkIntact(link clablinks.Link) bool {
+	if len(p.liveEndpointInfo) == 0 {
+		return true
+	}
+	if !p.vxlanTunnelIntact(link) {
+		return false
+	}
+
 	endpoints := clablinks.RuntimeEndpoints(link)
-	if len(endpoints) != 2 || len(p.liveEndpointInfo) == 0 {
+	if len(endpoints) != 2 {
 		return true
 	}
 
@@ -998,6 +1033,19 @@ func (p *applyPlan) linkIntact(link clablinks.Link) bool {
 		right.PeerIndex != 0 &&
 		left.PeerIndex == right.Index &&
 		right.PeerIndex == left.Index
+}
+
+// vxlanTunnelIntact reports whether the live vxlan interface of a vxlan or
+// vxlan-stitch link has the tunnel parameters the link defines.
+func (p *applyPlan) vxlanTunnelIntact(link clablinks.Link) bool {
+	ep, want := clablinks.VxlanTunnel(link)
+	if ep == nil {
+		return true
+	}
+
+	live, ok := p.liveEndpointInfo[endpointKeyFromEndpoint(ep)]
+
+	return ok && live.Vxlan != nil && live.Vxlan.Equal(want)
 }
 
 // bridgePortChecker is implemented by bridge nodes whose ports do not have the bridge device as
@@ -1100,7 +1148,10 @@ func (c *CLab) deleteApplyEndpoints(
 	refs []applyEndpointRef,
 ) error {
 	for _, ref := range refs {
-		log.FromContext(ctx).Info("Deleting link endpoint", "endpoint", ref.key.String())
+		// Best-effort endpoints are guessed names that mostly do not exist.
+		if !ref.bestEffort {
+			log.FromContext(ctx).Info("Deleting link endpoint", "endpoint", ref.key.String())
+		}
 		if err := clablinks.RemoveOwnedInterface(ctx, ref.node, ref.key.iface); err != nil {
 			if ref.bestEffort && errors.Is(err, clablinks.ErrInterfaceUnowned) {
 				log.FromContext(ctx).Debugf("skipping best-effort endpoint delete: %v", err)
