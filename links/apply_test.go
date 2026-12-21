@@ -289,10 +289,11 @@ func TestOwnedEndpointName(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			gotName, gotOwned := ownedEndpointName(tt.link, host, "host", endpointNames, nil)
+			gotName, gotOwned := newEndpointOwnership(host, "host", endpointNames, nil).
+				endpointName(tt.link)
 			if gotName != tt.wantName || gotOwned != tt.wantOwned {
 				t.Fatalf(
-					"ownedEndpointName() = (%q, %t), want (%q, %t)",
+					"endpointName() = (%q, %t), want (%q, %t)",
 					gotName, gotOwned, tt.wantName, tt.wantOwned,
 				)
 			}

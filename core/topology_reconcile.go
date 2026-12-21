@@ -1048,43 +1048,20 @@ func (p *applyPlan) vxlanTunnelIntact(link clablinks.Link) bool {
 	return ok && live.Vxlan != nil && live.Vxlan.Equal(want)
 }
 
-// bridgePortChecker is implemented by bridge nodes whose ports do not have the bridge device as
+// bridgePortLister is implemented by bridge nodes whose ports do not have the bridge device as
 // their master, such as Open vSwitch bridges: the kernel attaches the ports of all of them to the
-// datapath device.
-type bridgePortChecker interface {
-	HasBridgePort(ifaceName string) (bool, error)
+// datapath device. The ports of such a bridge are listed once per plan.
+type bridgePortLister interface {
+	BridgePorts() ([]string, error)
 }
 
 // bridgeMasterMismatch reports whether the live interface of a bridge endpoint is
 // attached to a bridge other than the one the endpoint resolves to, e.g. after a
 // mgmt-net link moved to another management network. mgmt-net endpoints whose
 // management network bridge is not resolved are not checked.
-func bridgeMasterMismatch(ep clablinks.Endpoint, live clablinks.OwnedInterface) bool {
-	return bridgeMasterMismatchCached(ep, live, nil)
-}
-
-// bridgePortLister is implemented by bridge nodes that list all their ports in one call, so a
-// plan does not look up each port separately.
-type bridgePortLister interface {
-	BridgePorts() ([]string, error)
-}
-
-// bridgeMasterMismatch is the package function using the port sets cached in the plan.
 func (p *applyPlan) bridgeMasterMismatch(
 	ep clablinks.Endpoint,
 	live clablinks.OwnedInterface,
-) bool {
-	if p.bridgePorts == nil {
-		p.bridgePorts = map[string]map[string]struct{}{}
-	}
-
-	return bridgeMasterMismatchCached(ep, live, p.bridgePorts)
-}
-
-func bridgeMasterMismatchCached(
-	ep clablinks.Endpoint,
-	live clablinks.OwnedInterface,
-	cache map[string]map[string]struct{},
 ) bool {
 	node := ep.GetNode()
 	switch node.GetLinkEndpointType() {
@@ -1094,33 +1071,46 @@ func bridgeMasterMismatchCached(
 		if clablinks.IsUnresolvedMgmtBridgeEndpoint(ep) {
 			return false
 		}
-		if lister, ok := node.(bridgePortLister); ok && cache != nil {
-			name := node.GetShortName()
-			set, cached := cache[name]
-			if !cached {
-				ports, err := lister.BridgePorts()
-				if err != nil {
-					// a port that can't be looked up is attached again
-					return true
-				}
-				set = make(map[string]struct{}, len(ports))
-				for _, port := range ports {
-					set[port] = struct{}{}
-				}
-				cache[name] = set
+		if lister, ok := node.(bridgePortLister); ok {
+			ports, err := p.listBridgePorts(node.GetShortName(), lister)
+			if err != nil {
+				// a port that can't be looked up is attached again
+				return true
 			}
-			_, attached := set[live.Name]
+			_, attached := ports[live.Name]
 			return !attached
-		}
-		if checker, ok := node.(bridgePortChecker); ok {
-			// a port that can't be looked up is attached again
-			attached, err := checker.HasBridgePort(live.Name)
-			return err != nil || !attached
 		}
 		return live.MasterName != node.GetShortName()
 	}
 
 	return false
+}
+
+// listBridgePorts returns the ports of the bridge node nodeName, listed once per plan. A failed
+// listing is not cached.
+func (p *applyPlan) listBridgePorts(
+	nodeName string,
+	lister bridgePortLister,
+) (map[string]struct{}, error) {
+	if ports, cached := p.bridgePorts[nodeName]; cached {
+		return ports, nil
+	}
+
+	names, err := lister.BridgePorts()
+	if err != nil {
+		return nil, err
+	}
+
+	ports := make(map[string]struct{}, len(names))
+	for _, name := range names {
+		ports[name] = struct{}{}
+	}
+	if p.bridgePorts == nil {
+		p.bridgePorts = map[string]map[string]struct{}{}
+	}
+	p.bridgePorts[nodeName] = ports
+
+	return ports, nil
 }
 
 func (p *applyPlan) deployNodeNames() []string {

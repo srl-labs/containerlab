@@ -357,10 +357,10 @@ func TestOVSBridgeLifecycle(t *testing.T) {
 	}
 
 	// two labs share a bridge containerlab creates; it is deleted once both released it
-	if err := ensureBridge(ctx, name, "lab1"); err != nil {
+	if _, err := ensureBridge(ctx, name, "lab1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := ensureBridge(ctx, name, "lab2"); err != nil {
+	if _, err := ensureBridge(ctx, name, "lab2"); err != nil {
 		t.Fatal(err)
 	}
 	ids := externalIDs()
@@ -383,7 +383,7 @@ func TestOVSBridgeLifecycle(t *testing.T) {
 	if out, err := ovsVsctl("add-br", name); err != nil {
 		t.Fatalf("add-br: %v (%s)", err, out)
 	}
-	if err := ensureBridge(ctx, name, "lab1"); err != nil {
+	if _, err := ensureBridge(ctx, name, "lab1"); err != nil {
 		t.Fatal(err)
 	}
 	if ids := strings.TrimSpace(externalIDs()); ids != "{}" {
@@ -398,7 +398,7 @@ func TestOVSBridgeLifecycle(t *testing.T) {
 	if out, err := ovsVsctl("--if-exists", "del-br", name); err != nil {
 		t.Fatalf("del-br: %v (%s)", err, out)
 	}
-	if err := ensureBridge(ctx, name, "lab1"); err != nil {
+	if _, err := ensureBridge(ctx, name, "lab1"); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := ovsVsctl("add-port", name, "pint",
@@ -413,23 +413,17 @@ func TestOVSBridgeLifecycle(t *testing.T) {
 	// the port is the port of the bridge it is attached to, and of no other bridge
 	n := &ovs{}
 	n.Cfg = &clabtypes.NodeConfig{ShortName: name}
-	for port, want := range map[string]bool{"pint": true, "no-such-port": false} {
-		got, err := n.HasBridgePort(port)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got != want {
-			t.Fatalf("HasBridgePort(%q) = %v, want %v", port, got, want)
-		}
+	if got, err := n.BridgePorts(); err != nil || !slices.Equal(got, []string{"pint"}) {
+		t.Fatalf("BridgePorts() = %v, %v, want [pint]", got, err)
 	}
 	n.Cfg.ShortName = "br-ovs-other"
-	if got, err := n.HasBridgePort("pint"); err != nil || got {
-		t.Fatalf("HasBridgePort() of another bridge = %v, %v, want false", got, err)
+	if got, err := n.BridgePorts(); err == nil || len(got) > 0 {
+		t.Fatalf("BridgePorts() of a missing bridge = %v, %v, want an error", got, err)
 	}
 
 	// a port the lab deployed stays in the database once its network device is gone: the release
 	// deletes it, and the bridge is still kept for the port that has its device
-	if err := ensureBridge(ctx, name, "lab1"); err != nil {
+	if _, err := ensureBridge(ctx, name, "lab1"); err != nil {
 		t.Fatal(err)
 	}
 	// add-port reports the missing device and still adds the port
@@ -503,8 +497,12 @@ func TestOVSL2Transparency(t *testing.T) {
 					t.Fatalf("add-br: %v (%s)", err, out)
 				}
 			}
-			if err := ensureBridge(ctx, name, "lab1"); err != nil {
+			created, err := ensureBridge(ctx, name, "lab1")
+			if err != nil {
 				t.Fatal(err)
+			}
+			if created != tc.created {
+				t.Fatalf("ensureBridge() created = %v, want %v", created, tc.created)
 			}
 
 			n := &ovs{}
@@ -512,7 +510,7 @@ func TestOVSL2Transparency(t *testing.T) {
 				ShortName:          name,
 				KindSpecificConfig: &KindSpecificConfig{L2Transparency: tc.key},
 			}
-			if err := n.setL2Transparency(ctx); err != nil {
+			if err := n.setL2Transparency(ctx, created); err != nil {
 				t.Fatal(err)
 			}
 

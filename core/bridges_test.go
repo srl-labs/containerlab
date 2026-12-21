@@ -470,10 +470,11 @@ func TestBridgeMasterMismatchChecksBridgesInContainerNamespaces(t *testing.T) {
 	node := &applyFakeBridgeNSLinkNode{applyFakeLinkNode{name: "br01|bp1"}}
 	ep := clablinks.NewEndpointBridge(clablinks.NewEndpointGeneric(node, "c1eth1", nil), false)
 
-	if bridgeMasterMismatch(ep, clablinks.OwnedInterface{MasterName: "br01"}) {
+	plan := newApplyPlan(nil, nil)
+	if plan.bridgeMasterMismatch(ep, clablinks.OwnedInterface{MasterName: "br01"}) {
 		t.Fatal("did not expect a port attached to its bridge to mismatch")
 	}
-	if !bridgeMasterMismatch(ep, clablinks.OwnedInterface{}) {
+	if !plan.bridgeMasterMismatch(ep, clablinks.OwnedInterface{}) {
 		t.Fatal("expected a detached port to mismatch")
 	}
 }
@@ -483,14 +484,20 @@ type applyFakeOVSLinkNode struct {
 	applyFakeLinkNode
 	ports []string
 	err   error
+	calls int
 }
 
 func (*applyFakeOVSLinkNode) GetLinkEndpointType() clablinks.LinkEndpointType {
 	return clablinks.LinkEndpointTypeBridge
 }
 
-func (n *applyFakeOVSLinkNode) HasBridgePort(ifaceName string) (bool, error) {
-	return slices.Contains(n.ports, ifaceName), n.err
+func (n *applyFakeOVSLinkNode) BridgePorts() ([]string, error) {
+	n.calls++
+	if n.err != nil {
+		return nil, n.err
+	}
+
+	return n.ports, nil
 }
 
 // The master of a port of an Open vSwitch bridge is the datapath device of all of these bridges,
@@ -505,15 +512,20 @@ func TestBridgeMasterMismatchAsksTheBridgesThatKnowTheirPorts(t *testing.T) {
 	ep := clablinks.NewEndpointBridge(clablinks.NewEndpointGeneric(node, "p1", nil), false)
 	datapath := "ovs-system"
 
-	if bridgeMasterMismatch(ep, clablinks.OwnedInterface{Name: "p1", MasterName: datapath}) {
+	plan := newApplyPlan(nil, nil)
+	if plan.bridgeMasterMismatch(ep, clablinks.OwnedInterface{Name: "p1", MasterName: datapath}) {
 		t.Fatal("did not expect a port of the bridge to mismatch")
 	}
-	if !bridgeMasterMismatch(ep, clablinks.OwnedInterface{Name: "p2", MasterName: datapath}) {
+	if !plan.bridgeMasterMismatch(ep, clablinks.OwnedInterface{Name: "p2", MasterName: datapath}) {
 		t.Fatal("expected an interface that is no port of the bridge to mismatch")
+	}
+	if node.calls != 1 {
+		t.Fatalf("listed the ports of the bridge %d times, want once per plan", node.calls)
 	}
 
 	node.err = errors.New("no answer")
-	if !bridgeMasterMismatch(ep, clablinks.OwnedInterface{Name: "p1", MasterName: datapath}) {
+	plan = newApplyPlan(nil, nil)
+	if !plan.bridgeMasterMismatch(ep, clablinks.OwnedInterface{Name: "p1", MasterName: datapath}) {
 		t.Fatal("expected a port that can't be looked up to mismatch")
 	}
 }

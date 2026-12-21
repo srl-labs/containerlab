@@ -127,11 +127,12 @@ func (n *ovs) CheckDeploymentConditions(_ context.Context) error {
 
 func (n *ovs) Deploy(ctx context.Context, _ *clabnodes.DeployParams) error {
 	lab := n.Cfg.Labels[clabconstants.Containerlab]
-	if err := ensureBridge(ctx, n.Cfg.ShortName, lab); err != nil {
+	created, err := ensureBridge(ctx, n.Cfg.ShortName, lab)
+	if err != nil {
 		return err
 	}
 
-	if err := n.setL2Transparency(ctx); err != nil {
+	if err := n.setL2Transparency(ctx, created); err != nil {
 		return err
 	}
 
@@ -142,16 +143,12 @@ func (n *ovs) Deploy(ctx context.Context, _ *clabnodes.DeployParams) error {
 // setL2Transparency makes the bridge forward layer 2 control frames when l2-transparency is on.
 // Without the key, that is the case for the bridges containerlab created only: the setting covers
 // the whole bridge and stays on it, so a bridge created outside of containerlab gets it only when
-// the key asks for it.
-func (n *ovs) setL2Transparency(ctx context.Context) error {
+// the key asks for it. created tells whether containerlab created the bridge.
+func (n *ovs) setL2Transparency(ctx context.Context, created bool) error {
 	name := n.Cfg.ShortName
 
 	enabled := n.kindSpecificCfg().L2Transparency
 	if enabled == nil {
-		created, err := ovsBridgeCreatedByContainerlab(name)
-		if err != nil {
-			return err
-		}
 		enabled = &created
 	}
 	if !*enabled {
@@ -171,23 +168,12 @@ func (*ovs) PullImage(_ context.Context) error             { return nil }
 func (*ovs) GetImages(_ context.Context) map[string]string { return map[string]string{} }
 
 func (n *ovs) Delete(ctx context.Context) error {
-	c := goOvs.New(goOvs.Timeout(ovsTimeoutSeconds))
-
-	for _, ep := range n.GetEndpoints() {
-		// Under the hood, this is called with "--if-exists", so it will handle the case where it
-		// doesn't exist for some reason.
-		err := c.VSwitch.DeletePort(n.Cfg.ShortName, ep.GetIfaceName())
-		if err == nil {
-			err = n.removeEndpointPorts(ep.GetIfaceName())
-		}
-		if err != nil {
-			log.FromContext(ctx).Errorf(
-				"Could not remove OVS port %q from bridge %q: %v",
-				ep.GetIfaceName(),
-				n.Config().ShortName,
-				err,
-			)
-		}
+	if err := delPorts(n.Cfg.ShortName, n.endpointPortNames(ctx)); err != nil {
+		log.FromContext(ctx).Errorf(
+			"Could not remove the OVS ports of bridge %q: %v",
+			n.Config().ShortName,
+			err,
+		)
 	}
 
 	// One sweep for ports created before they were tagged. Per-endpoint deletion already
@@ -203,19 +189,9 @@ func (n *ovs) Delete(ctx context.Context) error {
 	return nil
 }
 
-// HasBridgePort reports whether the interface ifaceName is a port of the bridge. The kernel
-// attaches the ports of every Open vSwitch bridge to the datapath device, so the master of the
-// interface does not tell which bridge it belongs to.
-func (n *ovs) HasBridgePort(ifaceName string) (bool, error) {
-	bridge, err := ovsPortBridge(ifaceName)
-	if err != nil {
-		return false, err
-	}
-
-	return bridge == n.Cfg.ShortName, nil
-}
-
-// BridgePorts lists the ports of the bridge in a single call.
+// BridgePorts lists the ports of the bridge in a single call. The kernel attaches the ports of
+// every Open vSwitch bridge to the datapath device, so the master of an interface does not tell
+// which bridge it belongs to.
 func (n *ovs) BridgePorts() ([]string, error) {
 	out, err := ovsVsctl("list-ports", n.Cfg.ShortName)
 	if err != nil {
@@ -342,25 +318,100 @@ func (n *ovs) removeEndpointPorts(endpoint string) error {
 		return nil
 	}
 
-	c := goOvs.New(goOvs.Timeout(ovsTimeoutSeconds))
+	onBridge, err := bridgePortSet(goOvs.New(goOvs.Timeout(ovsTimeoutSeconds)), n.Cfg.ShortName)
+	if err != nil {
+		return err
+	}
 
+	ports, err := n.taggedEndpointPorts(endpoint, onBridge)
+	if err != nil {
+		return err
+	}
+
+	return delPorts(n.Cfg.ShortName, ports)
+}
+
+// taggedEndpointPorts returns this lab's ports in onBridge tagged with the topology interface
+// name endpoint.
+func (n *ovs) taggedEndpointPorts(endpoint string, onBridge map[string]struct{}) ([]string, error) {
 	names, err := ovsInterfaceNames(n.endpointExternalIDs(endpoint)...)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	onBridge, err := bridgePortSet(c, n.Cfg.ShortName)
-	if err != nil {
-		return err
-	}
-
+	var ports []string
 	for _, name := range names {
-		if _, ok := onBridge[name]; !ok {
+		if _, ok := onBridge[name]; ok {
+			ports = append(ports, name)
+		}
+	}
+
+	return ports, nil
+}
+
+// endpointPortNames returns the ports of the bridge that the endpoints of the node use: the port
+// named after the topology interface, and the tagged port with a generated name when the
+// topology interface name is not a valid Linux name, see AddLinkToContainer. A tagged port that
+// can't be looked up is logged and left to the sweep of removeMissingAutoPorts.
+func (n *ovs) endpointPortNames(ctx context.Context) []string {
+	var (
+		ports    []string
+		onBridge map[string]struct{}
+		listErr  error
+	)
+	for _, ep := range n.GetEndpoints() {
+		endpoint := ep.GetIfaceName()
+		if clablinks.IsValidInterfaceName(endpoint) {
+			ports = append(ports, endpoint)
 			continue
 		}
-		if err := c.VSwitch.DeletePort(n.Cfg.ShortName, name); err != nil {
-			return err
+
+		if onBridge == nil && listErr == nil {
+			onBridge, listErr = bridgePortSet(
+				goOvs.New(goOvs.Timeout(ovsTimeoutSeconds)),
+				n.Cfg.ShortName,
+			)
 		}
+		var tagged []string
+		err := listErr
+		if err == nil {
+			tagged, err = n.taggedEndpointPorts(endpoint, onBridge)
+		}
+		if err != nil {
+			log.FromContext(ctx).Errorf(
+				"Could not find the OVS port of %q on bridge %q: %v",
+				endpoint,
+				n.Config().ShortName,
+				err,
+			)
+			continue
+		}
+		ports = append(ports, tagged...)
+	}
+
+	return ports
+}
+
+// delPorts deletes the ports from the bridge in a single transaction. Ports that do not exist
+// are skipped.
+func delPorts(bridge string, ports []string) error {
+	if bridge == "" || len(ports) == 0 {
+		return nil
+	}
+
+	args := make([]string, 0, 5*len(ports))
+	for i, port := range ports {
+		if i > 0 {
+			args = append(args, "--")
+		}
+		args = append(args, "--if-exists", "del-port", bridge, port)
+	}
+
+	if out, err := ovsVsctl(args...); err != nil {
+		return fmt.Errorf(
+			"delete ports %s of OVS bridge %q: %w (%s)",
+			strings.Join(ports, ","), bridge, err, out,
+		)
 	}
 
 	return nil
@@ -391,8 +442,7 @@ func removeMissingAutoPortsFromState(
 	ports map[string]struct{},
 	states map[string]ovsInterfaceState,
 ) error {
-	c := goOvs.New(goOvs.Timeout(ovsTimeoutSeconds))
-
+	var stale []string
 	for _, port := range sortedBridgePorts(ports) {
 		state, exists := states[port]
 		if !clabAutoPort.MatchString(port) || !exists || !state.deviceMissing {
@@ -403,66 +453,59 @@ func removeMissingAutoPortsFromState(
 			port,
 			bridge,
 		)
-		if err := c.VSwitch.DeletePort(bridge, port); err != nil {
-			return err
-		}
+		stale = append(stale, port)
+	}
+
+	if err := delPorts(bridge, stale); err != nil {
+		return err
+	}
+	for _, port := range stale {
 		delete(ports, port)
 	}
 
 	return nil
 }
 
-// ovsPortBridge returns the bridge of the port, which is empty when Open vSwitch has no port of
-// that name.
-func ovsPortBridge(port string) (string, error) {
-	out, err := ovsVsctl("port-to-br", port)
-	if err != nil {
-		if strings.Contains(string(out), "no port named") {
-			return "", nil
-		}
-		return "", fmt.Errorf("find the OVS bridge of port %q: %w (%s)", port, err, out)
-	}
-
-	return strings.TrimSpace(string(out)), nil
-}
-
-// deleteGonePort deletes the port named after a topology interface from the bridge once its
+// deleteGonePorts deletes the ports named after topology interfaces from the bridge once their
 // network device is gone: deleting a veth pair from its other end deletes the device and leaves
 // the port in the database. The kernel is asked for the device, as Open vSwitch reports a deleted
 // device with a delay. A port with a device, and a port of a type that has no device of its name
 // such as a tunnel, is left alone.
-func deleteGonePort(
+func deleteGonePorts(
 	bridge string,
-	port string,
+	recorded []string,
 	ports map[string]struct{},
 	states map[string]ovsInterfaceState,
 ) error {
-	if bridge == "" || port == "" {
-		return nil
-	}
-	if _, exists := ports[port]; !exists {
-		return nil
+	var gone []string
+	for _, port := range recorded {
+		if _, exists := ports[port]; !exists || port == "" {
+			continue
+		}
+
+		if _, err := netlink.LinkByName(port); err == nil {
+			continue
+		} else if !errors.As(err, &netlink.LinkNotFoundError{}) {
+			return fmt.Errorf("look up the network device of OVS port %q: %w", port, err)
+		}
+
+		state, exists := states[port]
+		if !exists {
+			continue
+		}
+		// the type of a port with a network device of its name is system, or not set
+		if state.kind != "" && state.kind != "system" {
+			continue
+		}
+		gone = append(gone, port)
 	}
 
-	if _, err := netlink.LinkByName(port); err == nil {
-		return nil
-	} else if !errors.As(err, &netlink.LinkNotFoundError{}) {
-		return fmt.Errorf("look up the network device of OVS port %q: %w", port, err)
+	if err := delPorts(bridge, gone); err != nil {
+		return err
 	}
-
-	state, exists := states[port]
-	if !exists {
-		return nil
+	for _, port := range gone {
+		delete(ports, port)
 	}
-	// the type of a port with a network device of its name is system, or not set
-	if state.kind != "" && state.kind != "system" {
-		return nil
-	}
-
-	if out, err := ovsVsctl("--if-exists", "del-port", bridge, port); err != nil {
-		return fmt.Errorf("delete port %q of OVS bridge %q: %w (%s)", port, bridge, err, out)
-	}
-	delete(ports, port)
 
 	return nil
 }
@@ -654,16 +697,16 @@ func ovsBridgeCreatedByContainerlab(name string) (bool, error) {
 
 // ensureBridge creates the bridge name when it does not exist and marks it as created by
 // containerlab. It records lab as a user of the bridges containerlab created; a bridge created
-// outside of containerlab is left as it is.
-func ensureBridge(ctx context.Context, name, lab string) error {
-	return clabnodesbridge.WithBridgesLock(func() error {
+// outside of containerlab is left as it is. It reports whether containerlab created the bridge.
+func ensureBridge(ctx context.Context, name, lab string) (created bool, err error) {
+	err = clabnodesbridge.WithBridgesLock(func() error {
 		exists, err := ovsBridgeExists(name)
 		if err != nil {
 			return err
 		}
 
 		if exists {
-			created, err := ovsBridgeCreatedByContainerlab(name)
+			created, err = ovsBridgeCreatedByContainerlab(name)
 			if err != nil || !created {
 				return err
 			}
@@ -677,6 +720,7 @@ func ensureBridge(ctx context.Context, name, lab string) error {
 				return fmt.Errorf("create OVS bridge %q: %w (%s)", name, err, out)
 			}
 			log.FromContext(ctx).Info("Created OVS bridge", "name", name)
+			created = true
 		}
 
 		out, err := ovsVsctl("set", "Bridge", name,
@@ -687,6 +731,8 @@ func ensureBridge(ctx context.Context, name, lab string) error {
 
 		return nil
 	})
+
+	return created, err
 }
 
 // ovsAttachedPorts returns the ports of the bridge name whose network device exists. The port of
@@ -733,10 +779,8 @@ func ReleaseBridge(ctx context.Context, name, lab string, ports []string) error 
 		if err != nil {
 			return err
 		}
-		for _, port := range ports {
-			if err := deleteGonePort(name, port, onBridge, states); err != nil {
-				return err
-			}
+		if err := deleteGonePorts(name, ports, onBridge, states); err != nil {
+			return err
 		}
 		if err := removeMissingAutoPortsFromState(ctx, name, onBridge, states); err != nil {
 			return err
