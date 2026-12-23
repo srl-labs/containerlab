@@ -69,6 +69,29 @@ func TestFilenameForURL(t *testing.T) {
 	}
 }
 
+func TestFilenameForURLContentDisposition(t *testing.T) {
+	tests := map[string]struct {
+		header string
+		want   string
+	}{
+		"with filename":    {header: `attachment; filename="other.cfg"`, want: "other.cfg"},
+		"without filename": {header: "inline", want: "node1.partial.cfg"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Disposition", tt.header)
+			}))
+			defer srv.Close()
+
+			got := FilenameForURL(context.Background(), srv.URL+"/raw/node1.partial.cfg")
+			if got != tt.want {
+				t.Errorf("got: %q, want: %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestFileLines(t *testing.T) {
 	type args struct {
 		path       string
