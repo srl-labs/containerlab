@@ -86,6 +86,7 @@ nav:
       - Network: manual/network.md
       - Packet capture & Wireshark: manual/wireshark.md
       - VM based routers integration: manual/vrnetlab.md
+      - Hosts for VM-based kinds: manual/vm-host.md
       - C9s (Clabernetes):
           - manual/clabernetes/index.md
           - manual/clabernetes/runtime.md
