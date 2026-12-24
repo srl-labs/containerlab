@@ -261,9 +261,7 @@ func writeSnapshotResults(w io.Writer, results []*SnapshotResult, format string)
 		return writeSnapshotResultsJSON(w, results)
 	}
 
-	writeSnapshotResultsTable(w, results)
-
-	return nil
+	return writeSnapshotResultsTable(w, results)
 }
 
 func writeSnapshotResultsJSON(w io.Writer, results []*SnapshotResult) error {
@@ -290,9 +288,8 @@ func writeSnapshotResultsJSON(w io.Writer, results []*SnapshotResult) error {
 	return err
 }
 
-func writeSnapshotResultsTable(w io.Writer, results []*SnapshotResult) {
+func writeSnapshotResultsTable(w io.Writer, results []*SnapshotResult) error {
 	table := tableWriter.NewWriter()
-	table.SetOutputMirror(w)
 	table.SetStyle(tableWriter.StyleRounded)
 	table.Style().Format.Header = text.FormatTitle
 	table.Style().Format.HeaderAlign = text.AlignCenter
@@ -331,7 +328,14 @@ func writeSnapshotResultsTable(w io.Writer, results []*SnapshotResult) {
 		})
 	}
 
-	table.Render()
+	rendered := table.Render()
+	if rendered == "" {
+		return nil
+	}
+
+	_, err := fmt.Fprintln(w, rendered)
+
+	return err
 }
 
 func formatSnapshotDuration(d time.Duration) string {

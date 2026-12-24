@@ -268,6 +268,20 @@ func TestWriteSnapshotResultsJSONAndTable(t *testing.T) {
 			t.Errorf("table output missing %q:\n%s", want, tableOut)
 		}
 	}
+
+	writeErr := errors.New("broken pipe")
+	err := writeSnapshotResults(failingWriter{err: writeErr}, results, clabconstants.FormatTable)
+	if !errors.Is(err, writeErr) {
+		t.Fatalf("writeSnapshotResults(table) error = %v, want %v", err, writeErr)
+	}
+}
+
+type failingWriter struct {
+	err error
+}
+
+func (f failingWriter) Write(_ []byte) (int, error) {
+	return 0, f.err
 }
 
 func TestCopySnapshotAtomically(t *testing.T) {
@@ -625,6 +639,41 @@ func TestRunSnapshotSaveOutcomes(t *testing.T) {
 		gotR1, readErr := os.ReadFile(existingR1)
 		if readErr != nil || string(gotR1) != "previous-r1" {
 			t.Fatalf("expected r1.tar to be preserved, got %q, err=%v", string(gotR1), readErr)
+		}
+	})
+
+	t.Run("table write failure propagates from runSnapshotSave", func(t *testing.T) {
+		t.Parallel()
+
+		rt := &fakeSnapshotRuntime{
+			logContents: "Snapshot saved to /snapshot-output.tar\n",
+		}
+
+		containers := []clabruntime.GenericContainer{
+			{
+				Names:   []string{"clab-lab-r1"},
+				Image:   "vrnetlab/vr-sros:latest",
+				Labels:  map[string]string{clabconstants.NodeName: "r1", clabconstants.NodeKind: "vr-sros"},
+				Runtime: rt,
+			},
+		}
+
+		copyFn := func(_ context.Context, _, dstPath string) error {
+			return os.WriteFile(dstPath, []byte("snapshot-data"), snapshotFileMode)
+		}
+
+		writeErr := errors.New("stdout write failed")
+		err := runSnapshotSave(
+			context.Background(),
+			failingWriter{err: writeErr},
+			containers,
+			t.TempDir(),
+			clabconstants.FormatTable,
+			time.Second,
+			copyFn,
+		)
+		if !errors.Is(err, writeErr) {
+			t.Fatalf("runSnapshotSave(table) error = %v, want %v", err, writeErr)
 		}
 	})
 
