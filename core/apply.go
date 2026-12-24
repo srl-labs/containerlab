@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"slices"
 
 	clablinks "github.com/srl-labs/containerlab/links"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
@@ -56,6 +57,10 @@ func applyResultFromPlan(plan *applyPlan) *ApplyResult {
 
 	result.AddedNodes = sortedStringSet(plan.addedNodeSet)
 	result.DeletedNodes = sortedStringSet(plan.deletedNodeSet)
+	for nodeName := range plan.removedBridges {
+		result.DeletedNodes = append(result.DeletedNodes, nodeName)
+	}
+	slices.Sort(result.DeletedNodes)
 	result.RecreatedNodes = sortedStringSet(plan.recreatedNodeSet)
 	result.StartedNodes = sortedStringSet(plan.startNodeSet)
 	result.AddedLinks = applyLinkNames(plan.addedLinks)
@@ -245,6 +250,11 @@ func (c *CLab) apply(
 	if err := c.removeApplyLinkEndpoints(ctx, plan.addedLinks); err != nil {
 		return nil, err
 	}
+
+	// the ports of removed bridges are gone with their stale endpoints, deleted nodes and the
+	// links moved to other nodes; a failure to clean up a bridge that left the topology leaves
+	// the lab as it is, as it does for destroy
+	c.releaseRemovedBridges(ctx, plan)
 
 	if err := c.deployLinks(ctx, plan.addedLinks, deployNodeNames); err != nil {
 		return nil, err

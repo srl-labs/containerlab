@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../../schemas/clab.schema.json
+# Copyright 2026 Nokia
+# Licensed under the BSD 3-Clause License.
+# SPDX-License-Identifier: BSD-3-Clause
+
+# Lab B of the labs sharing the host bridge br-36-shared.
+#
+# Template parameters (given via --vars):
+#   .extraPort - add a second port of b1 to the bridge
+#   .takeOver  - add a port with the name of the port of lab A
+
+name: bridge-shared-b
+
+topology:
+  nodes:
+    b1:
+      kind: linux
+      image: alpine:3
+      exec:
+        - ip address add 192.168.36.2/24 dev eth1
+    br-36-shared:
+      kind: bridge
+
+  links:
+    - endpoints: ["b1:eth1", "br-36-shared:b1-eth1"]
+{{- if .extraPort }}
+    - endpoints: ["b1:eth2", "br-36-shared:b1-eth2"]
+{{- end }}
+{{- if .takeOver }}
+    - endpoints: ["b1:eth3", "br-36-shared:a1-eth1"]
+{{- end }}

@@ -157,6 +157,14 @@ func (e *EndpointGeneric) Remove(ctx context.Context) error {
 		case err != nil:
 			return err
 		}
+		if ownedByAnotherLab(brSideEp, e.GetNode(), e.GetIfaceName()) {
+			log.FromContext(ctx).Debugf(
+				"Keeping interface %q on node %q, it is owned by another lab",
+				e.GetIfaceName(),
+				e.GetNode().GetShortName(),
+			)
+			return nil
+		}
 		log.FromContext(ctx).Debugf(
 			"Removing interface %q from namespace %q",
 			e.GetIfaceName(),

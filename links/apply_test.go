@@ -214,7 +214,7 @@ func TestIsOwnedByMgmtNetNode(t *testing.T) {
 				},
 			}
 
-			got := isOwnedBy(link, node, ownershipName(node), "srl1_e1-1")
+			got := isOwnedBy(link, node, ownershipName(node), "srl1_e1-1", false)
 			if got != tt.want {
 				t.Fatalf("got %t, want %t", got, tt.want)
 			}
@@ -232,10 +232,10 @@ func TestIsOwnedByIgnoresLegacyNameForRegularNodes(t *testing.T) {
 		},
 	}
 
-	if isOwnedBy(link, newFakeNode("n1"), mgmtNetOwnerName, "eth1") {
+	if isOwnedBy(link, newFakeNode("n1"), mgmtNetOwnerName, "eth1", false) {
 		t.Fatal("did not expect a regular node marker to satisfy the mgmt-net owner")
 	}
-	if !isOwnedBy(link, newFakeNode("n1"), "n1", "eth1") {
+	if !isOwnedBy(link, newFakeNode("n1"), "n1", "eth1", false) {
 		t.Fatal("expected the node marker to satisfy its own owner")
 	}
 }
@@ -289,10 +289,11 @@ func TestOwnedEndpointName(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			gotName, gotOwned := ownedEndpointName(tt.link, host, "host", endpointNames)
+			gotName, gotOwned := newEndpointOwnership(host, "host", endpointNames, nil).
+				endpointName(tt.link)
 			if gotName != tt.wantName || gotOwned != tt.wantOwned {
 				t.Fatalf(
-					"ownedEndpointName() = (%q, %t), want (%q, %t)",
+					"endpointName() = (%q, %t), want (%q, %t)",
 					gotName, gotOwned, tt.wantName, tt.wantOwned,
 				)
 			}

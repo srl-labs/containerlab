@@ -127,10 +127,12 @@ Only a subset of topology changes can be reconciled:
   `vxlan-stitch`, `dummy`, and `bridge`
 - distributed nodes, such as SR-SIM with components, are supported for node and link add/delete
 - root-namespace-based and `ext-container` nodes can participate in link reconciliation; deploy
-  does not create or delete their underlying resource
+  does not create or delete their underlying resource, except for
+  [Linux bridges](../manual/kinds/bridge.md#bridge-lifecycle)
 - configuration drift that would require recreating an externally managed node is rejected
 - nodes with `auto-remove` enabled are not supported
-- `network-mode: container:<...>` users/providers are not supported
+- `network-mode: container:<...>` users/providers are not supported, except for
+  [bridge nodes in a container namespace](../manual/kinds/bridge.md#bridges-in-container-namespace)
 - existing node definition reconciliation is limited to fields captured in the state file
 - a changed VNI, remote, destination port or source port of a `vxlan` or `vxlan-stitch` link is
   applied by recreating that link
@@ -144,6 +146,9 @@ reconciliation. Older labs without this state file can still reconcile supported
 but existing node definition changes are not inferred until a state file has been written. Older
 or manually created interfaces without containerlab's ownership marker are left untouched. If
 such an interface blocks a requested link change, deployment fails instead of deleting it.
+The marker of an interface in the host namespace, such as a port of a host bridge, includes the
+lab name, so a lab only reconciles its own ports on a bridge it shares with other labs. Ports that
+earlier releases created are recognized by the lab whose state file records them.
 The state file also records the interfaces of every deployed link, including the host-side
 interfaces of `vxlan-stitch` links, and reconciliation removes the recorded interfaces of links
 that left the topology. Host-side `vxlan-stitch` interfaces the state file does not record, such

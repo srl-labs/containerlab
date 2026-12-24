@@ -28,8 +28,7 @@ Sidecar is created only for the node on the tailscale network
     Should Not Contain    ${containers.splitlines()}    clab-mgmt11k-a-ts
 
 Sidecar joins the tailscale network and forwards to its parent
-    ${sidecar} =    Node Address    clab-mgmt11k-b-ts    clab-mgmt11k-ts
-    Address Should Be In Pool    ${sidecar}    198.18.114.0/24
+    Wait Until Keyword Succeeds    30s    1s    Sidecar Address Should Be In Pool
     ${parent} =    Node Address    clab-mgmt11k-b    clab-mgmt11k-ts
     ${env} =    Command Should Succeed
     ...    docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' clab-mgmt11k-b-ts
@@ -73,6 +72,12 @@ Destroy removes the proxy and networks
 *** Keywords ***
 Setup
     Skip If    '${runtime}' != 'docker'    Multiple management networks require Docker.
+
+Sidecar Address Should Be In Pool
+    [Documentation]    The placeholder auth key makes the sidecar restart in a loop, and it has
+    ...                no address on the network while it restarts.
+    ${sidecar} =    Node Address    clab-mgmt11k-b-ts    clab-mgmt11k-ts
+    Address Should Be In Pool    ${sidecar}    198.18.114.0/24
 
 Cleanup
     Run Keyword And Ignore Error

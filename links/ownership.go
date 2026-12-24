@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/charmbracelet/log"
@@ -34,19 +35,23 @@ func DiscoverOwnedInterfaces(
 	node Node,
 	endpointNames map[string]struct{},
 ) ([]OwnedInterface, error) {
-	return DiscoverOwnedInterfacesFor(ctx, node, ownershipName(node), endpointNames)
+	return DiscoverOwnedInterfacesFor(ctx, node, ownershipName(node), endpointNames, nil)
 }
 
 // DiscoverOwnedInterfacesFor discovers interfaces in node's namespace that
 // carry ownership markers for ownerName. Parking nodes use this when the
-// namespace and logical node differ.
+// namespace and logical node differ. Interfaces in legacyIfaceNames may carry
+// the marker that releases before lab-scoped markers gave interfaces of nodes
+// in a shared namespace.
 func DiscoverOwnedInterfacesFor(
 	ctx context.Context,
 	node Node,
 	ownerName string,
 	endpointNames map[string]struct{},
+	legacyIfaceNames map[string]struct{},
 ) ([]OwnedInterface, error) {
 	var interfaces []OwnedInterface
+	ownership := newEndpointOwnership(node, ownerName, endpointNames, legacyIfaceNames)
 
 	err := node.ExecFunction(ctx, func(_ ns.NetNS) error {
 		links, err := netlink.LinkList()
@@ -58,7 +63,7 @@ func DiscoverOwnedInterfacesFor(
 			if link.Attrs().Name == "lo" || link.Attrs().Name == "eth0" {
 				continue
 			}
-			name, owned := ownedEndpointName(link, node, ownerName, endpointNames)
+			name, owned := ownership.endpointName(link)
 			if !owned {
 				continue
 			}
@@ -133,17 +138,19 @@ func DiscoverOwnedInterfaceNames(
 // ValidateOwnedInterface returns an error when an existing interface is not
 // owned by the requested logical endpoint. Missing interfaces are valid.
 func ValidateOwnedInterface(ctx context.Context, node Node, ifaceName string) error {
-	return ValidateOwnedInterfaceFor(ctx, node, ownershipName(node), ifaceName)
+	return ValidateOwnedInterfaceFor(ctx, node, ownershipName(node), ifaceName, false)
 }
 
 // ValidateOwnedInterfaceFor validates an interface in node's namespace against
 // a possibly different logical owner. Parking nodes use this when the
-// interface remains owned by the original node.
+// interface remains owned by the original node. allowLegacy accepts the
+// marker of releases before lab-scoped markers on nodes in a shared namespace.
 func ValidateOwnedInterfaceFor(
 	ctx context.Context,
 	node Node,
 	ownerName string,
 	ifaceName string,
+	allowLegacy bool,
 ) error {
 	return node.ExecFunction(ctx, func(_ ns.NetNS) error {
 		link, err := netlink.LinkByName(ifaceName)
@@ -153,8 +160,15 @@ func ValidateOwnedInterfaceFor(
 		if err != nil {
 			return err
 		}
-		if isOwnedBy(link, node, ownerName, ifaceName) {
+		if isOwnedBy(link, node, ownerName, ifaceName, allowLegacy) {
 			return nil
+		}
+		if hasOwnershipAltName(link) && ownershipKey(node, ownerName) != ownerName {
+			return fmt.Errorf(
+				"interface %q on node %q is owned by another lab",
+				ifaceName,
+				node.GetShortName(),
+			)
 		}
 		return fmt.Errorf(
 			"interface %q on node %q exists but is not containerlab-owned",
@@ -177,7 +191,7 @@ func RemoveOwnedInterface(ctx context.Context, node Node, ifaceName string) erro
 		if err != nil {
 			return err
 		}
-		if !isOwnedBy(link, node, ownershipName(node), ifaceName) {
+		if !isOwnedBy(link, node, ownershipName(node), ifaceName, true) {
 			return fmt.Errorf(
 				"%w: interface %q on node %q",
 				ErrInterfaceUnowned,
@@ -225,25 +239,67 @@ func removeBridgePort(ctx context.Context, node Node, ifaceName string) error {
 	return nil
 }
 
-// ownedEndpointName returns the name of the endpoint of ownerName that link is
-// deployed for: its kernel name, or else the one of endpointNames whose
-// ownership marker it carries.
-func ownedEndpointName(
-	link netlink.Link,
+// ownedByAnotherLab reports whether link, an interface of a node in a shared
+// namespace, carries an ownership marker other than the one this lab's node
+// gives it.
+func ownedByAnotherLab(link netlink.Link, node Node, ifaceName string) bool {
+	ownerName := ownershipName(node)
+	return ownershipKey(node, ownerName) != ownerName &&
+		hasOwnershipAltName(link) &&
+		!isOwnedBy(link, node, ownerName, ifaceName, true)
+}
+
+// endpointOwnership matches interfaces to the endpoints of an owner. The markers of the endpoints
+// are hashed once, so that matching an interface takes a lookup per altname rather than a hash per
+// endpoint.
+type endpointOwnership struct {
+	node      Node
+	ownerName string
+	legacy    map[string]struct{}
+	// markers maps the ownership markers of the endpoints to the endpoint names.
+	markers map[string]string
+}
+
+// newEndpointOwnership returns the matcher of the interfaces of ownerName on node, for the
+// endpoints in endpointNames. Endpoints in legacyIfaceNames may carry the marker without the lab
+// name that earlier releases gave them.
+func newEndpointOwnership(
 	node Node,
 	ownerName string,
 	endpointNames map[string]struct{},
-) (string, bool) {
-	if name := link.Attrs().Name; isOwnedBy(link, node, ownerName, name) {
-		return name, true
+	legacyIfaceNames map[string]struct{},
+) *endpointOwnership {
+	o := &endpointOwnership{
+		node:      node,
+		ownerName: ownerName,
+		legacy:    legacyIfaceNames,
+		markers:   make(map[string]string, len(endpointNames)),
 	}
+	for name := range endpointNames {
+		_, legacy := legacyIfaceNames[name]
+		for _, marker := range ownershipMarkers(node, ownerName, name, legacy) {
+			o.markers[marker] = name
+		}
+	}
+
+	return o
+}
+
+// endpointName returns the name of the endpoint that link is deployed for: its kernel name, or
+// else the endpoint whose ownership marker it carries.
+func (o *endpointOwnership) endpointName(link netlink.Link) (string, bool) {
 	if !hasOwnershipAltName(link) {
 		return "", false
 	}
 
-	for name := range endpointNames {
-		if isOwnedBy(link, node, ownerName, name) {
-			return name, true
+	name := link.Attrs().Name
+	if _, legacy := o.legacy[name]; isOwnedBy(link, o.node, o.ownerName, name, legacy) {
+		return name, true
+	}
+
+	for _, altName := range link.Attrs().AltNames {
+		if endpoint, ok := o.markers[altName]; ok {
+			return endpoint, true
 		}
 	}
 
@@ -253,15 +309,41 @@ func ownedEndpointName(
 // isOwnedBy reports whether link carries the ownership marker of the logical
 // endpoint ownerName:ifaceName. Interfaces of mgmt-net links deployed by earlier
 // releases carry a marker for the bridge name of the mgmt-net link node instead
-// of the stable mgmt-net owner name, and are accepted as well.
-func isOwnedBy(link netlink.Link, node Node, ownerName, ifaceName string) bool {
-	if HasOwnershipAltNameFor(link, ownerName, ifaceName) {
-		return true
+// of the stable mgmt-net owner name, and are accepted as well. With allowLegacy,
+// interfaces of nodes in a shared namespace may carry the marker without the
+// lab name that earlier releases gave them.
+func isOwnedBy(link netlink.Link, node Node, ownerName, ifaceName string, allowLegacy bool) bool {
+	if link == nil {
+		return false
 	}
 
-	if _, ok := node.(*mgmtBridgeLinkNode); ok && ownerName == mgmtNetOwnerName {
-		return HasOwnershipAltNameFor(link, node.GetShortName(), ifaceName)
+	for _, marker := range ownershipMarkers(node, ownerName, ifaceName, allowLegacy) {
+		if slices.Contains(link.Attrs().AltNames, marker) {
+			return true
+		}
 	}
 
 	return false
+}
+
+// ownershipMarkers returns the ownership markers that isOwnedBy accepts for the logical endpoint
+// ownerName:ifaceName.
+func ownershipMarkers(node Node, ownerName, ifaceName string, allowLegacy bool) []string {
+	if ownerName == "" || ifaceName == "" {
+		return nil
+	}
+
+	key := ownershipKey(node, ownerName)
+	markers := []string{ownershipAltNameFor(key, ifaceName)}
+
+	if allowLegacy && key != ownerName {
+		markers = append(markers, ownershipAltNameFor(ownerName, ifaceName))
+	}
+
+	if _, ok := node.(*mgmtBridgeLinkNode); ok && ownerName == mgmtNetOwnerName &&
+		node.GetShortName() != "" {
+		markers = append(markers, ownershipAltNameFor(node.GetShortName(), ifaceName))
+	}
+
+	return markers
 }
