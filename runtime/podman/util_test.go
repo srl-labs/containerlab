@@ -329,6 +329,73 @@ func TestNetworkAddressesFiltersPoolsBeforeInspect(t *testing.T) {
 	}
 }
 
+func TestDeleteNetRemovesOnlyContainerlabNetworks(t *testing.T) {
+	for name, tc := range map[string]struct {
+		inspect     map[string]any // nil answers that the network does not exist
+		wantRemoved bool
+	}{
+		"created by containerlab": {
+			inspect:     map[string]any{"name": "clab", "labels": map[string]string{"containerlab": ""}},
+			wantRemoved: true,
+		},
+		"created by the user": {inspect: map[string]any{"name": "clab"}},
+		"missing":             {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			removed := false
+			srv := httptest.NewServer(
+				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					path := r.URL.Path
+					if strings.HasSuffix(path, "/_ping") {
+						w.Header().Set("Libpod-API-Version", "6.1.0")
+						w.WriteHeader(http.StatusOK)
+						return
+					}
+					if i := strings.Index(path, "/libpod/"); i >= 0 {
+						path = path[i+len("/libpod"):]
+					}
+					w.Header().Set("Content-Type", "application/json")
+					switch {
+					case r.Method == http.MethodGet && path == "/networks/clab/json" && tc.inspect == nil:
+						w.WriteHeader(http.StatusNotFound)
+						json.NewEncoder(w).Encode(map[string]any{
+							"cause":    "network not found",
+							"message":  "unable to find network with name or ID clab: network not found",
+							"response": http.StatusNotFound,
+						})
+					case r.Method == http.MethodGet && path == "/networks/clab/json":
+						json.NewEncoder(w).Encode(tc.inspect)
+					case r.Method == http.MethodDelete && path == "/networks/clab":
+						removed = true
+						json.NewEncoder(w).Encode([]any{map[string]any{"Name": "clab"}})
+					default:
+						t.Errorf("unexpected request %s %s", r.Method, path)
+						http.NotFound(w, r)
+					}
+				}),
+			)
+			defer srv.Close()
+			ctx, err := bindings.NewConnection(
+				context.Background(),
+				strings.Replace(srv.URL, "http://", "tcp://", 1),
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := &PodmanRuntime{
+				config: &clabruntime.RuntimeConfig{Timeout: time.Second},
+				mgmt:   &types.MgmtNet{Network: "clab"},
+			}
+			if err := r.DeleteNet(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if removed != tc.wantRemoved {
+				t.Fatalf("removed = %v; want %v", removed, tc.wantRemoved)
+			}
+		})
+	}
+}
+
 func TestNetOptsLeaseRanges(t *testing.T) {
 	r := &PodmanRuntime{mgmt: &types.MgmtNet{
 		Network:    "clab",
