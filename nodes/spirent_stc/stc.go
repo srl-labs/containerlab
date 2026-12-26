@@ -25,7 +25,7 @@ var (
 
 const (
 	generateable     = true
-	generateIfFormat = "eth%d"
+	generateIfFormat = "port%d"
 )
 
 const (

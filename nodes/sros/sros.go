@@ -49,7 +49,7 @@ const (
 	tcpDialTimeout = time.Second * 1
 
 	generateable     = true
-	generateIfFormat = "%d/%d/%d"
+	generateIfFormat = "1/1/c%d/1"
 
 	slotAName = "A"
 	slotBName = "B"

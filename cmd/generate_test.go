@@ -8,6 +8,9 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	clabcore "github.com/srl-labs/containerlab/core"
+	clabnodes "github.com/srl-labs/containerlab/nodes"
+	"gopkg.in/yaml.v2"
 )
 
 type flagInput struct {
@@ -204,6 +207,60 @@ func TestParseNodes(t *testing.T) {
 
 			if err != set.out.err {
 				t.Errorf("failed at '%s', expected error %+v, got %+v", name, set.out.err, err)
+			}
+		})
+	}
+}
+
+func TestGenerateTopologyConfigInterfaceNames(t *testing.T) {
+	origNodePrefix := nodePrefix
+	nodePrefix = defaultNodePrefix
+	t.Cleanup(func() { nodePrefix = origNodePrefix })
+
+	clab := &clabcore.CLab{Reg: clabnodes.NewNodeRegistry()}
+	clab.RegisterNodes()
+
+	tests := map[string][][]string{
+		"nokia_srsim": {
+			{"node1-1:1/1/c1/1", "node2-1:1/1/c1/1"},
+			{"node1-2:1/1/c1/1", "node2-1:1/1/c2/1"},
+		},
+		"cisco_xrd": {
+			{"node1-1:Gi0-0-0-1", "node2-1:Gi0-0-0-1"},
+			{"node1-2:Gi0-0-0-1", "node2-1:Gi0-0-0-2"},
+		},
+		"spirent_stc": {
+			{"node1-1:port1", "node2-1:port1"},
+			{"node1-2:port1", "node2-1:port2"},
+		},
+	}
+
+	for kind, want := range tests {
+		t.Run(kind, func(t *testing.T) {
+			b, err := generateTopologyConfig("test", "", "", "", nil, nil, clab.Reg,
+				nodesDef{numNodes: 2, kind: kind}, nodesDef{numNodes: 1, kind: kind})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var topo struct {
+				Topology struct {
+					Links []struct {
+						Endpoints []string `yaml:"endpoints"`
+					} `yaml:"links"`
+				} `yaml:"topology"`
+			}
+			if err := yaml.Unmarshal(b, &topo); err != nil {
+				t.Fatal(err)
+			}
+
+			var got [][]string
+			for _, l := range topo.Topology.Links {
+				got = append(got, l.Endpoints)
+			}
+
+			if d := cmp.Diff(want, got); d != "" {
+				t.Errorf("unexpected link endpoints (-want +got):\n%s", d)
 			}
 		})
 	}
