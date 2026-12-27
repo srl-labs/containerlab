@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -623,7 +624,18 @@ func (r *PodmanRuntime) DeleteContainer(ctx context.Context, contName string) er
 		contName,
 		&containers.RemoveOptions{Force: &force, Depend: &depend},
 	)
+	// The netns symlink created on start goes away with the container, also when the container
+	// was already gone. A container that could not be removed keeps it.
+	if err == nil || isNotFound(err) {
+		_ = utils.DeleteNetnsSymlink(ctx, contName)
+	}
 	return err
+}
+
+// isNotFound reports whether the podman API answered that the requested object does not exist.
+func isNotFound(err error) bool {
+	code, codeErr := bindings.CheckResponseCode(err)
+	return codeErr == nil && code == http.StatusNotFound
 }
 
 // Config returns the runtime configuration options.

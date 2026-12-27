@@ -10,7 +10,7 @@ topology:
     nokia_srlinux:
       image: ghcr.io/nokia/srlinux:23.3.3
     linux:
-      image: ghcr.io/hellt/network-multitool
+      image: ghcr.io/srl-labs/network-multitool
   nodes:
     leaf1:
       kind: nokia_srlinux

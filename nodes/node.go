@@ -170,6 +170,12 @@ type ReconcileResult struct {
 	Deleted   []string
 }
 
+// LinkIPReconciler is optionally implemented by node kinds that can apply and reconcile
+// declarative link IP addresses live without recreating the node.
+type LinkIPReconciler interface {
+	ReconcileLinkIPs(ctx context.Context, prev map[string]clablinks.EndpointIPs) error
+}
+
 // Node is an interface that defines the behavior of a node.
 type Node interface {
 	Init(*clabtypes.NodeConfig, ...NodeOption) error

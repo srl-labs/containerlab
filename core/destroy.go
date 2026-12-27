@@ -97,6 +97,7 @@ func (c *CLab) Destroy(ctx context.Context, options ...DestroyOption) (err error
 		// file behind; clear its topology baseline so the next deploy runs
 		// fresh instead of reconciling a lab that no longer exists.
 		if !opts.all && len(opts.nodeFilter) == 0 && c.TopoPaths.TopologyFileIsSet() {
+			c.releaseHostBridges(ctx)
 			if err := c.clearDeployedTopology(); err != nil {
 				log.FromContext(ctx).
 					Warnf("failed to clear deployed topology from state file: %v", err)
@@ -177,6 +178,10 @@ func (c *CLab) makeCopyForDestroy(
 	// the copy must expand the topology with the same env vars as the deployment did
 	if c.topologyEnv != nil {
 		newOpts = append(newOpts, WithTopologyEnv(c.topologyEnv))
+	}
+
+	if c.topologyFileEnv != nil {
+		newOpts = append(newOpts, WithTopologyFileEnv(c.topologyFileEnv))
 	}
 
 	// Try to load topology file if it exists, otherwise use lab name only.
@@ -475,6 +480,7 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 		if len(c.Nodes) > 0 && len(c.Links) > 0 {
 			c.deleteSpecialLinkNodes(ctx)
 		}
+		c.releaseHostBridges(ctx)
 		return nil
 	}
 
@@ -504,7 +510,11 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 		c.deleteContainersDirect(ctx, containers)
 	}
 
+	// the tool containers carry the lab label, so they go before the bridges are released
 	c.deleteToolContainers(ctx)
+
+	// the ports of the host bridges that are not gone with the nodes are deleted by the release
+	c.releaseHostBridges(ctx)
 
 	log.FromContext(ctx).Info("Removing host entries", "path", "/etc/hosts")
 
@@ -636,7 +646,7 @@ func (c *CLab) deleteApplyNodes(ctx context.Context, plan *applyPlan) error {
 		if runtimeNode == nil {
 			return fmt.Errorf("runtime node %q not found", nodeName)
 		}
-		if runtimeNode.external || runtimeNode.rootNamespaceBased {
+		if runtimeNode.external || runtimeNode.rootNamespaceBased || runtimeNode.namespaced {
 			continue
 		}
 		if len(runtimeNode.containers) > 0 &&
@@ -657,7 +667,7 @@ func (c *CLab) deleteApplyNodes(ctx context.Context, plan *applyPlan) error {
 
 	for _, nodeName := range nodeNames {
 		runtimeNode := plan.currentNodes[nodeName]
-		if runtimeNode.external || runtimeNode.rootNamespaceBased {
+		if runtimeNode.external || runtimeNode.rootNamespaceBased || runtimeNode.namespaced {
 			continue
 		}
 
@@ -680,8 +690,6 @@ func (c *CLab) deleteApplyNodes(ctx context.Context, plan *applyPlan) error {
 			if err := runtime.DeleteContainer(ctx, ctr.Names[0]); err != nil {
 				return fmt.Errorf("failed deleting node %q: %w", nodeName, err)
 			}
-
-			_ = clabutils.DeleteNetnsSymlink(ctx, ctr.Names[0])
 		}
 	}
 
@@ -724,6 +732,17 @@ func (*CLab) preDestroyNodes(ctx context.Context, nodes []clabnodes.Node, worker
 }
 
 func (c *CLab) deleteNodes(ctx context.Context, workers uint) {
+	deleteNodesConcurrently(ctx, c.Nodes, workers)
+
+	// Host and mgmt-br links must be removed only after node workers finish.
+	// vxlan-stitch teardown deletes veth pairs from containers concurrently with
+	// host-namespace VXLAN interfaces; running both at once races netlink deletes.
+	c.deleteSpecialLinkNodes(ctx)
+}
+
+// deleteNodesConcurrently deletes the nodes with the given number of workers. It returns
+// once every worker has stopped, also when the context is done before all nodes are deleted.
+func deleteNodesConcurrently(ctx context.Context, nodes map[string]clabnodes.Node, workers uint) {
 	wg := new(sync.WaitGroup)
 
 	concurrentChan := make(chan clabnodes.Node)
@@ -760,20 +779,19 @@ func (c *CLab) deleteNodes(ctx context.Context, workers uint) {
 		go workerFunc(i, concurrentChan, wg)
 	}
 
-	// send nodes to workers
-	for _, n := range c.Nodes {
-		concurrentChan <- n
+	// send nodes to workers. The workers stop once the context is done, so the send has
+	// to stop as well, or it would block forever on the unbuffered channel.
+	for _, n := range nodes {
+		select {
+		case concurrentChan <- n:
+		case <-ctx.Done():
+		}
 	}
 
 	// close channel to terminate the workers
 	close(concurrentChan)
 
 	wg.Wait()
-
-	// Host and mgmt-br links must be removed only after node workers finish.
-	// vxlan-stitch teardown deletes veth pairs from containers concurrently with
-	// host-namespace VXLAN interfaces; running both at once races netlink deletes.
-	c.deleteSpecialLinkNodes(ctx)
 }
 
 func (c *CLab) deleteSpecialLinkNodes(ctx context.Context) {

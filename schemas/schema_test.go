@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -104,6 +105,39 @@ func TestNetemDurationPattern(t *testing.T) {
 				t.Errorf("the schema accepts %q, but the topology doesn't: %v", tc.duration, err)
 			}
 		})
+	}
+}
+
+// A kind-specific key is rejected for every kind that does not support it, as the runtime does.
+func TestL2TransparencyIsRejectedForOtherKinds(t *testing.T) {
+	b, err := os.ReadFile("clab.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct {
+		Definitions map[string]struct {
+			Not struct {
+				AnyOf []struct {
+					Required []string
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal(b, &schema); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, def := range schema.Definitions {
+		if !strings.HasPrefix(name, "kind-specific-config-") {
+			continue
+		}
+		denied := false
+		for _, rule := range def.Not.AnyOf {
+			denied = denied || slices.Contains(rule.Required, "l2-transparency")
+		}
+		if want := name != "kind-specific-config-bridge"; denied != want {
+			t.Errorf("%s denies l2-transparency = %v, want %v", name, denied, want)
+		}
 	}
 }
 

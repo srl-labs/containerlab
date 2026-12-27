@@ -7,6 +7,7 @@ package core
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"io"
@@ -56,9 +57,26 @@ type Link struct {
 	TargetEndpoint string `json:"target_endpoint,omitempty"`
 }
 
+// annotationsFileSuffix is appended to the name of a topology file to get the name of the file
+// the containerlab apps save the layout of that topology in.
+const annotationsFileSuffix = ".annotations.json"
+
+// TopoData is the data the graph HTML template is rendered with.
 type TopoData struct {
+	// Name is the lab name.
 	Name string
+	// Data is the JSON encoded GraphTopo.
 	Data template.JS
+	// Topology is the topology definition as containerlab rendered it.
+	Topology string
+	// Annotations is the content of the annotations file found next to the topology file,
+	// empty when there is none.
+	Annotations string
+	// Filename is the file name the topology definition is offered for download with.
+	Filename string
+	// StateURL is the URL the state of the deployed lab is served under, empty when the graph is
+	// drawn from the topology file alone.
+	StateURL string
 }
 
 // noListFs embeds the http.Dir to override the Open method of a filesystem to prevent listing of
@@ -331,35 +349,78 @@ func (c *CLab) GenerateMermaidGraph(direction string) error {
 	return nil
 }
 
-//go:embed graph_templates/nextui/nextui.html
+// RenderedTopology returns the topology definition with its template executed and the
+// environment variables expanded.
+func (c *CLab) RenderedTopology() string {
+	return string(c.renderedTopology)
+}
+
+// TopologyAnnotations returns the content of the annotations file the containerlab apps save
+// next to the topology file, or an empty string when there is no usable one.
+func (c *CLab) TopologyAnnotations() string {
+	annotationsFile := c.TopoPaths.TopologyFilenameAbsPath() + annotationsFileSuffix
+
+	b, err := os.ReadFile(annotationsFile)
+	if err != nil {
+		log.Debugf("not using topology annotations: %v", err)
+
+		return ""
+	}
+
+	if !json.Valid(b) {
+		log.Warnf("Ignoring topology annotations in %s: not a valid JSON document", annotationsFile)
+
+		return ""
+	}
+
+	return string(b)
+}
+
+// GraphFilename returns the file name the rendered topology is offered for download with.
+func (c *CLab) GraphFilename() string {
+	// a rendered topology template is not a template anymore
+	if c.TopoPaths.TopologyFileExt() == ".gotmpl" {
+		return c.TopoPaths.TopologyFilenameWithoutExt() + ".yml"
+	}
+
+	return c.TopoPaths.TopologyFilenameBase()
+}
+
+//go:embed graph_templates/viewer/index.html
 var defaultTemplate string
 
-//go:embed graph_templates/nextui/static
+//go:embed all:graph_templates/viewer/static
 var defaultStatic embed.FS
 
-func (c *CLab) ServeTopoGraph(tmpl, staticDir, srv string, topoD TopoData) error {
+// graphHandler returns the handler serving the topology graph page, its static files and the
+// state of the lab. Without a state function the lab is served as not deployed.
+func graphHandler(
+	tmpl, staticDir string,
+	topoD TopoData,
+	state graphStateFunc,
+) (http.Handler, error) {
 	var t *template.Template
 
 	switch {
 	case tmpl == "":
-		t = template.Must(template.New("nextui.html").Parse(defaultTemplate))
+		t = template.Must(template.New("index.html").Parse(defaultTemplate))
 	case clabutils.FileExists(tmpl):
 		t = template.Must(template.ParseFiles(tmpl))
 	default:
-		return fmt.Errorf("%w. Path %s", claberrors.ErrFileNotFound, tmpl)
+		return nil, fmt.Errorf("%w. Path %s", claberrors.ErrFileNotFound, tmpl)
 	}
 
 	if staticDir != "" && tmpl == "" {
-		return fmt.Errorf("the --static-dir flag must be used with the --template flag")
+		return nil, fmt.Errorf("the --static-dir flag must be used with the --template flag")
 	}
 
 	var staticFS http.FileSystem
 
 	if staticDir == "" {
 		// extract the sub fs with static files from the embedded fs
-		subFS, err := fs.Sub(defaultStatic, "graph_templates/nextui/static")
+		subFS, err := fs.Sub(defaultStatic, "graph_templates/viewer/static")
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		staticFS = http.FS(subFS)
@@ -369,12 +430,35 @@ func (c *CLab) ServeTopoGraph(tmpl, staticDir, srv string, topoD TopoData) error
 		staticFS = http.Dir(staticDir)
 	}
 
-	svr := http.FileServer(noListFs{staticFS})
-	http.Handle("/static/", http.StripPrefix("/static/", svr))
+	if state != nil {
+		topoD.StateURL = graphStatePath
+	}
 
-	http.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+	mux := http.NewServeMux()
+
+	svr := http.FileServer(noListFs{staticFS})
+	mux.Handle("/static/", http.StripPrefix("/static/", svr))
+	mux.Handle(graphStatePath, &graphStateHandler{read: state})
+
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		_ = t.Execute(w, topoD)
 	})
+
+	return mux, nil
+}
+
+// ServeTopoGraph serves the topology graph page. Unless offline is set, the page is given the
+// state of the deployed lab as well, read anew while the page is open.
+func (c *CLab) ServeTopoGraph(tmpl, staticDir, srv string, topoD TopoData, offline bool) error {
+	var state graphStateFunc
+	if !offline {
+		state = c.GraphState
+	}
+
+	handler, err := graphHandler(tmpl, staticDir, topoD, state)
+	if err != nil {
+		return err
+	}
 
 	// If the server binds to 0.0.0.0, show all routable addresses for better usability
 	if strings.HasPrefix(srv, "0.0.0.0:") {
@@ -401,7 +485,7 @@ func (c *CLab) ServeTopoGraph(tmpl, staticDir, srv string, topoD TopoData) error
 		log.Info("Serving topology graph", "address", srv)
 	}
 
-	return http.ListenAndServe(srv, nil)
+	return http.ListenAndServe(srv, handler)
 }
 
 // GenerateDrawioDiagram pulls (if needed) and runs the "clab-io-draw" container in interactive

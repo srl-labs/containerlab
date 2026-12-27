@@ -311,7 +311,7 @@ grep user: | awk '{print $2}') --password-stdin
 
 [^1]: Check out the [Dev Container section](#dev-container) to learn more about the Containerlab' Dev Container package.
 [^2]: At the moment of writing, GitHub Codespaces offer 120 cpu-hours/month and 15 GB storage for free to all users. See [here](#free-plan) for more details.
-[^3]: A link points to the codespaces environment and refers a repo with the `.devcontainer` folder that defines the environment. For example: https://codespaces.new/srl-labs/srl-telemetry-lab?quickstart=1
+[^3]: A link points to the codespaces environment and refers a repo with the `.devcontainer` folder that defines the environment. For example: <https://codespaces.new/srl-labs/srl-telemetry-lab?quickstart=1>
 [^4]: The terms of the free plan may be subject to change, consult with the [official documentation](https://docs.github.com/en/billing/managing-billing-for-github-codespaces/about-billing-for-github-codespaces#monthly-included-storage-and-core-hours-for-personal-accounts) for the most recent information.
 [^5]: The runtime assumes no other environments are running at the same time and storage quota is not exceeded.
 [^6]: You can also see message about when the quota reset happens.

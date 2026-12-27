@@ -1,3 +1,5 @@
+# FreeBSD
+
 |                               |                                                                        |
 | ----------------------------- | ---------------------------------------------------------------------- |
 | **Description**               | A FreeBSD connected to two Alpine Linux Hosts                          |
@@ -11,9 +13,7 @@
 
 This lab consists of one FreeBSD router connected to two Alpine Linux nodes.
 
-```
-client1<---->FreeBSD<---->client2
-```
+-{{ clab_topology(file="lab-examples/freebsd01/freebsd01.clab.yml", annotations="docs/diagrams/freebsd01/freebsd01.clab.yml.annotations.json", title="FreeBSD between two Linux clients", height=240, fit_padding=0.4) }}-
 
 ## Configuration
 

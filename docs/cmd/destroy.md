@@ -4,6 +4,8 @@
 
 The `destroy` command destroys a lab referenced by its [topology definition file](../manual/topo-def-file.md).
 
+Once the nodes of the lab are deleted, destroy deletes the [Linux bridges containerlab created](../manual/kinds/bridge.md#bridge-lifecycle) for the lab, unless another lab still uses them or interfaces remain attached to them.
+
 --8<-- "docs/cmd/deploy.md:env-vars-flags"
 
 ### Usage
@@ -37,6 +39,11 @@ Refer to the [configuration artifacts](../manual/conf-artifacts.md) page to get 
 #### graceful
 
 To make containerlab attempt a graceful shutdown of the running containers, add the `--graceful` flag to destroy cmd. Without it, containers will be removed forcefully without even attempting to stop them.
+
+#### max-workers
+
+The local `--max-workers` flag limits how many nodes containerlab deletes
+concurrently. By default, containerlab uses one worker per node being deleted.
 
 #### keep-mgmt-net
 

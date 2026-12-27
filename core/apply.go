@@ -2,14 +2,16 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
-
-	clabtypes "github.com/srl-labs/containerlab/types"
-	clabutilsprogress "github.com/srl-labs/containerlab/utils/progress"
+	"slices"
 
 	clablinks "github.com/srl-labs/containerlab/links"
+	clabnodes "github.com/srl-labs/containerlab/nodes"
+	clabtypes "github.com/srl-labs/containerlab/types"
+	clabutilsprogress "github.com/srl-labs/containerlab/utils/progress"
 )
 
 func linksEndpoints(links map[int]clablinks.Link) []clablinks.Endpoint {
@@ -55,6 +57,10 @@ func applyResultFromPlan(plan *applyPlan) *ApplyResult {
 
 	result.AddedNodes = sortedStringSet(plan.addedNodeSet)
 	result.DeletedNodes = sortedStringSet(plan.deletedNodeSet)
+	for nodeName := range plan.removedBridges {
+		result.DeletedNodes = append(result.DeletedNodes, nodeName)
+	}
+	slices.Sort(result.DeletedNodes)
 	result.RecreatedNodes = sortedStringSet(plan.recreatedNodeSet)
 	result.StartedNodes = sortedStringSet(plan.startNodeSet)
 	result.AddedLinks = applyLinkNames(plan.addedLinks)
@@ -199,6 +205,9 @@ func (c *CLab) apply(
 		if err := c.SyncMgmtHostRoutes(ctx); err != nil {
 			return nil, err
 		}
+		if err := c.reconcileApplyLinkIPs(ctx, plan, options.skipPostDeploy); err != nil {
+			return nil, err
+		}
 		if options.finalizeNoop {
 			if _, err := c.finalize(ctx, options.exportTemplate, options.graph); err != nil {
 				return nil, err
@@ -246,6 +255,11 @@ func (c *CLab) apply(
 		return nil, err
 	}
 
+	// the ports of removed bridges are gone with their stale endpoints, deleted nodes and the
+	// links moved to other nodes; a failure to clean up a bridge that left the topology leaves
+	// the lab as it is, as it does for destroy
+	c.releaseRemovedBridges(ctx, plan)
+
 	if err := c.deployLinks(ctx, plan.addedLinks, deployNodeNames); err != nil {
 		return nil, err
 	}
@@ -255,6 +269,9 @@ func (c *CLab) apply(
 	}
 
 	if err := c.restartApplyNodes(ctx, plan.linkRestartNodeSet); err != nil {
+		return nil, err
+	}
+	if err := c.reconcileApplyLinkIPs(ctx, plan, options.skipPostDeploy); err != nil {
 		return nil, err
 	}
 
@@ -379,4 +396,33 @@ func (c *CLab) collectExistingManagementAddresses(
 		}
 	}
 	return existing
+}
+
+func (c *CLab) reconcileApplyLinkIPs(
+	ctx context.Context,
+	plan *applyPlan,
+	skipPostDeploy bool,
+) error {
+	if skipPostDeploy {
+		return nil
+	}
+
+	var prevByNode map[string]map[string]clablinks.EndpointIPs
+	if plan != nil && plan.state != nil && plan.state.Topology != nil {
+		prevByNode = clablinks.ExtractDeclaredEndpointIPs(plan.state.Topology.Links)
+	}
+
+	var errs []error
+	for _, nodeName := range sortedNodeNames(c.Nodes) {
+		reconciler, ok := c.Nodes[nodeName].(clabnodes.LinkIPReconciler)
+		if !ok {
+			continue
+		}
+
+		if err := reconciler.ReconcileLinkIPs(ctx, prevByNode[nodeName]); err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	return errors.Join(errs...)
 }

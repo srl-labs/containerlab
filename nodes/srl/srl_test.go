@@ -1,6 +1,7 @@
 package srl
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"strings"
@@ -160,6 +161,50 @@ func TestSRLInterfaceParsing(t *testing.T) {
 						}
 					}
 				}
+			}
+		})
+	}
+}
+
+func TestSRLAdminPasswordConfig(t *testing.T) {
+	tests := map[string]struct {
+		password string
+		want     string // line expected in the rendered config, empty means no password line
+	}{
+		"kind-default-not-rendered": {password: "NokiaSrl1!"},
+		"override": {
+			password: "ThisIsASafePassword!",
+			want:     `set / system aaa authentication admin-user password "ThisIsASafePassword!"`,
+		},
+		"quotes-and-backslash-escaped": {
+			password: `p"a\ss!`,
+			want:     `set / system aaa authentication admin-user password "p\"a\\ss!"`,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(tt *testing.T) {
+			n := &srl{DefaultNode: clabnodes.DefaultNode{Cfg: &clabtypes.NodeConfig{
+				ShortName:   "srl",
+				Credentials: clabtypes.NodeCredentials{Username: "admin", Password: tc.password},
+			}}}
+
+			buf := new(bytes.Buffer)
+
+			err := srlCfgTpl.Execute(buf, srlTemplateData{
+				AdminPassword: n.adminPasswordOverride(context.Background()),
+			})
+			if err != nil {
+				tt.Fatalf("template execute: %v", err)
+			}
+
+			hasLine := strings.Contains(buf.String(), "admin-user password")
+			if tc.want == "" && hasLine {
+				tt.Errorf("unexpected admin-user password line in config:\n%s", buf.String())
+			}
+
+			if tc.want != "" && !strings.Contains(buf.String(), tc.want+"\n") {
+				tt.Errorf("config does not contain %q:\n%s", tc.want, buf.String())
 			}
 		})
 	}

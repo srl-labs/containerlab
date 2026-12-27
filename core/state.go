@@ -20,12 +20,28 @@ type LabState struct {
 	// MgmtNetworks records every management network name the lab ever defined,
 	// so destroy can remove networks that the current topology no longer lists.
 	MgmtNetworks []string `yaml:"mgmt-networks,omitempty"`
+	// Endpoints records the link endpoints of the deployed topology. Apply uses
+	// them to find the interfaces of links and nodes the topology no longer defines.
+	Endpoints []StateEndpoint `yaml:"endpoints,omitempty"`
+}
+
+// StateEndpoint identifies a deployed link endpoint.
+type StateEndpoint struct {
+	Node      string `yaml:"node"`
+	Interface string `yaml:"interface"`
 }
 
 // WriteState saves the topology to the state file.
 func (c *CLab) WriteState(ctx context.Context) error {
 	state := &LabState{
 		Topology: c.Config.Topology,
+	}
+
+	for _, key := range sortedEndpointKeys(c.linkEndpointSet()) {
+		state.Endpoints = append(
+			state.Endpoints,
+			StateEndpoint{Node: key.node, Interface: key.iface},
+		)
 	}
 
 	c.writeIPAMState(ctx, state)
@@ -48,6 +64,7 @@ func (c *CLab) clearDeployedTopology() error {
 	}
 
 	state.Topology = nil
+	state.Endpoints = nil
 
 	return c.writeStateFile(state)
 }

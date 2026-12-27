@@ -15,7 +15,9 @@ A lab consists of an SR Linux node connected with Nokia SR OS via a point-to-poi
 
 > Nokia SR OS uses the [SR-SIM](../manual/kinds/sros.md) containerized router.
 
--{{diagram(url='srl-labs/containerlab/diagrams/sr-sim.drawio', page=0, title='')}}-
+-{{ clab_topology(file="lab-examples/sr-sim/sros-srl.clab.yml", annotations="docs/diagrams/sr-sim/sros-srl.clab.yml.annotations.json", title="SR Linux and SR-SIM lab and its management network", height=590, fit_padding=0.17) }}-
+
+Below the link, the diagram shows the names that the interfaces `ethernet-1/1` and `1/1/c1/1` have in Linux, inside of the containers: `e1-1` and `e1-1-c1-1`.
 
 Both nodes are also provisioned with the basic startup configuration that configures the interface between the nodes with IPv4 and IPv6 addresses. As a result, upon the lab deployment, the nodes are able to ping each other over both IPv4 and IPv6 protocols.
 

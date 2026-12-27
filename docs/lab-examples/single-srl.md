@@ -1,3 +1,5 @@
+# Single Nokia SR Linux
+
 |                               |                                                                      |
 | ----------------------------- | -------------------------------------------------------------------- |
 | **Description**               | a single Nokia SR Linux node                                         |
@@ -10,7 +12,7 @@
 
 A lab consists of a single SR Linux container equipped with a single interface - its management interface. No other network/data interfaces are created.
 
-<center><div class="mxgraph" style="max-width:100%;border:1px solid transparent;" data-mxgraph="{&quot;page&quot;:2,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/containerlab.drawio&quot;}"></div></center>
+-{{ clab_topology(file="lab-examples/srl01/srl01.clab.yml", annotations="docs/diagrams/srl01/srl01.clab.yml.annotations.json", title="SR Linux node and its management network", height=590, fit_padding=0.17) }}-
 
 The SR Linux's `mgmt` interface is connected to the `containerlab` docker network that is created as part of the lab deployment process. The `mgmt` interface of SRL will get IPv4/6 address information via DHCP service provided by docker daemon.
 

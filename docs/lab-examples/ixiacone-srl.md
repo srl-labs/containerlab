@@ -1,3 +1,5 @@
+# Keysight IXIA-C and Nokia SR Linux
+
 |                               |                                                                                        |
 | ----------------------------- | -------------------------------------------------------------------------------------- |
 | **Description**               | Keysight Ixia-c-one node connected with Nokia SR Linux                                 |
@@ -13,7 +15,7 @@ This lab consists of a [Keysight Ixia-c-one](../manual/kinds/keysight_ixia-c-one
 
 Keysight Ixia-c-one is a single-container distribution of [Ixia-c][ixia-c], a software traffic generator and protocol emulator with [Open Traffic Generator (OTG) API][otg]. This example will demonstrate how test case designers can leverage Go SDK client [gosnappi][gosnappi] to create an OTG configuration and execute a test verifying IPv4 forwarding.
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:0,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/ixiac&quot;}"></div>
+-{{ clab_topology(file="lab-examples/ixiac01/ixiac01.clab.yml", annotations="docs/diagrams/ixiac01/ixiac01.clab.yml.annotations.json", title="Ixia-c-one and SR Linux lab and its management network", height=590, fit_padding=0.17) }}-
 
 ## Deployment
 
@@ -35,19 +37,19 @@ This lab allows users to validate an IPv4 traffic forwarding scenario between Ke
 
 ### IPv4 Traffic forwarding
 
-<div class='mxgraph' style='max-width:100%;border:1px solid transparent;margin:0 auto; display:block;' data-mxgraph='{"page":1,"zoom":2,"highlight":"#0000ff","nav":true,"resize":true,"edit":"_blank","url":"https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/ixiac"}'></div>
+-{{ clab_topology(file="lab-examples/ixiac01/ixiac01.clab.yml", annotations="docs/diagrams/ixiac01/ixiac01.clab.yml.ipv4.annotations.json", title="IPv4 addressing and routing of the Ixia-c-one and SR Linux lab", height=240, fit_padding=0.09) }}-
 
 This lab demonstrates a simple IPv4 traffic forwarding scenario where
 
 - Keysight Ixia-c-one with two test ports `eth1` and `eth2` connected to Nokia SR Linux with ports `e1-1` and `e1-2` respectively.
 - An OTG configuration applied to Ixia-c-one that emulates a router behind each test port: `r1` with IP `1.1.1.1/24` behind `eth1`, and `r2` with IP `2.2.2.1/24` behind `eth2`.
-- The test is configured to send 100 IPv4 packets with a rate 10pps from `10.10.10.1` behind `r1` to `10.20.20.x`, where `x` is changed from 1 to 5.
+- The test is configured to send 100 IPv4 packets with a rate 10pps from `10.10.10.1` behind `r1` to `20.20.20.x`, where `x` is changed from 1 to 5.
 - SR Linux interfaces are configured with `1.1.1.2/24` and `2.2.2.2/24` IPv4 addresses.
 - SR Linux is configured to forward the traffic destined for `20.20.20.0/24` to `2.2.2.1` using a static route in the default network instance.
 
 Logical IP topology of the lab is shown below:
 
-<div class='mxgraph' style='max-width:100%;border:1px solid transparent;margin:0 auto; display:block;' data-mxgraph='{"page":2,"zoom":2,"highlight":"#0000ff","nav":true,"resize":true,"edit":"_blank","url":"https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/ixiac"}'></div>
+-{{ clab_topology(file="docs/diagrams/ixiac01/ixiac01-logical.clab.yml", annotations="docs/diagrams/ixiac01/ixiac01-logical.clab.yml.annotations.json", title="Logical IP topology: the routers emulated behind the ports of Ixia-c-one and the traffic flow between their networks", height=310, fit_padding=0.06) }}-
 
 #### Configuration
 

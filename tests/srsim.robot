@@ -4,6 +4,12 @@ Library     String
 Resource    common.robot
 
 
+*** Variables ***
+# client images the SR-SIM suites run against the nodes, pinned in one place
+${gnmic_image}      ghcr.io/openconfig/gnmic:0.50.0
+${gnoic_image}      ghcr.io/karimra/gnoic:0.2.1
+
+
 *** Keywords ***
 Deploy SR-SIM Lab
     [Arguments]    ${topology}    ${runtime}

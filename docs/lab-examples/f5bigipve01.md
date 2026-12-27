@@ -1,3 +1,5 @@
+# F5 BIG-IP VE
+
 |                               |                                                                                   |
 | ----------------------------- | --------------------------------------------------------------------------------- |
 | **Description**               | An F5 BIG-IP VE connected to a Linux peer                                         |
@@ -11,9 +13,7 @@
 
 This lab demonstrates how to deploy an [F5 BIG-IP VE](../manual/kinds/f5_bigipve.md) node using containerlab and connect a dataplane interface (`1.1`) to a simple Linux peer.
 
-```
-peer1:eth1 <----> bigip1:1.1
-```
+-{{ clab_topology(file="lab-examples/f5bigipve01/f5bigipve01.clab.yml", annotations="docs/diagrams/f5bigipve01/f5bigipve01.clab.yml.annotations.json", title="F5 BIG-IP VE connected to a Linux peer", height=240, fit_padding=0.45) }}-
 
 BIG-IP management networking uses vrnetlab management *passthrough*: the BIG-IP management IP is the same as the containerlab management IP for the node.
 

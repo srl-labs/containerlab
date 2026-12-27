@@ -65,6 +65,37 @@ type LinkDefinition struct {
 	Link RawLink `yaml:",inline"`
 }
 
+// RawEndpoints returns the endpoints declared by the link definition.
+func (ld *LinkDefinition) RawEndpoints() []*EndpointRaw {
+	if ld == nil {
+		return nil
+	}
+
+	return ld.rawEndpoints()
+}
+
+// rawEndpoints returns the raw endpoints associated with the link definition.
+func (ld *LinkDefinition) rawEndpoints() []*EndpointRaw {
+	switch l := ld.Link.(type) {
+	case *LinkVEthRaw:
+		return l.Endpoints
+	case *LinkVEthStitchedRaw:
+		return l.Endpoints
+	case *LinkHostRaw:
+		return []*EndpointRaw{l.Endpoint}
+	case *LinkMacVlanRaw:
+		return []*EndpointRaw{l.Endpoint}
+	case *LinkMgmtNetRaw:
+		return []*EndpointRaw{l.Endpoint}
+	case *LinkDummyRaw:
+		return []*EndpointRaw{l.Endpoint}
+	case *LinkVxlanRaw:
+		return []*EndpointRaw{&l.Endpoint}
+	}
+
+	return nil
+}
+
 // LinkType represents the type of a link definition.
 type LinkType string
 
@@ -641,7 +672,27 @@ func SetNameMACAndUpInterface(
 }
 
 func ownershipAltName(endpt Endpoint) string {
-	return ownershipAltNameFor(ownershipName(endpt.GetNode()), endpt.GetIfaceName())
+	node := endpt.GetNode()
+	return ownershipAltNameFor(ownershipKey(node, ownershipName(node)), endpt.GetIfaceName())
+}
+
+// labScopedOwner is implemented by nodes whose interfaces live in a network namespace that
+// other labs share, such as the host namespace. A non-empty lab name is hashed into the
+// ownership markers of their interfaces, so labs with nodes of the same name do not take
+// each other's interfaces for their own.
+type labScopedOwner interface {
+	OwnershipLab() string
+}
+
+// ownershipKey returns the owner identity hashed into the ownership markers of ownerName's
+// interfaces in node's namespace.
+func ownershipKey(node Node, ownerName string) string {
+	if n, ok := node.(labScopedOwner); ok {
+		if lab := n.OwnershipLab(); lab != "" {
+			return lab + "\x00" + ownerName
+		}
+	}
+	return ownerName
 }
 
 // ownershipName returns the logical owner name recorded in the ownership marker
@@ -690,6 +741,20 @@ func HasOwnershipAltNameFor(link netlink.Link, nodeName, ifaceName string) bool 
 	}
 
 	return false
+}
+
+// HasLabOwnershipAltNameFor reports whether link, an interface in a namespace shared with other
+// labs, carries the ownership marker of the endpoint ifaceName of node nodeName in lab. With
+// allowLegacy the marker without the lab name that earlier releases gave these interfaces is
+// accepted as well. That marker is the same for every lab with a node nodeName, so the caller
+// sets allowLegacy only for the interfaces lab is known to have deployed.
+func HasLabOwnershipAltNameFor(
+	link netlink.Link,
+	lab, nodeName, ifaceName string,
+	allowLegacy bool,
+) bool {
+	return HasOwnershipAltNameFor(link, lab+"\x00"+nodeName, ifaceName) ||
+		(allowLegacy && HasOwnershipAltNameFor(link, nodeName, ifaceName))
 }
 
 func addOwnershipAltName(ctx context.Context, link netlink.Link, endpt Endpoint) error {

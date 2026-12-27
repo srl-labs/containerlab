@@ -1,0 +1,383 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "client1",
+      "position": {
+        "x": -361,
+        "y": -34
+      },
+      "icon": "client",
+      "iconColor": "#f59e0b",
+      "box": {
+        "borderColor": "#f59e0b",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "wan1",
+      "position": {
+        "x": -183,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "wan2",
+      "position": {
+        "x": 127,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "client2",
+      "position": {
+        "x": 305,
+        "y": -34
+      },
+      "icon": "client",
+      "iconColor": "#f59e0b",
+      "box": {
+        "borderColor": "#f59e0b",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "client3",
+      "position": {
+        "x": -361,
+        "y": 186
+      },
+      "icon": "client",
+      "iconColor": "#f59e0b",
+      "box": {
+        "borderColor": "#f59e0b",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "wan3",
+      "position": {
+        "x": -183,
+        "y": 186
+      },
+      "icon": "router",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "wan4",
+      "position": {
+        "x": 127,
+        "y": 186
+      },
+      "icon": "router",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "client4",
+      "position": {
+        "x": 305,
+        "y": 186
+      },
+      "icon": "client",
+      "iconColor": "#f59e0b",
+      "box": {
+        "borderColor": "#f59e0b",
+        "borderWidth": 1
+      }
+    }
+  ],
+  "freeTextAnnotations": [
+    {
+      "id": "text-1",
+      "text": "Linux",
+      "position": {
+        "x": -356,
+        "y": -76
+      },
+      "width": 46,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-2",
+      "text": "Nokia SR Linux",
+      "position": {
+        "x": -207,
+        "y": -76
+      },
+      "width": 104,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-3",
+      "text": "Nokia SR Linux",
+      "position": {
+        "x": 103,
+        "y": -76
+      },
+      "width": 104,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-4",
+      "text": "Linux",
+      "position": {
+        "x": 310,
+        "y": -76
+      },
+      "width": 46,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-5",
+      "text": "Linux",
+      "position": {
+        "x": -356,
+        "y": 272
+      },
+      "width": 46,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-6",
+      "text": "Nokia SR Linux",
+      "position": {
+        "x": -207,
+        "y": 272
+      },
+      "width": 104,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-7",
+      "text": "Nokia SR Linux",
+      "position": {
+        "x": 103,
+        "y": 272
+      },
+      "width": 104,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-8",
+      "text": "Linux",
+      "position": {
+        "x": 310,
+        "y": 272
+      },
+      "width": 46,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    }
+  ],
+  "edgeAnnotations": [
+    {
+      "source": "wan1",
+      "sourceEndpoint": "e1-1",
+      "target": "wan2",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "wan1",
+      "sourceEndpoint": "e1-2",
+      "target": "wan2",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "wan1",
+      "sourceEndpoint": "e1-3",
+      "target": "wan2",
+      "targetEndpoint": "e1-3",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "wan1",
+      "sourceEndpoint": "e1-4",
+      "target": "wan2",
+      "targetEndpoint": "e1-4",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "wan1",
+      "sourceEndpoint": "e1-5",
+      "target": "wan3",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "wan1",
+      "sourceEndpoint": "e1-6",
+      "target": "wan3",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "wan1",
+      "sourceEndpoint": "e1-7",
+      "target": "wan4",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "wan1",
+      "sourceEndpoint": "e1-8",
+      "target": "wan4",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "wan2",
+      "sourceEndpoint": "e1-5",
+      "target": "wan3",
+      "targetEndpoint": "e1-3",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "wan2",
+      "sourceEndpoint": "e1-6",
+      "target": "wan3",
+      "targetEndpoint": "e1-4",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "wan2",
+      "sourceEndpoint": "e1-7",
+      "target": "wan4",
+      "targetEndpoint": "e1-3",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "wan2",
+      "sourceEndpoint": "e1-8",
+      "target": "wan4",
+      "targetEndpoint": "e1-4",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "wan3",
+      "sourceEndpoint": "e1-5",
+      "target": "wan4",
+      "targetEndpoint": "e1-5",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "wan3",
+      "sourceEndpoint": "e1-6",
+      "target": "wan4",
+      "targetEndpoint": "e1-6",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "client1",
+      "sourceEndpoint": "eth1",
+      "target": "wan1",
+      "targetEndpoint": "e1-9",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "client2",
+      "sourceEndpoint": "eth1",
+      "target": "wan2",
+      "targetEndpoint": "e1-9",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "client3",
+      "sourceEndpoint": "eth1",
+      "target": "wan3",
+      "targetEndpoint": "e1-7",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "client4",
+      "sourceEndpoint": "eth1",
+      "target": "wan4",
+      "targetEndpoint": "e1-7",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "show-all",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56,
+    "linkStyle": "curve",
+    "linkCurvature": 1
+  }
+}

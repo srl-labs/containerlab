@@ -64,7 +64,7 @@ type ContainerRuntime interface {
 	// ExecNotWait executes cmd on container identified with id but doesn't wait for output nor
 	// attaches stdout/err
 	ExecNotWait(ctx context.Context, cID string, execCmd *clabexec.ExecCmd) error
-	// Delete container by its name
+	// Delete container by its name, along with the netns symlink created for it on start
 	DeleteContainer(context.Context, string) error
 	// Getter for runtime config options
 	Config() RuntimeConfig

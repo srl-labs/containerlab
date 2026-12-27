@@ -6,7 +6,7 @@ topology:
       type: ixrd3
       image: ghcr.io/nokia/srlinux
     linux:
-      image: ghcr.io/hellt/network-multitool
+      image: ghcr.io/srl-labs/network-multitool
   nodes:
     wan1:
       kind: nokia_srlinux

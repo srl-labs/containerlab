@@ -10,6 +10,7 @@ import (
 
 	clabconstants "github.com/srl-labs/containerlab/constants"
 	clablabruntime "github.com/srl-labs/containerlab/labruntime"
+	clabnodesbridge "github.com/srl-labs/containerlab/nodes/bridge"
 	clabruntime "github.com/srl-labs/containerlab/runtime"
 )
 
@@ -19,6 +20,9 @@ type runtimeNodeGroup struct {
 	distributed        bool
 	external           bool
 	rootNamespaceBased bool
+	// namespaced marks a node without a container of its own that lives in the namespace of
+	// a container of the lab, such as a bridge with network-mode container:<node>.
+	namespaced bool
 }
 
 func (c *CLab) runtimeNodeGroups(
@@ -66,6 +70,7 @@ func (c *CLab) runtimeNodeGroups(
 	}
 
 	// Pre-existing resources have no containerlab labels, but still participate in apply.
+	namespacedBridges := map[string]string{}
 	for nodeName, node := range c.Nodes {
 		cfg := node.Config()
 		if cfg == nil {
@@ -81,10 +86,22 @@ func (c *CLab) runtimeNodeGroups(
 			}
 			continue
 		}
+		if holder := networkModeContainerTarget(cfg.NetworkMode); holder != "" &&
+			cfg.Kind == clabnodesbridge.KindName {
+			namespacedBridges[nodeName] = holder
+			continue
+		}
 		if !cfg.SkipUniquenessCheck || node.GetContainerStatus(ctx) == clabruntime.NotFound {
 			continue
 		}
 		result[nodeName] = &runtimeNodeGroup{name: nodeName, external: true}
+	}
+
+	// a bridge in the namespace of a container exists as long as the container does
+	for nodeName, holder := range namespacedBridges {
+		if _, exists := result[holder]; exists {
+			result[nodeName] = &runtimeNodeGroup{name: nodeName, namespaced: true}
+		}
 	}
 
 	if len(duplicates) > 0 {
@@ -136,7 +153,7 @@ func (c *CLab) needsInitialDeploy(currentNodes map[string]*runtimeNodeGroup) (bo
 		return true, nil
 	}
 	for _, node := range currentNodes {
-		if !node.external && !node.rootNamespaceBased {
+		if !node.external && !node.rootNamespaceBased && !node.namespaced {
 			return false, nil
 		}
 	}

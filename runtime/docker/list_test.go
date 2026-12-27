@@ -109,6 +109,7 @@ func TestProduceGenericContainerList_MixedKeepsSurvivor(t *testing.T) {
 			NetworkSettings: &containerTypes.NetworkSettingsSummary{},
 		},
 	}
+	inputs[1].HostConfig.NetworkMode = "container:" + goneID
 
 	got, err := rt.produceGenericContainerList(context.Background(), inputs, nil)
 	if err != nil {
@@ -125,6 +126,10 @@ func TestProduceGenericContainerList_MixedKeepsSurvivor(t *testing.T) {
 
 	if got[0].Pid != 1234 {
 		t.Errorf("survivor pid = %d, want 1234", got[0].Pid)
+	}
+
+	if want := "container:" + goneID; got[0].NetworkMode != want {
+		t.Errorf("survivor network mode = %q, want %q", got[0].NetworkMode, want)
 	}
 }
 

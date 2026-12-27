@@ -1,0 +1,155 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "spine",
+      "position": {
+        "x": -28,
+        "y": -34
+      },
+      "icon": "spine",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "leaf1",
+      "position": {
+        "x": -148,
+        "y": 136
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "leaf2",
+      "position": {
+        "x": 92,
+        "y": 136
+      },
+      "icon": "leaf",
+      "iconColor": "#2f7df6",
+      "box": {
+        "borderColor": "#2f7df6",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "client1",
+      "position": {
+        "x": -148,
+        "y": 306
+      },
+      "icon": "client",
+      "iconColor": "#f59e0b",
+      "box": {
+        "borderColor": "#f59e0b",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "client2",
+      "position": {
+        "x": 92,
+        "y": 306
+      },
+      "icon": "client",
+      "iconColor": "#f59e0b",
+      "box": {
+        "borderColor": "#f59e0b",
+        "borderWidth": 1
+      }
+    }
+  ],
+  "freeTextAnnotations": [
+    {
+      "id": "spine-platform",
+      "text": "Nokia SR Linux",
+      "position": {
+        "x": -100,
+        "y": -76
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "client1-platform",
+      "text": "Linux",
+      "position": {
+        "x": -220,
+        "y": 392
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "client2-platform",
+      "text": "Linux",
+      "position": {
+        "x": 20,
+        "y": 392
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    }
+  ],
+  "edgeAnnotations": [
+    {
+      "source": "leaf1",
+      "sourceEndpoint": "e1-1",
+      "target": "spine",
+      "targetEndpoint": "e1-1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "leaf2",
+      "sourceEndpoint": "e1-1",
+      "target": "spine",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "client1",
+      "sourceEndpoint": "eth1",
+      "target": "leaf1",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "client2",
+      "sourceEndpoint": "eth1",
+      "target": "leaf2",
+      "targetEndpoint": "e1-2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "show-all",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56
+  }
+}

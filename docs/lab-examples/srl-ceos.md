@@ -19,7 +19,7 @@ tags:
 
 A lab consists of an SR Linux node connected with Arista cEOS via a point-to-point ethernet link. Both nodes are also connected with their management interfaces to the `containerlab` docker network.
 
-<div class='mxgraph' style='max-width:100%;border:1px solid transparent;margin:0 auto; display:block;' data-mxgraph='{"page":0,"zoom":1.5,"highlight":"#0000ff","nav":true,"resize":true,"edit":"_blank","url":"https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/srlceos01.drawio"}'></div>
+-{{ clab_topology(file="lab-examples/srlceos01/srlceos01.clab.yml", annotations="docs/diagrams/srlceos01/srlceos01.clab.yml.annotations.json", title="SR Linux and cEOS lab and its management network", height=590, fit_padding=0.17) }}-
 
 ## Deployment
 
@@ -31,7 +31,7 @@ This lab allows users to launch basic interoperability scenarios between Nokia S
 
 ### BGP
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:1,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/srlceos01.drawio&quot;}"></div>
+-{{ clab_topology(file="lab-examples/srlceos01/srlceos01.clab.yml", annotations="docs/diagrams/srlceos01/srlceos01.clab.yml.bgp.annotations.json", title="BGP peering between SR Linux and cEOS", height=340, fit_padding=0.26) }}-
 
 This lab demonstrates a simple iBGP peering scenario between Nokia SR Linux and Arista cEOS. Both nodes exchange NLRI with their loopback prefix making it reachable.
 

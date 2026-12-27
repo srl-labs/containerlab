@@ -1,7 +1,6 @@
 package clabernetes
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -168,7 +167,7 @@ func (r *Runtime) sampleInterfaceStates(
 			workers <- struct{}{}
 			defer func() { <-workers }()
 
-			var stdout, stderr bytes.Buffer
+			var stdout, stderr lockedBuffer
 			err := exec(ctx, location.Namespace, location.Pod, location.Container,
 				[]string{"sh", "-c", interfaceSampleScript}, nil, &stdout, &stderr)
 			if err != nil {

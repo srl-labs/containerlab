@@ -64,6 +64,12 @@ func inspectCmd(o *Options) (*cobra.Command, error) {
 		o.Inspect.Wide,
 		"also more details about a lab and its nodes",
 	)
+	c.Flags().BoolVarP(
+		&o.Inspect.Containers,
+		"containers",
+		"", o.Inspect.Containers,
+		"show every container of a lab, including node components and internal helper containers",
+	)
 
 	interfacesC := &cobra.Command{
 		Use:   "interfaces",
@@ -141,10 +147,7 @@ func inspectFn(cobraCmd *cobra.Command, o *Options) error {
 		case clabconstants.FormatJSON:
 			fmt.Println("{}")
 		case clabconstants.FormatCSV:
-			fmt.Println(
-				"lab_name,labPath,absLabPath,name,container_id,image,kind,state,status," +
-					"ipv4_address,ipv6_address,owner",
-			)
+			fmt.Println(csvHeader(o))
 		default: // Table format
 			log.Info("no containers found")
 		}
@@ -173,40 +176,109 @@ func listContainers(
 		return c.ListLabRuntimeContainers(ctx, o.Destroy.All)
 	}
 
-	var containers []clabruntime.GenericContainer
+	var listOptions []clabcore.ListOption
 
-	var err error
+	switch {
+	case o.Global.TopologyFile != "":
+		listOptions = append(listOptions, clabcore.WithListLabName(c.Config.Name))
+	case o.Global.TopologyName != "":
+		listOptions = append(listOptions, clabcore.WithListLabName(o.Global.TopologyName))
+	default:
+		listOptions = append(listOptions, clabcore.WithListclabLabelExists())
+	}
+
+	containers, err := c.ListContainers(ctx, listOptions...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list containers based on labels: %s", err)
+	}
 
 	if o.Global.TopologyFile != "" {
-		// List containers defined in the topology file
-		containers, err = c.ListNodesContainersIgnoreNotFound(ctx)
+		containers = slices.DeleteFunc(containers, func(ctr clabruntime.GenericContainer) bool {
+			_, isNode := c.Nodes[ctr.Labels[clabconstants.NodeName]]
+			_, isComponent := c.Nodes[ctr.Labels[clabconstants.RootNodeName]]
+
+			return !isNode && !isComponent
+		})
+
+		// containers that containerlab did not create (ie. ext-container) have no lab labels.
+		nodeContainers, err := c.ListNodesContainersIgnoreNotFound(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("failed to list containers based on topology: %s", err)
 		}
-	} else {
-		var listOptions []clabcore.ListOption
 
-		// List containers based on labels (--name or --all)
-		if o.Global.TopologyName != "" {
-			listOptions = append(listOptions, clabcore.WithListLabName(o.Global.TopologyName))
-		} else {
-			listOptions = append(listOptions, clabcore.WithListclabLabelExists())
-		}
-
-		containers, err = c.ListContainers(ctx, listOptions...)
-		if err != nil {
-			return nil, fmt.Errorf("failed to list containers based on labels: %s", err)
+		for idx := range nodeContainers {
+			if !slices.ContainsFunc(containers, func(ctr clabruntime.GenericContainer) bool {
+				return ctr.ID == nodeContainers[idx].ID
+			}) {
+				containers = append(containers, nodeContainers[idx])
+			}
 		}
 	}
 
-	// hide internal containers (ie. SR-SIM netns holder) only for non-all inspect.
-	if !o.Destroy.All {
-		containers = slices.DeleteFunc(containers, func(c clabruntime.GenericContainer) bool {
-			return c.Labels[clabconstants.InternalNode] == "true"
-		})
+	resolveNetworkModes(containers)
+
+	// --details always describes every container of a lab.
+	if o.Inspect.Containers || o.Inspect.Details {
+		return containers, nil
 	}
 
-	return containers, nil
+	return logicalNodeContainers(containers), nil
+}
+
+// logicalNodeContainers returns a single logical topology node.
+func logicalNodeContainers(
+	containers []clabruntime.GenericContainer,
+) []clabruntime.GenericContainer {
+	// Node names are unique only within a lab.
+	type nodeKey struct{ lab, node string }
+
+	holders := make(map[nodeKey]*clabruntime.GenericContainer)
+	hasCPMA := make(map[nodeKey]bool)
+
+	for idx := range containers {
+		l := containers[idx].Labels
+		key := nodeKey{l[clabconstants.Containerlab], l[clabconstants.RootNodeName]}
+
+		switch {
+		case key.node == "":
+		case l[clabconstants.InternalNode] == "true":
+			holders[key] = &containers[idx]
+		case l[clabconstants.NodeName] == key.node+"-a":
+			hasCPMA[key] = true
+		}
+	}
+
+	result := make([]clabruntime.GenericContainer, 0, len(containers))
+
+	for idx := range containers {
+		ctr := containers[idx]
+		name := ctr.Labels[clabconstants.NodeName]
+		key := nodeKey{
+			ctr.Labels[clabconstants.Containerlab],
+			ctr.Labels[clabconstants.RootNodeName],
+		}
+
+		// Components are named <root node>-<lowercase slot>.
+		isCPM := name == key.node+"-a" || (name == key.node+"-b" && !hasCPMA[key])
+		if ctr.Labels[clabconstants.ToolType] != "" ||
+			ctr.Labels[clabconstants.InternalNode] == "true" || (key.node != "" && !isCPM) {
+			continue
+		}
+
+		if key.node == "" {
+			key.node = name
+		}
+
+		if holder := holders[key]; holder != nil {
+			ctr.NetworkName = holder.NetworkName
+			ctr.NetworkSettings = holder.NetworkSettings
+			ctr.Ports = holder.Ports
+		}
+
+		result = append(result, ctr)
+	}
+
+	return result
 }
 
 func toTableData(contDetails []clabtypes.ContainerDetails, o *Options) []tableWriter.Row {
@@ -249,6 +321,10 @@ func toTableData(contDetails []clabtypes.ContainerDetails, o *Options) []tableWr
 				fmt.Sprintf("%s\n%s",
 					ipWithoutPrefix(d.IPv4Address),
 					ipWithoutPrefix(d.IPv6Address)))
+		}
+
+		if o.Inspect.Wide {
+			tabRow = append(tabRow, netnsCell(d))
 		}
 
 		tabData = append(tabData, tabRow)
@@ -375,6 +451,10 @@ func printContainerInspectTable(contDetails []clabtypes.ContainerDetails, o *Opt
 		headerBase = slices.Insert(headerBase, 0, "Owner")
 	}
 
+	if o.Inspect.Wide {
+		headerBase = append(headerBase, "Netns")
+	}
+
 	var header tableWriter.Row
 
 	var colConfigs []tableWriter.ColumnConfig
@@ -418,26 +498,46 @@ func printContainerInspectTable(contDetails []clabtypes.ContainerDetails, o *Opt
 	table.Render()
 }
 
-func printContainerInspectCSV(contDetails []clabtypes.ContainerDetails) {
-	csv := "lab_name,labPath,absLabPath,name,container_id,image,kind,state," +
-		"status,ipv4_address,ipv6_address,owner\n"
-	for idx := range contDetails {
-		csv += fmt.Sprintf("%v,%v,%v,%v,%v,%v,%v,%v,%v,%v,%v,%v\n",
-			contDetails[idx].LabName,
-			contDetails[idx].LabPath,
-			contDetails[idx].AbsLabPath,
-			contDetails[idx].Name,
-			contDetails[idx].ContainerID,
-			contDetails[idx].Image,
-			contDetails[idx].Kind,
-			contDetails[idx].State,
-			contDetails[idx].Status,
-			contDetails[idx].IPv4Address,
-			contDetails[idx].IPv6Address,
-			contDetails[idx].Owner)
+// csvHeader returns the header of the csv output. The netns column is a wide column.
+func csvHeader(o *Options) string {
+	header := "lab_name,labPath,absLabPath,name,container_id,image,kind,state,status," +
+		"ipv4_address,ipv6_address,owner"
+	if o.Inspect.Wide {
+		header += ",netns"
 	}
 
-	fmt.Print(csv)
+	return header
+}
+
+func printContainerInspectCSV(contDetails []clabtypes.ContainerDetails, o *Options) {
+	var csv strings.Builder
+
+	csv.WriteString(csvHeader(o) + "\n")
+
+	for idx := range contDetails {
+		d := &contDetails[idx]
+		fmt.Fprintf(&csv, "%v,%v,%v,%v,%v,%v,%v,%v,%v,%v,%v,%v",
+			d.LabName,
+			d.LabPath,
+			d.AbsLabPath,
+			d.Name,
+			d.ContainerID,
+			d.Image,
+			d.Kind,
+			d.State,
+			d.Status,
+			d.IPv4Address,
+			d.IPv6Address,
+			d.Owner)
+
+		if o.Inspect.Wide {
+			fmt.Fprintf(&csv, ",%v", d.Netns)
+		}
+
+		csv.WriteString("\n")
+	}
+
+	fmt.Print(csv.String())
 }
 
 // PrintContainerInspect handles non-details output (table or grouped JSON summary).
@@ -445,10 +545,9 @@ func PrintContainerInspect(containers []clabruntime.GenericContainer, o *Options
 	contDetails := make([]clabtypes.ContainerDetails, 0, len(containers))
 
 	// Gather summary details of each container
+	netnsOwners := netnsOwnerNames(containers)
+
 	for idx := range containers {
-		if !o.Destroy.All && containers[idx].Labels[clabconstants.InternalNode] == "true" {
-			continue
-		}
 		absPath := containers[idx].Labels[clabconstants.TopoFile]
 
 		shortPath, err := getShortestTopologyPath(absPath)
@@ -484,6 +583,12 @@ func PrintContainerInspect(containers []clabruntime.GenericContainer, o *Options
 			cdet.Name = containers[idx].Names[0]
 		}
 
+		// The network namespace is a wide field, so that the default view of a node only
+		// shows the node itself and not its netns holder.
+		if o.Inspect.Wide {
+			cdet.Netns = netnsOf(&containers[idx], netnsOwners)
+		}
+
 		if group, ok := containers[idx].Labels[clabconstants.NodeGroup]; ok {
 			cdet.Group = group
 		}
@@ -517,12 +622,104 @@ func PrintContainerInspect(containers []clabruntime.GenericContainer, o *Options
 	case "table":
 		printContainerInspectTable(contDetails, o)
 	case "csv":
-		printContainerInspectCSV(contDetails)
+		printContainerInspectCSV(contDetails, o)
 	default:
 		return fmt.Errorf("internal error: unhandled format %q", o.Inspect.Format)
 	}
 
 	return nil
+}
+
+const (
+	containerNetworkModePrefix = "container:"
+	// nsNetworkModePrefix is the podman network mode of a container that joins the network
+	// namespace at a path.
+	nsNetworkModePrefix = "ns:"
+	// containerIDLen is the length of a full container ID, shortIDLen of its display form.
+	containerIDLen = 64
+	shortIDLen     = 12
+)
+
+// resolveNetworkModes replaces the container ID in the "container:<id>" network mode of the
+// containers with the name of that container, when it is among the listed containers.
+func resolveNetworkModes(containers []clabruntime.GenericContainer) {
+	names := make(map[string]string, len(containers))
+
+	for idx := range containers {
+		if len(containers[idx].Names) == 0 {
+			continue
+		}
+
+		names[containers[idx].ID] = containers[idx].Names[0]
+		names[containers[idx].ShortID] = containers[idx].Names[0]
+	}
+
+	for idx := range containers {
+		ref, ok := strings.CutPrefix(containers[idx].NetworkMode, containerNetworkModePrefix)
+		if !ok {
+			continue
+		}
+
+		switch name, ok := names[ref]; {
+		case ok:
+			containers[idx].NetworkMode = containerNetworkModePrefix + name
+		case len(ref) == containerIDLen:
+			// a container that is not listed, such as an external one.
+			containers[idx].NetworkMode = containerNetworkModePrefix + ref[:shortIDLen]
+		}
+	}
+}
+
+// netnsOwnerNames returns the names of the containers whose network namespace is joined by
+// other containers.
+func netnsOwnerNames(containers []clabruntime.GenericContainer) map[string]bool {
+	owners := make(map[string]bool)
+
+	for idx := range containers {
+		if ref, ok := strings.CutPrefix(
+			containers[idx].NetworkMode, containerNetworkModePrefix,
+		); ok {
+			owners[ref] = true
+		}
+	}
+
+	return owners
+}
+
+// netnsOf returns where the network namespace of a container comes from: the container or the
+// path it joins, its own name when other containers join it, "host" or "none". It is empty when
+// the container has a network namespace of its own that no other container joins.
+func netnsOf(ctr *clabruntime.GenericContainer, owners map[string]bool) string {
+	if ref, ok := strings.CutPrefix(ctr.NetworkMode, containerNetworkModePrefix); ok {
+		return ref
+	}
+
+	if path, ok := strings.CutPrefix(ctr.NetworkMode, nsNetworkModePrefix); ok {
+		return path
+	}
+
+	switch ctr.NetworkMode {
+	case "host", "none":
+		return ctr.NetworkMode
+	}
+
+	if len(ctr.Names) > 0 && owners[ctr.Names[0]] {
+		return ctr.Names[0]
+	}
+
+	return ""
+}
+
+// netnsCell formats the network namespace of a container for the table view.
+func netnsCell(d *clabtypes.ContainerDetails) string {
+	switch d.Netns {
+	case "":
+		return "-"
+	case d.Name:
+		return d.Netns + " (holder)"
+	default:
+		return d.Netns
+	}
 }
 
 // parseStatus extracts a simpler status string, focusing on health states.

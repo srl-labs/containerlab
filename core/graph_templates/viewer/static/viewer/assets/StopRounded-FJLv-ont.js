@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-DKj5X9O4.js";import{t}from"./createSvgIcon-lQ6rS52v.js";var n=e(),r=t((0,n.jsx)(`path`,{d:`M8 6h8c1.1 0 2 .9 2 2v8c0 1.1-.9 2-2 2H8c-1.1 0-2-.9-2-2V8c0-1.1.9-2 2-2`}),`StopRounded`);export{r as t};

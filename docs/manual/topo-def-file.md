@@ -10,7 +10,7 @@ tags:
 
 Containerlab builds labs based on the topology information that users pass to it. This topology information is expressed as a code contained in the _topology definition file_ which structure is the prime focus of this document.
 
--{{diagram(url='srl-labs/containerlab/diagrams/containerlab.drawio', page='4', title='', zoom='1.5')}}-
+-{{ clab_topology(file="lab-examples/clos01/clos01.clab.yml", annotations="docs/diagrams/clos01/clos01.clab.yml.split.annotations.json", title="A topology definition file and the lab it defines", view="split", leading_comment=False, height=540, fit_padding=0.08) }}-
 
 ## Topology definition components
 
@@ -39,7 +39,8 @@ Containerlab provides a [JSON schema file](https://github.com/srl-labs/container
 ///
 
 This topology results in the two nodes being started up and interconnected with each other using a single point-to-point interface:
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:0,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/srlceos01.drawio&quot;}"></div>
+
+-{{ clab_topology(file="lab-examples/srlceos01/srlceos01.clab.yml", annotations="docs/diagrams/srlceos01/srlceos01.clab.yml.annotations.json", title="SR Linux and cEOS lab and its management network", height=590, fit_padding=0.17) }}-
 
 Let's touch on the key components of the topology definition file used in this example.
 
@@ -577,8 +578,10 @@ In the extended format, the vars can be defined for the entire link or for each 
 The `ipv4` and `ipv6` fields allow for you to set the IPv4 and/or IPv6 address on an interface respectively; directly from the topology file.
 
 /// note
-The [Nokia SR Linux](../manual/kinds/srl.md), [Arista cEOS](../manual/kinds/ceos.md), [VyOS Networks VyOS](../manual/kinds/vyosnetworks_vyos.md), and [Cisco IOL](../manual/kinds/cisco_iol.md) kinds support this feature. Contributions to add support for other kinds are welcomed.
+The [Nokia SR Linux](../manual/kinds/srl.md), [Arista cEOS](../manual/kinds/ceos.md), [VyOS Networks VyOS](../manual/kinds/vyosnetworks_vyos.md), [Cisco IOL](../manual/kinds/cisco_iol.md), and [Linux container](../manual/kinds/linux.md) kinds support this feature. Contributions to add support for other kinds are welcomed.
 ///
+
+For Linux container nodes, containerlab configures the addresses directly in the container network namespace after deployment and reapplies them during `clab start` and `clab restart` operations before the node's `exec` commands run. When declarations change, `clab apply` adds, updates, or removes the corresponding addresses on running nodes while leaving addresses that are not managed by the topology declarations intact. The `--skip-post-deploy` flag disables address configuration during `deploy` and `apply`.
 
 Refer to the below example, where we configure some addressing on the node interfaces using the [brief](#brief-format) format where addresses are passed as an ordered list matching the order of which the endpoint interfaces are defined.
 
@@ -797,7 +800,7 @@ In the example above, the `ALPINE_VERSION` environment variable is used to set t
 | `$$var`            | Escape expressions. Result will be `$var`.                           |
 
 /// note
-Programs that use containerlab as a Go library can pass the environment variables to expand with the `core.WithTopologyEnv` option. The topology, the startup-config templates and `__IMPORT_ENVS` then use only these variables instead of the environment of the program, which keeps the program's own settings, such as secrets, out of the topologies it deploys. The option is not supported with lab runtimes such as Clabernetes (`c9s`). The variables are only used by the program that passes them and aren't stored with the lab, so commands run later from a shell, such as `containerlab destroy -t <topology>`, expand the topology with the environment of that shell and need the same variables to be set.
+Programs that use containerlab as a Go library can pass the environment variables to expand with the `core.WithTopologyEnv` option. The topology, the startup-config templates and `__IMPORT_ENVS` then use only these variables instead of the environment of the program, which keeps the program's own settings, such as secrets, out of the topologies it deploys. The option is not supported with lab runtimes such as Clabernetes (`c9s`), which evaluate the startup-config templates and `__IMPORT_ENVS` themselves. With lab runtimes, use `core.WithTopologyFileEnv` instead: it expands only the topology file with the given variables. With both options, a variable that isn't among the given ones gets its default value, such as `unset` in `${VAR:=unset}`, or stays in the topology as `$VAR`, and a lab runtime receives it like that. The variables are only used by the program that passes them and aren't stored with the lab, so commands run later from a shell, such as `containerlab destroy -t <topology>`, expand the topology with the environment of that shell and need the same variables to be set.
 ///
 
 ## Magic Variables

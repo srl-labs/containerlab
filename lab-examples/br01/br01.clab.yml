@@ -13,7 +13,7 @@ topology:
       kind: nokia_srlinux
     srl3:
       kind: nokia_srlinux
-    # note, that the bridge br-clab must be created manually
+    # containerlab creates the bridge br-clab if it does not exist
     br-clab:
       kind: bridge
 

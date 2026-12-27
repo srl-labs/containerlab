@@ -40,7 +40,7 @@ jobs:
     needs: check-license
     if: needs.check-license.outputs.available == 'true'
     env:
-      SRSIM_IMAGE_TAG: 26.7.R1
+      SRSIM_IMAGE_TAG: 26.10.R1
     strategy:
       matrix:
         include:

@@ -79,7 +79,7 @@ A key that the node's kind does not support is an error so take caution when usi
 
 `group` is a freeform string that denotes which group a node belongs to. This can be used to inherit values from the [groups](./topo-def-file.md#groups) container.
 
-The grouping is also used to sort topology elements on a [graph](../cmd/graph.md#layout-and-sorting).
+The group is also set on the nodes of a [Graphviz graph](../cmd/graph.md#graphviz), and custom [graph templates](../cmd/graph.md#template) get it with the node data.
 
 The inheritance model is as follows (from most specific to less specific):
 

@@ -1155,6 +1155,15 @@ func (d *DefaultNode) GetShortName() string {
 	return d.Cfg.ShortName
 }
 
+// OwnershipLab returns the lab name of nodes in the host namespace. Other labs share that
+// namespace, so the ownership markers of these nodes' interfaces include the lab name.
+func (d *DefaultNode) OwnershipLab() string {
+	if d.Cfg == nil || !d.Cfg.IsRootNamespaceBased {
+		return ""
+	}
+	return d.Cfg.Labels[clabconstants.Containerlab]
+}
+
 // DeployEndpoints deploys endpoints associated with the node.
 // The deployment of endpoints is done by deploying a link with the endpoint triggering it.
 func (d *DefaultNode) DeployEndpoints(ctx context.Context) error {
@@ -1279,6 +1288,14 @@ func (d *DefaultNode) RestoreEndpoints(ctx context.Context) error {
 	return nil
 }
 
+func (d *DefaultNode) restoreEndpoints(ctx context.Context) error {
+	if r, ok := d.OverwriteNode.(interface{ RestoreEndpoints(context.Context) error }); ok {
+		return r.RestoreEndpoints(ctx)
+	}
+
+	return d.RestoreEndpoints(ctx)
+}
+
 func (d *DefaultNode) Stop(ctx context.Context) error {
 	cfg := d.Config()
 
@@ -1316,7 +1333,7 @@ func (d *DefaultNode) Stop(ctx context.Context) error {
 			return nil
 		}
 
-		if restoreErr := d.RestoreEndpoints(ctx); restoreErr != nil {
+		if restoreErr := d.restoreEndpoints(ctx); restoreErr != nil {
 			return errors.Join(
 				fmt.Errorf("node %q failed stopping container: %w", cfg.ShortName, err),
 				fmt.Errorf("failed to restore endpoints: %w", restoreErr),
@@ -1352,7 +1369,7 @@ func (d *DefaultNode) Start(ctx context.Context) error {
 		return fmt.Errorf("node %q failed starting container: %w", cfg.ShortName, err)
 	}
 
-	if err := d.RestoreEndpoints(ctx); err != nil {
+	if err := d.restoreEndpoints(ctx); err != nil {
 		_ = d.Runtime.StopContainer(ctx, cfg.LongName, d.StopSignal)
 		return err
 	}

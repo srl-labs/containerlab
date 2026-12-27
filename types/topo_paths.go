@@ -114,6 +114,13 @@ func (t *TopoPaths) SetLabDir(p string) (err error) {
 	return nil
 }
 
+// SetTopologyName sets the topology name that the name-dependent paths, such as the ssh config
+// file, are built from. Unlike SetLabDirByPrefix it leaves the lab directory alone, as needed
+// for a lab that is known by its name only.
+func (t *TopoPaths) SetTopologyName(topologyName string) {
+	t.topoName = topologyName
+}
+
 // SetLabDirByPrefix sets the labDir foldername (no abs path, but the last element) usually the
 // topology name.
 func (t *TopoPaths) SetLabDirByPrefix(topologyName string) (err error) {

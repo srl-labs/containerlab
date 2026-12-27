@@ -1,0 +1,113 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "client1",
+      "position": {
+        "x": -248,
+        "y": -34
+      },
+      "icon": "client",
+      "iconColor": "#f59e0b",
+      "box": {
+        "borderColor": "#f59e0b",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "asav1",
+      "position": {
+        "x": -28,
+        "y": -34
+      },
+      "icon": "firewall",
+      "iconColor": "#0aa5d3",
+      "box": {
+        "borderColor": "#0aa5d3",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "client2",
+      "position": {
+        "x": 192,
+        "y": -34
+      },
+      "icon": "client",
+      "iconColor": "#f59e0b",
+      "box": {
+        "borderColor": "#f59e0b",
+        "borderWidth": 1
+      }
+    }
+  ],
+  "freeTextAnnotations": [
+    {
+      "id": "client1-platform",
+      "text": "Linux",
+      "position": {
+        "x": -320,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "asav1-platform",
+      "text": "Cisco ASAv",
+      "position": {
+        "x": -100,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "client2-platform",
+      "text": "Linux",
+      "position": {
+        "x": 120,
+        "y": 52
+      },
+      "width": 200,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    }
+  ],
+  "edgeAnnotations": [
+    {
+      "source": "client1",
+      "sourceEndpoint": "eth1",
+      "target": "asav1",
+      "targetEndpoint": "eth1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "client2",
+      "sourceEndpoint": "eth1",
+      "target": "asav1",
+      "targetEndpoint": "eth2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "show-all",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56
+  }
+}

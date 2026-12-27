@@ -118,4 +118,4 @@ The following labs feature Juniper vMX node:
 * vMX requires Linux kernel 4.17+
 * To check the boot log, use `docker logs -f <node-name>`.
 
-[^1]: https://github.com/srl-labs/vrnetlab/pull/98
+[^1]: <https://github.com/srl-labs/vrnetlab/pull/98>

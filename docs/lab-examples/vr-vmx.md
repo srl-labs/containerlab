@@ -1,3 +1,5 @@
+# Nokia SR Linux and Juniper vMX
+
 |                               |                                                                                      |
 | ----------------------------- | ------------------------------------------------------------------------------------ |
 | **Description**               | A Nokia SR Linux connected back-to-back with Juniper vMX                             |
@@ -13,7 +15,9 @@ A lab consists of an SR Linux node connected with Juniper vMX via a point-to-poi
 
 Juniper vMX VM is launched as a container, using [vrnetlab integration](../manual/vrnetlab.md).
 
-<div class="mxgraph" style="max-width:100%;border:1px solid transparent;margin:0 auto; display:block;" data-mxgraph="{&quot;page&quot;:0,&quot;zoom&quot;:1.5,&quot;highlight&quot;:&quot;#0000ff&quot;,&quot;nav&quot;:true,&quot;check-visible-state&quot;:true,&quot;resize&quot;:true,&quot;url&quot;:&quot;https://raw.githubusercontent.com/srl-labs/containerlab/diagrams/vr02.drawio&quot;}"></div>
+-{{ clab_topology(file="lab-examples/vr02/vr02.clab.yml", annotations="docs/diagrams/vr02/vr02.clab.yml.annotations.json", title="SR Linux and vMX lab and its management network", height=590, fit_padding=0.17) }}-
+
+Below the link, the diagram shows the names that the interfaces `e1-1` and `eth1` have in the network operating systems: `ethernet-1/1` in SR Linux and `ge-0/0/0` in vMX.
 
 ## Use cases
 

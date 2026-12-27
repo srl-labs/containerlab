@@ -20,7 +20,7 @@
           pname = "containerlab";
           inherit version;
           src = ./.;
-          vendorHash = "sha256-LI5/07zQXYRcyxWdFxezPjIJRyy46GmeA3g8p0AyDo0=";
+          vendorHash = "sha256-8guTeyCEzIVV4zXmOX3Z66WabRJqUX93bAUlc9QV4PQ=";
           env = {
             CGO_ENABLED = 0;
           };

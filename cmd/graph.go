@@ -16,6 +16,7 @@ import (
 	clabcore "github.com/srl-labs/containerlab/core"
 	clabruntime "github.com/srl-labs/containerlab/runtime"
 	clabtypes "github.com/srl-labs/containerlab/types"
+	clabutils "github.com/srl-labs/containerlab/utils"
 )
 
 func graphCmd(o *Options) (*cobra.Command, error) {
@@ -24,6 +25,9 @@ func graphCmd(o *Options) (*cobra.Command, error) {
 		Short: "generate a topology graph",
 		Long: "generate topology graph based on the topology definition file and " +
 			"running containers\nreference: https://containerlab.dev/cmd/graph/",
+		PreRun: func(_ *cobra.Command, _ []string) {
+			graphObtainRootPrivs(o)
+		},
 		RunE: func(cobraCmd *cobra.Command, _ []string) error {
 			return graphFn(cobraCmd.Context(), o)
 		},
@@ -110,7 +114,49 @@ func graphCmd(o *Options) (*cobra.Command, error) {
 	return c, nil
 }
 
+// graphObtainRootPrivs tries to get root privileges for the built-in page that shows the state
+// of the deployed lab: the state of the interfaces is read from the network namespaces of the
+// nodes. Without them the page is served all the same, with the state of the nodes alone.
+//
+// A custom template and its static files are read as the invoking user, so that the web server
+// does not serve files this user cannot read.
+func graphObtainRootPrivs(o *Options) {
+	if !graphWantsRootPrivs(o) {
+		return
+	}
+
+	if err := clabutils.CheckAndGetRootPrivs(); err != nil {
+		log.Info("Serving the topology graph without the state of the links", "reason", err)
+	}
+}
+
+// graphServesBuiltinPage tells whether graph serves the page of the built-in topology viewer.
+func graphServesBuiltinPage(o *Options) bool {
+	return !o.Graph.GenerateDotFile && !o.Graph.GenerateMermaid && !o.Graph.GenerateDrawIO &&
+		o.Graph.Template == ""
+}
+
+// graphWantsRootPrivs tells whether graph serves the built-in page for a lab it looks at.
+func graphWantsRootPrivs(o *Options) bool {
+	return graphServesBuiltinPage(o) && !o.Graph.Offline && !commandSkipsRoot(o.Global.Runtime)
+}
+
+// graphDropNodeFilter drops the node filter for the built-in page. That page draws the whole
+// topology definition, so it takes the whole lab to show the state of all its nodes and links.
+func graphDropNodeFilter(o *Options) {
+	if !graphServesBuiltinPage(o) || len(o.Filter.NodeFilter) == 0 {
+		return
+	}
+
+	log.Warn("The node filter is not applied to the default topology view, " +
+		"it shows the whole topology")
+
+	o.Filter.NodeFilter = nil
+}
+
 func graphFn(ctx context.Context, o *Options) error {
+	graphDropNodeFilter(o)
+
 	c, err := clabcore.NewContainerLab(o.ToClabOptions()...)
 	if err != nil {
 		return err
@@ -201,9 +247,18 @@ func graphFn(ctx context.Context, o *Options) error {
 
 	log.Debugf("generating graph using data: %s", string(b))
 	topoD := clabcore.TopoData{
-		Name: c.Config.Name,
-		Data: template.JS(string(b)), // skipcq: GSC-G203
+		Name:        c.Config.Name,
+		Data:        template.JS(string(b)), // skipcq: GSC-G203
+		Topology:    c.RenderedTopology(),
+		Annotations: c.TopologyAnnotations(),
+		Filename:    c.GraphFilename(),
 	}
 
-	return c.ServeTopoGraph(o.Graph.Template, o.Graph.StaticDirectory, o.Graph.Server, topoD)
+	return c.ServeTopoGraph(
+		o.Graph.Template,
+		o.Graph.StaticDirectory,
+		o.Graph.Server,
+		topoD,
+		o.Graph.Offline,
+	)
 }

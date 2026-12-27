@@ -127,12 +127,16 @@ Only a subset of topology changes can be reconciled:
   `vxlan-stitch`, `dummy`, and `bridge`
 - distributed nodes, such as SR-SIM with components, are supported for node and link add/delete
 - root-namespace-based and `ext-container` nodes can participate in link reconciliation; deploy
-  does not create or delete their underlying resource
+  does not create or delete their underlying resource, except for
+  [Linux bridges](../manual/kinds/bridge.md#bridge-lifecycle)
 - configuration drift that would require recreating an externally managed node is rejected
 - nodes with `auto-remove` enabled are not supported
-- `network-mode: container:<...>` users/providers are not supported
+- `network-mode: container:<...>` users/providers are not supported, except for
+  [bridge nodes in a container namespace](../manual/kinds/bridge.md#bridges-in-container-namespace)
 - existing node definition reconciliation is limited to fields captured in the state file
-- existing link parameter/type changes with the same runtime interface names are not applied in
+- a changed VNI, remote, destination port or source port of a `vxlan` or `vxlan-stitch` link is
+  applied by recreating that link
+- other link parameter/type changes with the same runtime interface names are not applied in
   place; use `redeploy` for those changes
 - a running lab is identified by its name, so deploy refuses to reconcile a lab whose nodes were
   deployed with another lab directory, e.g. from a different topology file that uses the same
@@ -151,7 +155,13 @@ reconciliation. Older labs without this state file can still reconcile supported
 but existing node definition changes are not inferred until a state file has been written. Older
 or manually created interfaces without containerlab's ownership marker are left untouched. If
 such an interface blocks a requested link change, deployment fails instead of deleting it.
-Removed `vxlan-stitch` host-side interfaces are cleaned up on a best-effort basis when their
+The marker of an interface in the host namespace, such as a port of a host bridge, includes the
+lab name, so a lab only reconciles its own ports on a bridge it shares with other labs. Ports that
+earlier releases created are recognized by the lab whose state file records them.
+The state file also records the interfaces of every deployed link, including the host-side
+interfaces of `vxlan-stitch` links, and reconciliation removes the recorded interfaces of links
+that left the topology. Host-side `vxlan-stitch` interfaces the state file does not record, such
+as those of labs deployed by older releases, are cleaned up on a best-effort basis when their
 default runtime names can be derived from the stale node endpoint.
 
 Deleted nodes are removed directly from the runtime. Node lab directories are kept.
@@ -257,6 +267,23 @@ The local `--dry-run` flag prints the planned changes without applying them. For
 With the `c9s` runtime the plan also lists the Pods that a link change replaces, so a `recreate` on a VM-backed node is visible before it reboots. Nodes whose kind declares `live` link handling do not appear.
 
 `--dry-run` cannot be combined with `--reconfigure`, since reconfigure always destroys and redeploys the full lab.
+
+#### format
+
+The local `--format | -f` flag selects `table` or `json` output for the final
+deployment summary. It also controls the output of `--dry-run` and, with the
+Clabernetes runtime, `--emit-crs`.
+
+#### graph
+
+The local `--graph | -g` flag writes a Graphviz DOT representation of the
+deployed topology to the lab directory under `graph/<topology-name>.dot`. If
+the Graphviz `dot` command is installed, containerlab also creates a PNG file
+in the same directory.
+
+For the other available graph formats and the interactive HTML view, use the
+standalone [`graph`](graph.md) command. The deploy flag is supported by local
+container runtimes only.
 
 #### max-workers
 

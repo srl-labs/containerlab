@@ -12,15 +12,19 @@ import (
 
 // GenericContainer stores generic container data.
 type GenericContainer struct {
-	Names           []string
-	ID              string
-	ShortID         string // trimmed ID for display purposes
-	Image           string
-	State           string
-	Status          string
-	Labels          map[string]string
-	Pid             int
-	NetworkName     string
+	Names       []string
+	ID          string
+	ShortID     string // trimmed ID for display purposes
+	Image       string
+	State       string
+	Status      string
+	Labels      map[string]string
+	Pid         int
+	NetworkName string
+	// NetworkMode is the runtime's network mode of the container, such as the name of a
+	// network, "host", "none" or "container:<id or name>" when the container joins the network
+	// namespace of another container.
+	NetworkMode     string `json:",omitempty"`
 	NetworkSettings GenericMgmtIPs
 	Mounts          []ContainerMount
 	Runtime         ContainerRuntime

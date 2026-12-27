@@ -513,28 +513,6 @@ div.highlight.code-scroll-sm pre>code {
 }
 
 /* diagrams & video ---------------------------------------------------------- */
-.clab-diagram {
-  margin: 1.4rem 0 0;
-  text-align: center;
-}
-
-/* the diagrams.net viewer pins .mxgraph to an inline pixel width/height; cap it
-   to the column, let the SVG viewBox drive proportional scaling, and center the
-   figure with auto margins */
-.clab-diagram .mxgraph {
-  display: block;
-  width: 100%;
-  height: auto !important;
-  margin: 0 auto;
-  border: 1px solid transparent;
-}
-
-.clab-diagram .mxgraph svg {
-  width: 100% !important;
-  height: auto !important;
-  max-width: 100%;
-}
-
 .clab-section .iframe-container {
   max-width: 44rem;
   height: auto;
@@ -547,6 +525,67 @@ div.highlight.code-scroll-sm pre>code {
 .clab-home .clab-section img {
   display: block;
   margin-inline: auto;
+}
+
+/* screenshot ------------------------------------------------------------------ */
+/* spans the section like the diagrams */
+.md-typeset .clab-shot {
+  width: auto;
+  max-width: none;
+  margin: 1.4rem 0 0;
+}
+
+.clab-shot>p {
+  margin: 0;
+}
+
+.clab-shot img {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--clab-border);
+  border-radius: 8px;
+}
+
+.md-typeset .clab-shot figcaption {
+  max-width: none;
+  margin: 0.8rem auto 0;
+  color: var(--md-default-fg-color--light);
+  font-style: normal;
+}
+
+/* the platforms diagram is drawn on the page without a frame, as wide as the
+   column. Its height follows its width, so that it fills the figure on every screen */
+.clab-platforms {
+  container-type: inline-size;
+}
+
+.clab-platforms clab-topology {
+  --clab-height: clamp(190px, 54vw, 670px);
+}
+
+@supports (height: 1cqw) {
+  .clab-platforms clab-topology {
+    --clab-height: 54cqw;
+  }
+}
+
+/* split view: the YAML pane is as wide as its longest line, so that it does not
+   scroll sideways, and the diagram gets the rest, at least 45% of the width. The
+   scrollbar of a file longer than the pane has a place of its own */
+clab-topology[data-view="split"] {
+  --clab-split: minmax(45%, 1fr) minmax(30%, max-content);
+}
+
+clab-topology pre.clab-source {
+  scrollbar-gutter: stable;
+}
+
+/* a screenshot comes in a variant per color scheme, marked with a class:
+   the `#only-light` and `#only-dark` URL suffixes of the theme end up in the
+   links to the images and fail the link check */
+[data-md-color-scheme="default"] .md-typeset img.only-dark,
+[data-md-color-scheme="slate"] .md-typeset img.only-light {
+  display: none;
 }
 
 /* cards -------------------------------------------------------------------- */

@@ -45,6 +45,7 @@ To format the code, use:
 ```bash
 make format
 ```
+Always run before pushing code.
 
 ## Building
 

@@ -246,7 +246,7 @@ With these steps done[^5], you should be able to click on the "fin" icon next to
 
 ## Containerlab GUI
 
-The [Containerlab GUI](gui/index.md#packet-capture) exposes packet capture from interface actions. In VS Code, the capture action can open a Wireshark VNC session in a VS Code webview, avoiding local extcap plugin and `packetflix://` handler setup for that workflow.
+The [Containerlab GUI](gui.md) starts a packet capture from the context menu of a node, a link or an interface. By default Wireshark opens in a window and streams from the lab host, so there is no extcap plugin or `packetflix://` handler to set up on your computer. See [Capture packets](https://containerlab.app/guides/troubleshooting/#capture-packets) in the GUI documentation.
 
 ## Examples
 
@@ -327,6 +327,6 @@ ip netns exec $netns_name ip link
 
 [^1]: Install `tshark` if you don't have it, or edit the script to use `tcpdump` instead.
 [^2]: It is more than just a UI for Wireshark, but in the context of pcap capture we focus on this feature solely.
-[^3]: https://github.com/siemens/cshargextcap/issues/14#issuecomment-1932267889
+[^3]: <https://github.com/siemens/cshargextcap/issues/14#issuecomment-1932267889>
 [^4]: If you granted your Terminal app full permission to the disk you could use `cp` instead of a Finder, but if you see "operation not permitted" error, then try using Finder when copying the file.
 [^5]: You may be asked to allow running the application downloaded from Internet as per MacOS security policy.
