@@ -261,7 +261,7 @@ add name=lo0
 set [ find default-name=ether1 ] disable-running-check=no
 set [ find default-name=ether2 ] disable-running-check=no
 /ip vrf
-add comment=clab-mgmt interfaces=ether1 name=mgmt
+add comment=clab-mgmt interfaces=ether1 name=clab-mgmt
 add interfaces=none name="user vrf"
 /ip address
 add address=172.20.20.4/24 comment=clab-mgmt interface=ether1 network=\
@@ -271,12 +271,12 @@ add address=2.2.2.2 interface=lo0 network=2.2.2.2
 /ip dhcp-client
 add disabled=yes interface=ether1 name=client1
 /ip route
-add comment=clab-mgmt dst-address=0.0.0.0/0 gateway=172.20.20.1@mgmt \
-    routing-table=mgmt
+add comment=clab-mgmt dst-address=0.0.0.0/0 gateway=172.20.20.1@clab-mgmt \
+    routing-table=clab-mgmt
 add dst-address=0.0.0.0/0 gateway=10.0.0.1
 /ipv6 route
-add comment=clab-mgmt dst-address=::/0 gateway=3fff:172:20:20::1@mgmt \
-    routing-table=mgmt
+add comment=clab-mgmt dst-address=::/0 gateway=3fff:172:20:20::1@clab-mgmt \
+    routing-table=clab-mgmt
 /ipv6 address
 add address=3fff:172:20:20::4 advertise=no comment=clab-mgmt interface=ether1
 /ipv6 nd
@@ -288,8 +288,8 @@ add include=static name="data ports"
 /interface list member
 add comment=clab-mgmt interface=ether1 list=clab-management
 /ip service
-set ssh vrf=mgmt
-set www vrf=mgmt
+set ssh vrf=clab-mgmt
+set www vrf=clab-mgmt
 set api disabled=yes vrf="user vrf"
 /snmp community
 add addresses=10.0.0.0/30 name=save-check
@@ -302,7 +302,8 @@ set name=r2
 func TestFilterLauncherConfig(t *testing.T) {
 	got := filterLauncherConfig(exportedConfig)
 
-	if strings.Contains(got, "clab-mgmt") {
+	// User service bindings to the clab-mgmt VRF stay; only tagged objects go.
+	if strings.Contains(got, "comment=clab-mgmt") {
 		t.Errorf("filtered config still contains a clab-mgmt object:\n%s", got)
 	}
 	for _, gone := range []string{
@@ -326,8 +327,8 @@ func TestFilterLauncherConfig(t *testing.T) {
 		"/ip neighbor discovery-settings set discover-interface-list=static",
 		"/ip vrf",
 		`add interfaces=none name="user vrf"`,
-		"set ssh vrf=mgmt",
-		"set www vrf=mgmt",
+		"set ssh vrf=clab-mgmt",
+		"set www vrf=clab-mgmt",
 		`set api disabled=yes vrf="user vrf"`,
 		"add addresses=10.0.0.0/30 name=save-check",
 		"/ip service set [find where name=winbox dynamic=no] vrf=main",
@@ -342,7 +343,7 @@ func TestFilterLauncherConfig(t *testing.T) {
 func TestFilterLauncherConfigContinuationLines(t *testing.T) {
 	in := "/ip route\n" +
 		"add comment=clab-mgmt dst-address=0.0.0.0/0 \\\n" +
-		"    gateway=198.18.255.2 routing-table=mgmt\n" +
+		"    gateway=198.18.255.2 routing-table=clab-mgmt\n" +
 		"add dst-address=10.9.0.0/16 gateway=10.0.0.2 \\\n" +
 		"    routing-table=main\n"
 
