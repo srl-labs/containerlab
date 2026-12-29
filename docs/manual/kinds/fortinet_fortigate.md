@@ -6,7 +6,7 @@ kind_display_name: Fortinet Fortigate
 ---
 # -{{ kind_display_name }}-
 
--{{ kind_display_name }}- virtualized security appliance is identified with the `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md). It is built using the [srl-labs/vrnetlab](../vrnetlab.md) project and essentially is a Qemu VM packaged in a docker container format.
+-{{ kind_display_name }}- virtualized security appliance is identified with the `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md). It is built using the [srl-labs/vrnetlab](../vms.md) project and essentially is a Qemu VM packaged in a docker container format.
 
 The integration of -{{ kind_display_name }}- has been tested with v7.0.14 release. Note, that releases >= 7.2.0 would require a valid license and internet access to activate the -{{ kind_display_name }}- VM.
 

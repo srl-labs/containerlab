@@ -6,7 +6,7 @@ kind_display_name: Cisco Nexus 9000v
 ---
 # -{{ kind_display_name }}-
 
-Cisco Nexus9000v virtualized router is identified with `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md). It is built using [vrnetlab](../vrnetlab.md) project and essentially is a Qemu VM packaged in a docker container format.
+Cisco Nexus9000v virtualized router is identified with `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md). It is built using [vrnetlab](../vms.md) project and essentially is a Qemu VM packaged in a docker container format.
 
 Cisco Nexus 9000v nodes launched with containerlab comes up pre-provisioned with SSH, SNMP, NETCONF, NXAPI and gRPC services enabled.
 
@@ -27,7 +27,7 @@ topology:
         QEMU_SMP: 2 # N9kv-lite requires minimum 2 CPUs
 ```
 
-Please refer to ['tuning qemu parameters'](../vrnetlab.md#tuning-qemu-parameters) section for more details.
+Please refer to ['tuning qemu parameters'](../vms.md#tuning-qemu-parameters) section for more details.
 ///
 
 ## Managing -{{ kind_display_name }}- nodes
@@ -96,7 +96,7 @@ The example ports above would be mapped to the following Linux interfaces inside
 * `eth1` - first data interface, mapped to the first data port of the VM (rendered as `Ethernet1/1`)
 * `eth2+` - second and subsequent data interfaces, mapped to the second and subsequent data ports of the VM (rendered as `Ethernet1/2` and so on)
 
-When containerlab launches -{{ kind_display_name }}- node the management interface of the VM gets assigned `10.0.0.15/24` address from the QEMU DHCP server, unless you use the **[Transparent Management](../vrnetlab.md#management-interface)**, in which case the management interface will use the same network as the container host. This interface is transparently stitched with container's `eth0` interface such that users can reach the management plane of the -{{ kind_display_name }}- using containerlab's assigned IP.
+When containerlab launches -{{ kind_display_name }}- node the management interface of the VM gets assigned `10.0.0.15/24` address from the QEMU DHCP server, unless you use the **[Transparent Management](../vms.md#management-interface)**, in which case the management interface will use the same network as the container host. This interface is transparently stitched with container's `eth0` interface such that users can reach the management plane of the -{{ kind_display_name }}- using containerlab's assigned IP.
 
 Data interfaces `Ethernet1/1+` need to be configured with IP addressing manually using CLI or other available management interfaces.
 

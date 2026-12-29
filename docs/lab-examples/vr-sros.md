@@ -12,7 +12,7 @@
 ## Description
 A lab consists of an SR Linux node connected with Nokia SR OS via a point-to-point ethernet link. Both nodes are also connected with their management interfaces to the `clab` docker network.
 
-Nokia SR OS VM is launched as a container, using [vrnetlab integration](../manual/vrnetlab.md).
+Nokia SR OS VM is launched as a container, using [vrnetlab integration](../manual/vms.md).
 
 -{{ clab_topology(file="lab-examples/vr01/vr01.clab.yml", annotations="docs/diagrams/vr01/vr01.clab.yml.annotations.json", title="SR Linux and SR OS lab and its management network", height=590, fit_padding=0.17) }}-
 

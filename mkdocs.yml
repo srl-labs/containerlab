@@ -85,9 +85,9 @@ nav:
       - Configuration artifacts: manual/conf-artifacts.md
       - Network: manual/network.md
       - Packet capture & Wireshark: manual/wireshark.md
-      - VM based routers integration: manual/vrnetlab.md
+      - VM based routers integration: manual/vms.md
       - Hosts for VM-based kinds: manual/vm-host.md
-      - C9s (Clabernetes):
+      - C9s a.k.a Clabernetes:
           - manual/clabernetes/index.md
           - manual/clabernetes/runtime.md
       - Node filtering: manual/node-filtering.md

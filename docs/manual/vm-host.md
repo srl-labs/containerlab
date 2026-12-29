@@ -2,7 +2,7 @@
 
 Many kinds in containerlab run the network OS as a virtual machine inside a container. The container starts like any other, but the VM in it needs [KVM](https://www.linux-kvm.org/page/Main_Page) from the machine containerlab runs on. This page covers what that machine must offer, how to check it in a minute, and how to get a cloud VM that has it.
 
-It applies to the kinds built with [vrnetlab](vrnetlab.md) and to other kinds that start QEMU in the container, such as [MikroTik CHR](kinds/mikrotik_chr.md). Kinds that are plain containers, such as [Nokia SR Linux](kinds/srl.md), run without any of this.
+It applies to the kinds built with [vrnetlab](vms.md) and to other kinds that start QEMU in the container, such as [MikroTik CHR](kinds/mikrotik_chr.md). Kinds that are plain containers, such as [Nokia SR Linux](kinds/srl.md), run without any of this.
 
 ## What the host needs
 

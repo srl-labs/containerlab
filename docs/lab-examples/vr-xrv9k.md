@@ -12,7 +12,7 @@
 ## Description
 A lab consists of an SR Linux node connected with Cisco XRv9k via a point-to-point ethernet link. Both nodes are also connected with their management interfaces to the `clab` docker network.
 
-Cisco XRv9k VM is launched as a container, using [vrnetlab integration](../manual/vrnetlab.md).
+Cisco XRv9k VM is launched as a container, using [vrnetlab integration](../manual/vms.md).
 
 -{{ clab_topology(file="lab-examples/vr04/vr04.clab.yml", annotations="docs/diagrams/vr04/vr04.clab.yml.annotations.json", title="SR Linux and XRv9k lab and its management network", height=590, fit_padding=0.17) }}-
 

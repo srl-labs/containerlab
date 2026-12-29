@@ -6,7 +6,7 @@ kind_display_name: F5 BIG-IP VE
 ---
 # -{{ kind_display_name }}-
 
--{{ kind_display_name }}- is identified with the `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md). It is built using the [srl-labs/vrnetlab](../vrnetlab.md) project and runs a QEMU/KVM VM packaged in a docker container.
+-{{ kind_display_name }}- is identified with the `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md). It is built using the [srl-labs/vrnetlab](../vms.md) project and runs a QEMU/KVM VM packaged in a docker container.
 
 ## Getting F5 BIG-IP VE disk image
 

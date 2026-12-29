@@ -9,13 +9,13 @@ kind_short_display_name: IOL
 
 -{{ kind_display_name }}- (IOS On Linux or -{{ kind_short_display_name }}- for short) is a version of Cisco IOS/IOS-XE software which is packaged as binary, in other words it does not require a virtual machine, hence the name IOS *On Linux*.
 
-It is identified with `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md) and built using [vrnetlab](../vrnetlab.md) project and essentially is the IOL binary packaged into a docker container.
+It is identified with `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md) and built using [vrnetlab](../vms.md) project and essentially is the IOL binary packaged into a docker container.
 
 ## Getting and building -{{ kind_display_name }}-
 
 You can get -{{ kind_display_name }}- from Cisco's CML refplat .iso. It is identified by the `iol` or `ioll2` prefix.
 
-From the IOL binary you are required to build a container using the [vrnetlab](../vrnetlab.md) project.
+From the IOL binary you are required to build a container using the [vrnetlab](../vms.md) project.
 
 IOL is distributed as two versions:
 
@@ -30,7 +30,7 @@ IOL is distributed as two versions:
 - 768Mb of RAM.
 - 1Mb of disk space for the NVRAM (where configuration is saved).
 
-Using [KSM](../vrnetlab.md#memory-optimization) you can achieve a higher density of IOL nodes per GB of RAM.
+Using [KSM](../vms.md#memory-optimization) you can achieve a higher density of IOL nodes per GB of RAM.
 
 ## Managing -{{ kind_display_name }}- nodes
 

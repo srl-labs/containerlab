@@ -12,7 +12,7 @@
 ## Description
 A lab consists of an SR Linux node connected with Cisco XRv via a point-to-point ethernet link. Both nodes are also connected with their management interfaces to the `clab` docker network.
 
-Cisco XRv VM is launched as a container, using [vrnetlab integration](../manual/vrnetlab.md).
+Cisco XRv VM is launched as a container, using [vrnetlab integration](../manual/vms.md).
 
 -{{ clab_topology(file="lab-examples/vr03/vr03.clab.yml", annotations="docs/diagrams/vr03/vr03.clab.yml.annotations.json", title="SR Linux and XRv lab and its management network", height=590, fit_padding=0.17) }}-
 

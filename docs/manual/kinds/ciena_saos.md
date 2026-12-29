@@ -8,7 +8,7 @@ kind_display_name: Ciena SAOS 10
 
 The Ciena SAOS 10 Simulator is identified with the `ciena_saos` kind in the
 [topology file](../topo-def-file.md). It is distributed by Ciena as a
-[vrnetlab](../vrnetlab.md)-packaged container image and runs as a Qemu VM inside
+[vrnetlab](../vms.md)-packaged container image and runs as a Qemu VM inside
 the container.
 
 ## Host requirements
@@ -26,7 +26,7 @@ Each running container launches a VM with the following resources:
 
 Users can adjust the CPU and memory resources by setting the appropriate
 environment variables as explained in the
-[Tuning Qemu Parameters section](../vrnetlab.md#tuning-qemu-parameters).
+[Tuning Qemu Parameters section](../vms.md#tuning-qemu-parameters).
 
 By default the kind uses the `tc` dataplane connection mode. When
 `connection-mode` is set to `macvtap`, the launcher additionally bind-mounts the

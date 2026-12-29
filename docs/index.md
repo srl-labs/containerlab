@@ -131,7 +131,7 @@ Labs can also be built and operated from a GUI. Draw a topology on a canvas, dep
 <section class="clab-section" markdown>
 ## Supported platforms
 
-Containerlab focuses on the containerized Network Operating Systems which are typically used to test network features and designs. It can also launch traditional virtual machine based routers using [vrnetlab or boxen integration](manual/vrnetlab.md), and it can wire arbitrary linux containers into a lab.
+Containerlab focuses on the containerized Network Operating Systems which are typically used to test network features and designs. It can also launch traditional virtual machine based routers using [vrnetlab or boxen integration](manual/vms.md), and it can wire arbitrary linux containers into a lab.
 
 <figure class="clab-shot clab-platforms" markdown>
 -{{ clab_topology(file="docs/diagrams/multivendor.clab.yml", annotations="docs/diagrams/multivendor.clab.yml.annotations.json", title="Multi-vendor lab", borderless=True, hover_cards=True, link_hover=True, pan=False, fit_padding=0.03) }}-

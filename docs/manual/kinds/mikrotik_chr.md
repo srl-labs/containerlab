@@ -6,7 +6,7 @@ kind_display_name: MikroTik RouterOS CHR
 ---
 # -{{ kind_display_name }}-
 
-[MikroTik RouterOS](https://mikrotik.com/software) Cloud Hosted Router (CHR) from the **official [`mikrotik/chr`](https://hub.docker.com/r/mikrotik/chr) image** is identified with the `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md). The image is published by MikroTik for `amd64` and `arm64` and is used as is: no [vrnetlab](../vrnetlab.md) build is needed.
+[MikroTik RouterOS](https://mikrotik.com/software) Cloud Hosted Router (CHR) from the **official [`mikrotik/chr`](https://hub.docker.com/r/mikrotik/chr) image** is identified with the `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md). The image is published by MikroTik for `amd64` and `arm64` and is used as is: no [vrnetlab](../vms.md) build is needed.
 
 The image is a QEMU VM (Alpine, qemu and the CHR disk) in a container. Its own `/start.sh` is not made for orchestrated links ([#3116](https://github.com/srl-labs/containerlab/issues/3116)), so the kind writes a launcher script into the node's lab directory, mounts it read-only and runs it as the entrypoint instead. The launcher uses only the tools that ship in the image.
 
@@ -200,7 +200,7 @@ KVM is used when `/dev/kvm` is available. Without it the image's QEMU runs under
 
 Management is transparent: the IPv4 and IPv6 addresses and gateways containerlab gives the node's `eth0` are configured on RouterOS `ether1`, and the container's `eth0` is bridged to the VM's `ether1`. The address in the topology table is the one in the RouterOS configuration.
 
-The image ships busybox only (no `tc`), so where vrnetlab's [transparent management](../vrnetlab.md#management-interface) redirects with tc-mirred, this kind uses a Linux bridge. The container itself has no address on the management network; it reaches RouterOS for bootstrap over IPv6 link-local on that bridge.
+The image ships busybox only (no `tc`), so where vrnetlab's [transparent management](../vms.md#management-interface) redirects with tc-mirred, this kind uses a Linux bridge. The container itself has no address on the management network; it reaches RouterOS for bootstrap over IPv6 link-local on that bridge.
 
 The launcher places `ether1` in a native `mgmt` VRF before `main`. RouterOS creates its routing table and connected routes; the launcher adds IPv4 and IPv6 defaults that resolve their gateways in `mgmt`. No source-policy rules or route leaks are added. Data interfaces remain in `main`, so a lab default route does not take management replies away from `ether1`. CHR's `ether1` DHCP client is disabled.
 
