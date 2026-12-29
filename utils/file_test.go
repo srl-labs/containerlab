@@ -79,9 +79,11 @@ func TestFilenameForURLContentDisposition(t *testing.T) {
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Disposition", tt.header)
-			}))
+			srv := httptest.NewServer(
+				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Disposition", tt.header)
+				}),
+			)
 			defer srv.Close()
 
 			got := FilenameForURL(context.Background(), srv.URL+"/raw/node1.partial.cfg")
