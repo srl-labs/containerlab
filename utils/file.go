@@ -696,7 +696,8 @@ func FilenameForURL(ctx context.Context, rawUrl string) string {
 		defer resp.Body.Close()
 
 		if cd := resp.Header.Get("Content-Disposition"); cd != "" {
-			if _, params, err := mime.ParseMediaType(cd); err == nil {
+			// the header may carry no filename, e.g. GitLab serves raw files as "inline"
+			if _, params, err := mime.ParseMediaType(cd); err == nil && params["filename"] != "" {
 				return params["filename"]
 			}
 		}
