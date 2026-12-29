@@ -370,6 +370,7 @@ Verify links in node l2
     Log    ${output}
     Should Be Equal As Integers    ${rc}    0
     Should Contain    ${output}    LOWER_UP
+    Should Contain    ${output}    MULTICAST
 
 Verify links on host
     ${rc}    ${output} =    Run And Return Rc And Output

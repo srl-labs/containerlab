@@ -2,6 +2,7 @@ package links
 
 import (
 	"context"
+	"net"
 
 	"github.com/charmbracelet/log"
 	clabconstants "github.com/srl-labs/containerlab/constants"
@@ -74,6 +75,8 @@ func (l *LinkDummy) Deploy(ctx context.Context, ep Endpoint) error {
 		LinkAttrs: netlink.LinkAttrs{
 			Name: ep.GetRandIfaceName(),
 			MTU:  l.MTU,
+			// Linux creates dummy interfaces without it, and protocols such as OSPF need it.
+			Flags: net.FlagMulticast,
 			// Mac address is set later on
 		},
 	}
