@@ -13,7 +13,7 @@
 
 A lab consists of an SR Linux node connected with Juniper vMX via a point-to-point ethernet link. Both nodes are also connected with their management interfaces to the `clab` docker network.
 
-Juniper vMX VM is launched as a container, using [vrnetlab integration](../manual/vrnetlab.md).
+Juniper vMX VM is launched as a container, using [vrnetlab integration](../manual/vms.md).
 
 -{{ clab_topology(file="lab-examples/vr02/vr02.clab.yml", annotations="docs/diagrams/vr02/vr02.clab.yml.annotations.json", title="SR Linux and vMX lab and its management network", height=590, fit_padding=0.17) }}-
 

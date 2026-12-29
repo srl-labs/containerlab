@@ -6,7 +6,7 @@ kind_display_name: Dell FTOSv (OS10)
 ---
 # -{{ kind_display_name }}-
 -{{ kind_display_name }}- virtualized router/switch is identified with `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md).
-It is built using [vrnetlab](../vrnetlab.md) project and essentially is a Qemu VM packaged in a docker container format.
+It is built using [vrnetlab](../vms.md) project and essentially is a Qemu VM packaged in a docker container format.
 
 
 Dell FTOSv nodes launched with containerlab comes up pre-provisioned with SSH and SNMP services enabled.
@@ -50,7 +50,7 @@ The example ports above would be mapped to the following Linux interfaces inside
 * `eth1` - first data interface, mapped to the first data port of the VM (rendered as `ethernet1/1/1`)
 * `eth2+` - second and subsequent data interfaces, mapped to the second and subsequent data ports of the VM (rendered as `ethernet1/1/2` and so on)
 
-The number of available data interfaces depends on the platform used under the FTOS10 virtualization .qcow2 disk and the container image built using the [vrnetlab](../vrnetlab.md) project.
+The number of available data interfaces depends on the platform used under the FTOS10 virtualization .qcow2 disk and the container image built using the [vrnetlab](../vms.md) project.
 
 When containerlab launches Dell FTOSv node, it will assign IPv4/6 address to the `eth0` interface. These addresses can be used to reach management plane of the router.
 

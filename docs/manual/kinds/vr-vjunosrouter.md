@@ -6,13 +6,13 @@ kind_display_name: Juniper vJunos-router
 ---
 # Juniper vJunos-router
 
-[Juniper vJunos-router](https://www.juniper.net/documentation/product/us/en/vjunos-router/) is a virtualized MX router, a single-VM version of the vMX that requires no feature licenses and is meant for lab/testing use. It is identified with `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md). It is built using [vrnetlab](../vrnetlab.md) project and essentially is a Qemu VM packaged in a docker container format.
+[Juniper vJunos-router](https://www.juniper.net/documentation/product/us/en/vjunos-router/) is a virtualized MX router, a single-VM version of the vMX that requires no feature licenses and is meant for lab/testing use. It is identified with `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md). It is built using [vrnetlab](../vms.md) project and essentially is a Qemu VM packaged in a docker container format.
 
 Juniper vJunos-router nodes launched with containerlab come up pre-provisioned with SSH, SNMP, NETCONF and gNMI services enabled.
 
 ## How to obtain the image
 
-The qcow2 image can be freely downloaded from the [Juniper support portal](https://support.juniper.net/support/downloads/?p=vjunos-router) without a Juniper account and built with [vrnetlab](../vrnetlab.md).
+The qcow2 image can be freely downloaded from the [Juniper support portal](https://support.juniper.net/support/downloads/?p=vjunos-router) without a Juniper account and built with [vrnetlab](../vms.md).
 
 ## Managing Juniper vJunos-router nodes
 
@@ -71,7 +71,7 @@ set chassis fpc 0 pic 0 number-of-ports 96
 * `eth1` - first data interface, mapped to a first data port of vJunos-router VM, which is `ge-0/0/0` **and not `ge-0/0/1`**.
 * `eth2+` - second and subsequent data interface
 
-When containerlab launches -{{ kind_display_name }}- node the management interface of the VM gets assigned `10.0.0.15/24` address from the QEMU DHCP server, unless you use the **[Transparent Management](../vrnetlab.md#management-interface)**, in which case the management interface will use the same network as the container host. This interface is transparently stitched with container's `eth0` interface such that users can reach the management plane of the -{{ kind_display_name }}- using containerlab's assigned IP.
+When containerlab launches -{{ kind_display_name }}- node the management interface of the VM gets assigned `10.0.0.15/24` address from the QEMU DHCP server, unless you use the **[Transparent Management](../vms.md#management-interface)**, in which case the management interface will use the same network as the container host. This interface is transparently stitched with container's `eth0` interface such that users can reach the management plane of the -{{ kind_display_name }}- using containerlab's assigned IP.
 
 Data interfaces `ge-0/0/0+` need to be configured with IP addressing manually using CLI or other available management interfaces.
 

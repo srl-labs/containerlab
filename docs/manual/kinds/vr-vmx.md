@@ -6,7 +6,7 @@ kind_display_name: Juniper vMX
 ---
 # Juniper vMX
 
-[Juniper vMX](https://www.juniper.net/documentation/product/us/en/vmx/) virtualized router is identified with `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md). It is built using [vrnetlab](../vrnetlab.md) project and essentially is a Qemu VM packaged in a docker container format.
+[Juniper vMX](https://www.juniper.net/documentation/product/us/en/vmx/) virtualized router is identified with `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md). It is built using [vrnetlab](../vms.md) project and essentially is a Qemu VM packaged in a docker container format.
 
 Juniper vMX nodes launched with containerlab come up pre-provisioned with SSH, SNMP, NETCONF and gNMI services enabled.
 

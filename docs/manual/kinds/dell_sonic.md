@@ -6,7 +6,7 @@ kind_display_name: Dell Enterprise SONiC
 ---
 # -{{ kind_display_name }}-
 -{{ kind_display_name }}- VM is identified with `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md).
-It is built using [vrnetlab](../vrnetlab.md) project and essentially is a Qemu VM packaged in a docker container format.
+It is built using [vrnetlab](../vms.md) project and essentially is a Qemu VM packaged in a docker container format.
 
 
 ## Managing Dell SONiC nodes

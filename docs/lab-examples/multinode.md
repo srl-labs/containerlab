@@ -14,7 +14,7 @@ This lab demonstrates how containerlab can deploy labs on different machines and
 
 With such approach users are allowed to spread the load between multiple VMs and still have the nodes connected via p2p links as if they were sitting on the same virtual machine.
 
-For the sake of the demonstration the topology used in this lab consists of just two virtualized routers [packaged in a container format](../manual/vrnetlab.md) - Nokia SR OS and Juniper vMX. Although the routers are running on different VMs, they logically form a back-to-back connection over a pair of interfaces aggregated in a logical bundle.
+For the sake of the demonstration the topology used in this lab consists of just two virtualized routers [packaged in a container format](../manual/vms.md) - Nokia SR OS and Juniper vMX. Although the routers are running on different VMs, they logically form a back-to-back connection over a pair of interfaces aggregated in a logical bundle.
 
 -{{ clab_topology(file="docs/diagrams/vxlan01/vxlan-logical.clab.yml", annotations="docs/diagrams/vxlan01/vxlan-logical.clab.yml.annotations.json", title="SR OS on VM1 and vMX on VM2, connected back-to-back over a LAG of two links", height=250, fit_padding=0.06) }}-
 

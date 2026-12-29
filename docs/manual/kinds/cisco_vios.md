@@ -6,7 +6,7 @@ kind_display_name: Cisco vIOS
 ---
 # Cisco vIOS
 
-Cisco vIOS virtualized router/switch is identified with `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md). It is built using [vrnetlab](../vrnetlab.md) project and essentially is a Qemu VM packaged in a docker container format.
+Cisco vIOS virtualized router/switch is identified with `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md). It is built using [vrnetlab](../vms.md) project and essentially is a Qemu VM packaged in a docker container format.
 
 The `cisco_vios` kind supports both router (vIOS) and Layer 2 switch (vIOSL2) images. The type is specified using the `type` parameter in the node configuration.
 

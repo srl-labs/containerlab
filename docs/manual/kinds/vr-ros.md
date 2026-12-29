@@ -6,7 +6,7 @@ kind_display_name: MikroTik RouterOS
 ---
 # MikroTik RouterOS Cloud-hosted router
 
-[MikroTik RouterOS](https://mikrotik.com/download) cloud hosted router is identified with `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md). It is built using [vrnetlab](../vrnetlab.md) project and essentially is a Qemu VM packaged in a docker container format.
+[MikroTik RouterOS](https://mikrotik.com/download) cloud hosted router is identified with `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md). It is built using [vrnetlab](../vms.md) project and essentially is a Qemu VM packaged in a docker container format.
 
 ## Managing MikroTik RouterOS nodes
 

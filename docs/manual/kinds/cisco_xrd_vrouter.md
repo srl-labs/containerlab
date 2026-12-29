@@ -6,7 +6,7 @@ kind_display_name: Cisco XRd vRouter
 ---
 # Cisco XRd vRouter
 
-[Cisco IOS XRd](https://www.cisco.com/site/us/en/products/networking/sdwan-routers/ios-xrd/index.html) vRouter is the high-performance dataplane (DPDK) form factor of the containerized IOS XR. It is identified with the `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md) and is built using the [vrnetlab](../vrnetlab.md) project.
+[Cisco IOS XRd](https://www.cisco.com/site/us/en/products/networking/sdwan-routers/ios-xrd/index.html) vRouter is the high-performance dataplane (DPDK) form factor of the containerized IOS XR. It is identified with the `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md) and is built using the [vrnetlab](../vms.md) project.
 
 Unlike the XRd Control Plane (the [`cisco_xrd`](xrd.md) kind), XRd vRouter's dataplane interfaces are PCI-only and cannot bind a veth directly. The vrnetlab integration therefore runs the XRd vRouter container inside a small KVM guest (a micro-VM) that presents emulated PCI NICs, so it can be wired with ordinary containerlab links like any other VM-based node.
 

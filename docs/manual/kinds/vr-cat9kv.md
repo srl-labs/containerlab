@@ -7,7 +7,7 @@ kind_short_display_name: Cat9kv
 ---
 # Cisco Catalyst 9000v
 
-The -{{ kind_display_name }}- (or -{{ kind_short_display_name }}- for short) is a virtualised form of the Cisco Catalyst 9000 series switches. It is identified with `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md) and built using [vrnetlab](../vrnetlab.md) project and essentially is a Qemu VM packaged in a docker container format.
+The -{{ kind_display_name }}- (or -{{ kind_short_display_name }}- for short) is a virtualised form of the Cisco Catalyst 9000 series switches. It is identified with `-{{ kind_code_name }}-` kind in the [topology file](../topo-def-file.md) and built using [vrnetlab](../vms.md) project and essentially is a Qemu VM packaged in a docker container format.
 
 The -{{ kind_display_name }}- performs simulation of the dataplane ASICs that are present in the physical hardware. The two simulated ASICs are:
 
@@ -28,7 +28,7 @@ The -{{ kind_display_name }}- is a resource-hungry VM. When launched with the de
 | RAM (MB)  | 18432 | 12288 |
 | Disk (GB) | 4     | 4     |
 
-Users can adjust the CPU and memory resources by setting adding appropriate environment variables as explained in [Tuning Qemu Parameters section](../../manual/vrnetlab.md#tuning-qemu-parameters).
+Users can adjust the CPU and memory resources by setting adding appropriate environment variables as explained in [Tuning Qemu Parameters section](../../manual/vms.md#tuning-qemu-parameters).
 
 ## Managing -{{ kind_display_name }}- nodes
 
@@ -107,7 +107,7 @@ topology:
 Regardless of how many links are defined in your containerlab topology, the Catalyst 9000v will always display 8 data-plane interfaces. Links/interfaces that you did not define in your containerlab topology will *not* pass any traffic.
 ///
 
-When containerlab launches -{{ kind_display_name }}- node the `GigabitEthernet0/0` interface of the VM gets assigned `10.0.0.15/24` address from the QEMU DHCP server, unless you use the **[Transparent Management](../vrnetlab.md#management-interface)**, in which case the management interface will use the same network as the container host. This interface is transparently stitched with container's `eth0` interface such that users can reach the management plane of the -{{ kind_display_name }}- using containerlab's assigned IP.
+When containerlab launches -{{ kind_display_name }}- node the `GigabitEthernet0/0` interface of the VM gets assigned `10.0.0.15/24` address from the QEMU DHCP server, unless you use the **[Transparent Management](../vms.md#management-interface)**, in which case the management interface will use the same network as the container host. This interface is transparently stitched with container's `eth0` interface such that users can reach the management plane of the -{{ kind_display_name }}- using containerlab's assigned IP.
 
 Data interfaces `GigabitEthernet1/0/1+` need to be configured with IP addressing manually using CLI or other available management interfaces and will appear `unset` in the CLI:
 
@@ -132,7 +132,7 @@ GigabitEthernet1/0/8   unassigned      YES unset  up                    up
 
 The default ASIC simulation of the node will be UADP. To enable the Q200 simulation or to enable specific features for the UADP simulation, you must provide a `vswitch.xml` file (with the relevant configuration).
 
-You can do this when building the image with [vrnetlab](../vrnetlab.md), Please refer to the README file in [vrnetlab/cat9kv](https://github.com/srl-labs/vrnetlab/blob/master/cat9kv/README.md) for more information.
+You can do this when building the image with [vrnetlab](../vms.md), Please refer to the README file in [vrnetlab/cat9kv](https://github.com/srl-labs/vrnetlab/blob/master/cat9kv/README.md) for more information.
 
 You can also use supply the vswitch.xml file via `binds` in the containerlab topology file. Refer to the example below.
 
