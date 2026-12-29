@@ -245,7 +245,7 @@ You should use the latest `srl-labs/vrnetlab` version and update it when you bui
 
 ### Building vrnetlab images
 
-To build a vrnetlab image compatible with containerlab, users first need to ensure that the versions of both projects follow [compatibility matrix](#compatibility-matrix).
+To build a vrnetlab image compatible with containerlab, use the [`srl-labs/vrnetlab`](https://github.com/srl-labs/vrnetlab) project and a version that matches your containerlab release.
 
 1. Clone [`srl-labs/vrnetlab`](https://github.com/srl-labs/vrnetlab) and checkout to a version compatible with containerlab release:
 
@@ -433,7 +433,5 @@ grep . /sys/kernel/mm/ksm/*
 If you want KSM always active you could change `#KSM_THRES_COEF=20` in `/etc/ksmtuned.conf` to `KSM_THRES_COEF=99`. That way KSM will kick in as soon as free RAM drops below 99% instead of below the default 20% of free RAM.
 ///
 
-[^1]: to install a certain version of containerlab, use the [instructions](../install.md) from installation doc.
-[^2]: to have a guaranteed compatibility checkout to the mentioned tag and build the images.
 [^3]: see [this example lab](../lab-examples/vr-sros.md) with a license path provided in the topology definition file
 [^4]: pros and cons of different datapaths were examined [here](https://netdevops.me/2021/transparently-redirecting-packetsframes-between-interfaces/)
