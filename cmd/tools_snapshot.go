@@ -463,7 +463,8 @@ func createNodeSnapshot(
 	}
 
 	if container.Runtime == nil {
-		return failSnapshotResult(result, start, fmt.Errorf("container runtime is unavailable"))
+		return failSnapshotResult(result, start,
+			fmt.Errorf("container runtime is unavailable"))
 	}
 
 	containerName := container.Names[0]

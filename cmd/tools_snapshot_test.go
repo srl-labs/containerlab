@@ -309,7 +309,12 @@ func TestCopySnapshotAtomically(t *testing.T) {
 			return os.WriteFile(dstPath, []byte("new-snapshot-data"), snapshotFileMode)
 		}
 
-		if err := copySnapshotAtomically(context.Background(), "clab-r1", target, copyFn); err != nil {
+		if err := copySnapshotAtomically(
+			context.Background(),
+			"clab-r1",
+			target,
+			copyFn,
+		); err != nil {
 			t.Fatalf("copySnapshotAtomically failed: %v", err)
 		}
 
@@ -395,7 +400,12 @@ func TestCopySnapshotAtomically(t *testing.T) {
 			return errors.New("copy failed")
 		}
 
-		if err := copySnapshotAtomically(context.Background(), "clab-r2", target, copyFn); err == nil {
+		if err := copySnapshotAtomically(
+			context.Background(),
+			"clab-r2",
+			target,
+			copyFn,
+		); err == nil {
 			t.Fatal("expected error, got nil")
 		}
 
@@ -423,15 +433,21 @@ func TestRunSnapshotSaveOutcomes(t *testing.T) {
 
 		containers := []clabruntime.GenericContainer{
 			{
-				Names:   []string{"clab-lab-srl1"},
-				Image:   "ghcr.io/nokia/srlinux:latest",
-				Labels:  map[string]string{clabconstants.NodeName: "srl1", clabconstants.NodeKind: "nokia_srlinux"},
+				Names: []string{"clab-lab-srl1"},
+				Image: "ghcr.io/nokia/srlinux:latest",
+				Labels: map[string]string{
+					clabconstants.NodeName: "srl1",
+					clabconstants.NodeKind: "nokia_srlinux",
+				},
 				Runtime: rtOK,
 			},
 			{
-				Names:   []string{"clab-lab-r1"},
-				Image:   "vrnetlab/vr-sros:latest",
-				Labels:  map[string]string{clabconstants.NodeName: "r1", clabconstants.NodeKind: "vr-sros"},
+				Names: []string{"clab-lab-r1"},
+				Image: "vrnetlab/vr-sros:latest",
+				Labels: map[string]string{
+					clabconstants.NodeName: "r1",
+					clabconstants.NodeKind: "vr-sros",
+				},
 				Runtime: rtOK,
 			},
 		}
@@ -476,114 +492,133 @@ func TestRunSnapshotSaveOutcomes(t *testing.T) {
 		}
 	})
 
-	t.Run("partial failure returns error, emits JSON, and preserves prior snapshot", func(t *testing.T) {
-		t.Parallel()
+	t.Run(
+		"partial failure returns error, emits JSON, and preserves prior snapshot",
+		func(t *testing.T) {
+			t.Parallel()
 
-		dir := t.TempDir()
-		existingR2 := filepath.Join(dir, "r2.tar")
-		if err := os.WriteFile(existingR2, []byte("previous-r2-snapshot"), snapshotFileMode); err != nil {
-			t.Fatal(err)
-		}
+			dir := t.TempDir()
+			existingR2 := filepath.Join(dir, "r2.tar")
+			if err := os.WriteFile(
+				existingR2,
+				[]byte("previous-r2-snapshot"),
+				snapshotFileMode,
+			); err != nil {
+				t.Fatal(err)
+			}
 
-		rtOK := &fakeSnapshotRuntime{
-			logContents: "Snapshot saved to /snapshot-output.tar\n",
-		}
-		rtFail := &fakeSnapshotRuntime{
-			logContents: "Snapshot save failed: fixture failure\n",
-		}
-		rtTimeout := &fakeSnapshotRuntime{
-			logDelay:    500 * time.Millisecond,
-			logContents: "still running...\n",
-		}
+			rtOK := &fakeSnapshotRuntime{
+				logContents: "Snapshot saved to /snapshot-output.tar\n",
+			}
+			rtFail := &fakeSnapshotRuntime{
+				logContents: "Snapshot save failed: fixture failure\n",
+			}
+			rtTimeout := &fakeSnapshotRuntime{
+				logDelay:    500 * time.Millisecond,
+				logContents: "still running...\n",
+			}
 
-		containers := []clabruntime.GenericContainer{
-			{
-				Names:   []string{"clab-lab-r3"},
-				Image:   "vrnetlab/vr-sros:latest",
-				Labels:  map[string]string{clabconstants.NodeName: "r3", clabconstants.NodeKind: "vr-sros"},
-				Runtime: rtTimeout,
-			},
-			{
-				Names:   []string{"clab-lab-r2"},
-				Image:   "vrnetlab/vr-sros:latest",
-				Labels:  map[string]string{clabconstants.NodeName: "r2", clabconstants.NodeKind: "vr-sros"},
-				Runtime: rtFail,
-			},
-			{
-				Names:   []string{"clab-lab-r1"},
-				Image:   "vrnetlab/vr-sros:latest",
-				Labels:  map[string]string{clabconstants.NodeName: "r1", clabconstants.NodeKind: "vr-sros"},
-				Runtime: rtOK,
-			},
-			{
-				Names:   []string{"clab-lab-srl1"},
-				Image:   "ghcr.io/nokia/srlinux:latest",
-				Labels:  map[string]string{clabconstants.NodeName: "srl1", clabconstants.NodeKind: "nokia_srlinux"},
-				Runtime: rtOK,
-			},
-		}
+			containers := []clabruntime.GenericContainer{
+				{
+					Names: []string{"clab-lab-r3"},
+					Image: "vrnetlab/vr-sros:latest",
+					Labels: map[string]string{
+						clabconstants.NodeName: "r3",
+						clabconstants.NodeKind: "vr-sros",
+					},
+					Runtime: rtTimeout,
+				},
+				{
+					Names: []string{"clab-lab-r2"},
+					Image: "vrnetlab/vr-sros:latest",
+					Labels: map[string]string{
+						clabconstants.NodeName: "r2",
+						clabconstants.NodeKind: "vr-sros",
+					},
+					Runtime: rtFail,
+				},
+				{
+					Names: []string{"clab-lab-r1"},
+					Image: "vrnetlab/vr-sros:latest",
+					Labels: map[string]string{
+						clabconstants.NodeName: "r1",
+						clabconstants.NodeKind: "vr-sros",
+					},
+					Runtime: rtOK,
+				},
+				{
+					Names: []string{"clab-lab-srl1"},
+					Image: "ghcr.io/nokia/srlinux:latest",
+					Labels: map[string]string{
+						clabconstants.NodeName: "srl1",
+						clabconstants.NodeKind: "nokia_srlinux",
+					},
+					Runtime: rtOK,
+				},
+			}
 
-		copyFn := func(_ context.Context, _, dstPath string) error {
-			return os.WriteFile(dstPath, []byte("fresh-r1"), snapshotFileMode)
-		}
+			copyFn := func(_ context.Context, _, dstPath string) error {
+				return os.WriteFile(dstPath, []byte("fresh-r1"), snapshotFileMode)
+			}
 
-		var out bytes.Buffer
-		err := runSnapshotSave(
-			context.Background(),
-			&out,
-			containers,
-			dir,
-			clabconstants.FormatJSON,
-			50*time.Millisecond,
-			copyFn,
-		)
-		if err == nil {
-			t.Fatal("expected non-nil error on partial failure")
-		}
+			var out bytes.Buffer
+			err := runSnapshotSave(
+				context.Background(),
+				&out,
+				containers,
+				dir,
+				clabconstants.FormatJSON,
+				50*time.Millisecond,
+				copyFn,
+			)
+			if err == nil {
+				t.Fatal("expected non-nil error on partial failure")
+			}
 
-		if !strings.Contains(err.Error(), "r2, r3") {
-			t.Fatalf("expected failed nodes r2, r3 in error, got: %v", err)
-		}
+			if !strings.Contains(err.Error(), "r2, r3") {
+				t.Fatalf("expected failed nodes r2, r3 in error, got: %v", err)
+			}
 
-		var decoded []snapshotResultJSON
-		if unmarshalErr := json.Unmarshal(out.Bytes(), &decoded); unmarshalErr != nil {
-			t.Fatalf("invalid JSON: %v\n%s", unmarshalErr, out.String())
-		}
+			var decoded []snapshotResultJSON
+			if unmarshalErr := json.Unmarshal(out.Bytes(), &decoded); unmarshalErr != nil {
+				t.Fatalf("invalid JSON: %v\n%s", unmarshalErr, out.String())
+			}
 
-		if len(decoded) != 4 {
-			t.Fatalf("got %d results, want 4", len(decoded))
-		}
+			if len(decoded) != 4 {
+				t.Fatalf("got %d results, want 4", len(decoded))
+			}
 
-		if decoded[0].Node != "r1" || decoded[0].Status != snapshotStatusSuccess {
-			t.Fatalf("unexpected r1 result: %+v", decoded[0])
-		}
+			if decoded[0].Node != "r1" || decoded[0].Status != snapshotStatusSuccess {
+				t.Fatalf("unexpected r1 result: %+v", decoded[0])
+			}
 
-		if decoded[1].Node != "r2" || decoded[1].Status != snapshotStatusFailed ||
-			decoded[1].OutputPath != "" || !strings.Contains(decoded[1].Reason, "fixture failure") {
-			t.Fatalf("unexpected r2 result: %+v", decoded[1])
-		}
+			if decoded[1].Node != "r2" || decoded[1].Status != snapshotStatusFailed ||
+				decoded[1].OutputPath != "" || !strings.Contains(decoded[1].Reason, "fixture failure") {
+				t.Fatalf("unexpected r2 result: %+v", decoded[1])
+			}
 
-		if decoded[2].Node != "r3" || decoded[2].Status != snapshotStatusFailed ||
-			decoded[2].OutputPath != "" || !strings.Contains(decoded[2].Reason, "timeout") {
-			t.Fatalf("unexpected r3 result: %+v", decoded[2])
-		}
+			if decoded[2].Node != "r3" || decoded[2].Status != snapshotStatusFailed ||
+				decoded[2].OutputPath != "" || !strings.Contains(decoded[2].Reason, "timeout") {
+				t.Fatalf("unexpected r3 result: %+v", decoded[2])
+			}
 
-		if decoded[3].Node != "srl1" || decoded[3].Status != snapshotStatusSkipped {
-			t.Fatalf("unexpected srl1 result: %+v", decoded[3])
-		}
+			if decoded[3].Node != "srl1" || decoded[3].Status != snapshotStatusSkipped {
+				t.Fatalf("unexpected srl1 result: %+v", decoded[3])
+			}
 
-		// Successful node snapshot exists.
-		gotR1, readErr := os.ReadFile(filepath.Join(dir, "r1.tar"))
-		if readErr != nil || string(gotR1) != "fresh-r1" {
-			t.Fatalf("expected r1.tar to be saved, got %q, err=%v", string(gotR1), readErr)
-		}
+			// Successful node snapshot exists.
+			gotR1, readErr := os.ReadFile(filepath.Join(dir, "r1.tar"))
+			if readErr != nil || string(gotR1) != "fresh-r1" {
+				t.Fatalf("expected r1.tar to be saved, got %q, err=%v", string(gotR1), readErr)
+			}
 
-		// Previous snapshot for failed node r2 is preserved intact.
-		gotR2, readErr := os.ReadFile(existingR2)
-		if readErr != nil || string(gotR2) != "previous-r2-snapshot" {
-			t.Fatalf("expected r2.tar to be preserved, got %q, err=%v", string(gotR2), readErr)
-		}
-	})
+			// Previous snapshot for failed node r2 is preserved intact.
+			gotR2, readErr := os.ReadFile(existingR2)
+			if readErr != nil || string(gotR2) != "previous-r2-snapshot" {
+				t.Fatalf("expected r2.tar to be preserved, got %q, err=%v", string(gotR2), readErr)
+			}
+		},
+	)
 
 	t.Run("copy error returns non-zero and preserves previous snapshot", func(t *testing.T) {
 		t.Parallel()
@@ -600,9 +635,12 @@ func TestRunSnapshotSaveOutcomes(t *testing.T) {
 
 		containers := []clabruntime.GenericContainer{
 			{
-				Names:   []string{"clab-lab-r1"},
-				Image:   "vrnetlab/vr-sros:latest",
-				Labels:  map[string]string{clabconstants.NodeName: "r1", clabconstants.NodeKind: "vr-sros"},
+				Names: []string{"clab-lab-r1"},
+				Image: "vrnetlab/vr-sros:latest",
+				Labels: map[string]string{
+					clabconstants.NodeName: "r1",
+					clabconstants.NodeKind: "vr-sros",
+				},
 				Runtime: rtOK,
 			},
 		}
@@ -651,9 +689,12 @@ func TestRunSnapshotSaveOutcomes(t *testing.T) {
 
 		containers := []clabruntime.GenericContainer{
 			{
-				Names:   []string{"clab-lab-r1"},
-				Image:   "vrnetlab/vr-sros:latest",
-				Labels:  map[string]string{clabconstants.NodeName: "r1", clabconstants.NodeKind: "vr-sros"},
+				Names: []string{"clab-lab-r1"},
+				Image: "vrnetlab/vr-sros:latest",
+				Labels: map[string]string{
+					clabconstants.NodeName: "r1",
+					clabconstants.NodeKind: "vr-sros",
+				},
 				Runtime: rt,
 			},
 		}
@@ -686,9 +727,12 @@ func TestRunSnapshotSaveOutcomes(t *testing.T) {
 
 		containers := []clabruntime.GenericContainer{
 			{
-				Names:   []string{"clab-lab-r1"},
-				Image:   "vrnetlab/vr-sros:latest",
-				Labels:  map[string]string{clabconstants.NodeName: "r1", clabconstants.NodeKind: "vr-sros"},
+				Names: []string{"clab-lab-r1"},
+				Image: "vrnetlab/vr-sros:latest",
+				Labels: map[string]string{
+					clabconstants.NodeName: "r1",
+					clabconstants.NodeKind: "vr-sros",
+				},
 				Runtime: rt,
 			},
 		}
