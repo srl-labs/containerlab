@@ -1,0 +1,79 @@
+# This file exists only for the diagram of docs/lab-examples/templated02.md and is not meant to be deployed.
+# It is what containerlab renders from the template lab-examples/templated02/templated02.clab.gotmpl with two pods
+# (pods.num: 2; templated02.clab_vars.yaml of the lab sets pods.num: 4) and the other variables of that file
+# (super_spines.num: 2, pods.spines.num: 2, pods.leaves.num: 4). Deploy the lab with the template itself.
+name: templated02
+
+topology:
+  defaults:
+    kind: nokia_srlinux
+  kinds:
+    nokia_srlinux:
+      image: ghcr.io/nokia/srlinux
+
+  nodes:
+    # super-spine
+    super-spine1:
+      type: ixrd3l
+    super-spine2:
+      type: ixrd3l
+    # pod 1 spine
+    spine1-1:
+      type: ixrd3l
+    spine1-2:
+      type: ixrd3l
+    # pod 1 leaf
+    leaf1-1:
+      type: ixrd2l
+    leaf1-2:
+      type: ixrd2l
+    leaf1-3:
+      type: ixrd2l
+    leaf1-4:
+      type: ixrd2l
+    # pod 2 spine
+    spine2-1:
+      type: ixrd3l
+    spine2-2:
+      type: ixrd3l
+    # pod 2 leaf
+    leaf2-1:
+      type: ixrd2l
+    leaf2-2:
+      type: ixrd2l
+    leaf2-3:
+      type: ixrd2l
+    leaf2-4:
+      type: ixrd2l
+
+  links:
+    # super-spine1
+    - endpoints: ["super-spine1:e1-1", "spine1-1:e1-1"]
+    - endpoints: ["super-spine1:e1-2", "spine1-2:e1-1"]
+    - endpoints: ["super-spine1:e1-3", "spine2-1:e1-1"]
+    - endpoints: ["super-spine1:e1-4", "spine2-2:e1-1"]
+    # super-spine2
+    - endpoints: ["super-spine2:e1-1", "spine1-1:e1-2"]
+    - endpoints: ["super-spine2:e1-2", "spine1-2:e1-2"]
+    - endpoints: ["super-spine2:e1-3", "spine2-1:e1-2"]
+    - endpoints: ["super-spine2:e1-4", "spine2-2:e1-2"]
+    # pod 1 spine 1
+    - endpoints: ["spine1-1:e1-3", "leaf1-1:e1-49"]
+    - endpoints: ["spine1-1:e1-4", "leaf1-2:e1-49"]
+    - endpoints: ["spine1-1:e1-5", "leaf1-3:e1-49"]
+    - endpoints: ["spine1-1:e1-6", "leaf1-4:e1-49"]
+    # pod 1 spine 2
+    - endpoints: ["spine1-2:e1-3", "leaf1-1:e1-50"]
+    - endpoints: ["spine1-2:e1-4", "leaf1-2:e1-50"]
+    - endpoints: ["spine1-2:e1-5", "leaf1-3:e1-50"]
+    - endpoints: ["spine1-2:e1-6", "leaf1-4:e1-50"]
+    # pod 2 spine 1
+    - endpoints: ["spine2-1:e1-3", "leaf2-1:e1-49"]
+    - endpoints: ["spine2-1:e1-4", "leaf2-2:e1-49"]
+    - endpoints: ["spine2-1:e1-5", "leaf2-3:e1-49"]
+    - endpoints: ["spine2-1:e1-6", "leaf2-4:e1-49"]
+    # pod 2 spine 2
+    - endpoints: ["spine2-2:e1-3", "leaf2-1:e1-50"]
+    - endpoints: ["spine2-2:e1-4", "leaf2-2:e1-50"]
+    - endpoints: ["spine2-2:e1-5", "leaf2-3:e1-50"]
+    - endpoints: ["spine2-2:e1-6", "leaf2-4:e1-50"]

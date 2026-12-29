@@ -1,0 +1,18 @@
+# Written for a diagram of docs/lab-examples/ixiacone-srl.md: not meant to be deployed.
+# r1 and r2 are no containers. They are the routers that the ixia-c node of the ixiac01
+# lab emulates behind its ports eth1 and eth2, as the OTG configuration in
+# lab-examples/ixiac01/ipv4_forwarding.go defines them.
+name: ixiac01-logical
+
+topology:
+  nodes:
+    # emulated behind ixia-c:eth1, 1.1.1.1/24
+    r1: {}
+    srl:
+      kind: nokia_srlinux
+      image: ghcr.io/nokia/srlinux:23.10.1
+    # emulated behind ixia-c:eth2, 2.2.2.1/24
+    r2: {}
+  links:
+    - endpoints: ["r1:eth", "srl:e1-1"]
+    - endpoints: ["srl:e1-2", "r2:eth"]

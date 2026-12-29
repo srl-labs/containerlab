@@ -1,0 +1,254 @@
+{
+  "nodeAnnotations": [
+    {
+      "id": "PC1",
+      "position": {
+        "x": -228,
+        "y": -34
+      },
+      "icon": "client",
+      "iconColor": "#f59e0b",
+      "box": {
+        "borderColor": "#f59e0b",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "router1",
+      "position": {
+        "x": -28,
+        "y": -34
+      },
+      "icon": "router",
+      "iconColor": "#f97316",
+      "box": {
+        "borderColor": "#f97316",
+        "borderWidth": 1
+      },
+      "groupId": "group-1"
+    },
+    {
+      "id": "router3",
+      "position": {
+        "x": 212,
+        "y": 61
+      },
+      "icon": "router",
+      "iconColor": "#f97316",
+      "box": {
+        "borderColor": "#f97316",
+        "borderWidth": 1
+      },
+      "groupId": "group-1"
+    },
+    {
+      "id": "PC3",
+      "position": {
+        "x": 412,
+        "y": 61
+      },
+      "icon": "client",
+      "iconColor": "#f59e0b",
+      "box": {
+        "borderColor": "#f59e0b",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "PC2",
+      "position": {
+        "x": -228,
+        "y": 156
+      },
+      "icon": "client",
+      "iconColor": "#f59e0b",
+      "box": {
+        "borderColor": "#f59e0b",
+        "borderWidth": 1
+      }
+    },
+    {
+      "id": "router2",
+      "position": {
+        "x": -28,
+        "y": 156
+      },
+      "icon": "router",
+      "iconColor": "#f97316",
+      "box": {
+        "borderColor": "#f97316",
+        "borderWidth": 1
+      },
+      "groupId": "group-1"
+    }
+  ],
+  "groupStyleAnnotations": [
+    {
+      "id": "group-1",
+      "name": "OSPF",
+      "level": "1",
+      "position": {
+        "x": -96,
+        "y": -120
+      },
+      "width": 431,
+      "height": 429,
+      "backgroundColor": "#0ea5e9",
+      "backgroundOpacity": 9,
+      "borderColor": "#0ea5e9",
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 18,
+      "labelColor": "light-dark(#195f80, #38a5d8)",
+      "labelPosition": "top-left",
+      "zIndex": -5
+    }
+  ],
+  "freeTextAnnotations": [
+    {
+      "id": "text-1",
+      "text": "Linux",
+      "position": {
+        "x": -240,
+        "y": -76
+      },
+      "width": 80,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-2",
+      "text": "FRRouting",
+      "position": {
+        "x": -40,
+        "y": -76
+      },
+      "width": 80,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-3",
+      "text": "FRRouting",
+      "position": {
+        "x": 200,
+        "y": 146
+      },
+      "width": 80,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-4",
+      "text": "Linux",
+      "position": {
+        "x": 400,
+        "y": 146
+      },
+      "width": 80,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-5",
+      "text": "Linux",
+      "position": {
+        "x": -240,
+        "y": 242
+      },
+      "width": 80,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    },
+    {
+      "id": "text-6",
+      "text": "FRRouting",
+      "position": {
+        "x": -40,
+        "y": 242
+      },
+      "width": 80,
+      "fontSize": 11,
+      "fontColor": "light-dark(#4e5a6c, #909cae)",
+      "backgroundColor": "transparent",
+      "textAlign": "center",
+      "fontFamily": "sans-serif",
+      "zIndex": 5
+    }
+  ],
+  "edgeAnnotations": [
+    {
+      "source": "router1",
+      "sourceEndpoint": "eth1",
+      "target": "router2",
+      "targetEndpoint": "eth1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 14
+    },
+    {
+      "source": "router1",
+      "sourceEndpoint": "eth2",
+      "target": "router3",
+      "targetEndpoint": "eth1",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 18
+    },
+    {
+      "source": "router2",
+      "sourceEndpoint": "eth2",
+      "target": "router3",
+      "targetEndpoint": "eth2",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 18
+    },
+    {
+      "source": "PC1",
+      "sourceEndpoint": "eth1",
+      "target": "router1",
+      "targetEndpoint": "eth3",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "PC2",
+      "sourceEndpoint": "eth1",
+      "target": "router2",
+      "targetEndpoint": "eth3",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    },
+    {
+      "source": "PC3",
+      "sourceEndpoint": "eth1",
+      "target": "router3",
+      "targetEndpoint": "eth3",
+      "endpointLabelOffsetEnabled": true,
+      "endpointLabelOffset": 17
+    }
+  ],
+  "viewerSettings": {
+    "linkLabelMode": "show-all",
+    "nodeStyle": "boxed",
+    "telemetryNodeSizePx": 56
+  }
+}

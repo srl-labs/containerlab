@@ -1,0 +1,19 @@
+# This file exists only for the diagrams of docs/lab-examples/multinode.md and is not meant to be deployed.
+# It is the logical view of the multi-node lab: the SR OS node of vxlan-sros.clab.yml (VM1) and the vMX node
+# of vxlan-vmx.clab.yml (VM2), connected as if they were running on the same machine. The interfaces are
+# named like the ports of the routers: 1/1/1 is eth1 of the sros container, ge-0/0/0 is eth1 of the vmx container.
+name: vxlan
+
+topology:
+  nodes:
+    sros:
+      kind: nokia_sros
+      image: vr-sros:21.2.R1
+      license: license-sros20.txt
+    vmx:
+      kind: juniper_vmx
+      image: vrnetlab/vr-vmx:20.4R1.12
+
+  links:
+    - endpoints: ["sros:1/1/1", "vmx:ge-0/0/0"]
+    - endpoints: ["sros:1/1/2", "vmx:ge-0/0/1"]

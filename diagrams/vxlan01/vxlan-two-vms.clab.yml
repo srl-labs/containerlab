@@ -1,0 +1,24 @@
+# This file exists only for the diagram of docs/lab-examples/multinode.md and is not meant to be deployed.
+# It puts the two topology files of the multi-node lab side by side: the sros node and its host links
+# of vxlan-sros.clab.yml (deployed on VM1), the vmx node and its host links of vxlan-vmx.clab.yml (deployed on VM2).
+name: vxlan
+
+topology:
+  nodes:
+    # VM1: vxlan-sros.clab.yml
+    sros:
+      kind: nokia_sros
+      image: vr-sros:21.2.R1
+      license: license-sros20.txt
+    # VM2: vxlan-vmx.clab.yml
+    vmx:
+      kind: juniper_vmx
+      image: vrnetlab/vr-vmx:20.4R1.12
+
+  links:
+    # VM1: the sros container interfaces are exposed to the host namespace of VM1
+    - endpoints: ["sros:eth1", "host:sr-eth1"]
+    - endpoints: ["sros:eth2", "host:sr-eth2"]
+    # VM2: the vmx container interfaces are exposed to the host namespace of VM2
+    - endpoints: ["vmx:eth1", "host:vmx-eth1"]
+    - endpoints: ["vmx:eth2", "host:vmx-eth2"]
