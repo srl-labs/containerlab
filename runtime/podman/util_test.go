@@ -356,7 +356,8 @@ func TestDeleteNetRemovesOnlyContainerlabNetworks(t *testing.T) {
 					}
 					w.Header().Set("Content-Type", "application/json")
 					switch {
-					case r.Method == http.MethodGet && path == "/networks/clab/json" && tc.inspect == nil:
+					case r.Method == http.MethodGet && path ==
+						"/networks/clab/json" && tc.inspect == nil:
 						w.WriteHeader(http.StatusNotFound)
 						json.NewEncoder(w).Encode(map[string]any{
 							"cause":    "network not found",
