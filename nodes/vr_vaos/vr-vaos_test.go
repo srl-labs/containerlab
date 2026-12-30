@@ -55,8 +55,12 @@ func TestVAOSInterfaceParsing(t *testing.T) {
 			ifaces:  []string{"1/1/29"},
 			wantErr: true,
 		},
-		"uplink-alias-overlap": {
+		"uplink-29a-overlap": {
 			ifaces:  []string{"1/1/29A", "eth11"},
+			wantErr: true,
+		},
+		"uplink-30a-overlap": {
+			ifaces:  []string{"1/1/30A", "eth12"},
 			wantErr: true,
 		},
 		"original-parse": {
