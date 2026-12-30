@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -22,6 +23,7 @@ import (
 	clabconstants "github.com/srl-labs/containerlab/constants"
 	claberrors "github.com/srl-labs/containerlab/errors"
 	clablabruntime "github.com/srl-labs/containerlab/labruntime"
+	clablinks "github.com/srl-labs/containerlab/links"
 	clabmocksmocknodes "github.com/srl-labs/containerlab/mocks/mocknodes"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
 	clabruntime "github.com/srl-labs/containerlab/runtime"
@@ -650,6 +652,215 @@ func TestFilteredDestroyKeepsDeployedTopology(t *testing.T) {
 	state := stateInLabDir(t, labDir)
 	if state.Topology == nil {
 		t.Fatal("topology baseline dropped by a filtered destroy")
+	}
+}
+
+var registerRemovedNodesRuntimeOnce sync.Once
+
+// registerRemovedNodesRuntime registers a fake runtime that applies the container filters and
+// records the containers it deletes.
+func registerRemovedNodesRuntime() {
+	registerRemovedNodesRuntimeOnce.Do(func() {
+		clabruntime.Register("removednodestest", func() clabruntime.ContainerRuntime {
+			return &fakeRemovedNodesRuntime{}
+		})
+	})
+}
+
+// removedNodesContainers holds the containers of the fake runtime by name. The runtime
+// instances of a test share it, as they would share a container engine.
+var removedNodesContainers sync.Map
+
+type fakeRemovedNodesRuntime struct {
+	fakeDestroyRuntime
+}
+
+func (*fakeRemovedNodesRuntime) GetName() string { return "removednodestest" }
+
+func (*fakeRemovedNodesRuntime) ListContainers(
+	_ context.Context,
+	filters []*clabtypes.GenericFilter,
+) ([]clabruntime.GenericContainer, error) {
+	var result []clabruntime.GenericContainer
+
+	removedNodesContainers.Range(func(name, value any) bool {
+		labels := value.(map[string]string)
+		for _, f := range filters {
+			value, ok := labels[f.Field]
+			if f.FilterType == "name" {
+				value, ok = name.(string), true
+			}
+			if !ok || (f.Operator != "exists" && value != f.Match) {
+				return true
+			}
+		}
+		result = append(result, clabruntime.GenericContainer{
+			Names:  []string{name.(string)},
+			Labels: labels,
+		})
+		return true
+	})
+
+	return result, nil
+}
+
+func (*fakeRemovedNodesRuntime) DeleteContainer(_ context.Context, name string) error {
+	removedNodesContainers.Delete(name)
+	return nil
+}
+
+func (*fakeRemovedNodesRuntime) GetContainerStatus(
+	_ context.Context,
+	name string,
+) clabruntime.ContainerStatus {
+	if _, ok := removedNodesContainers.Load(name); ok {
+		return clabruntime.Running
+	}
+	return clabruntime.NotFound
+}
+
+// TestDestroyDeletesNodesRemovedFromTopology reproduces GitHub issue #3500: the topology
+// file, which defines only the node n1, was edited after the lab was deployed.
+func TestDestroyDeletesNodesRemovedFromTopology(t *testing.T) {
+	registerRemovedNodesRuntime()
+
+	const n1 = "clab-edited-n1"
+
+	// container describes a container of the lab by the labels it has on top of the lab name
+	type container struct {
+		node     string
+		root     string
+		toolType string
+		// otherLabDir marks a container deployed from a topology file in another directory
+		otherLabDir bool
+	}
+
+	tests := map[string]struct {
+		containers map[string]container
+		options    []DestroyOption
+		want       []string
+	}{
+		"removed node": {
+			containers: map[string]container{
+				n1:               {node: "n1"},
+				"clab-edited-n2": {node: "n2"},
+			},
+		},
+		"removed node with all": {
+			containers: map[string]container{
+				n1:               {node: "n1"},
+				"clab-edited-n2": {node: "n2"},
+			},
+			options: []DestroyOption{WithDestroyAll()},
+		},
+		"removed node with several containers": {
+			containers: map[string]container{
+				n1:                 {node: "n1"},
+				"clab-edited-n2-a": {node: "n2-a", root: "n2"},
+				"clab-edited-n2-1": {node: "n2-1", root: "n2"},
+			},
+		},
+		"no deployed node left in the topology": {
+			containers: map[string]container{
+				"clab-edited-n2": {node: "n2"},
+			},
+		},
+		"node of another lab directory is kept": {
+			containers: map[string]container{
+				n1:               {node: "n1"},
+				"clab-edited-n2": {node: "n2", otherLabDir: true},
+			},
+			want: []string{"clab-edited-n2"},
+		},
+		"only nodes of another lab directory": {
+			containers: map[string]container{
+				"clab-edited-n2": {node: "n2", otherLabDir: true},
+			},
+			want: []string{"clab-edited-n2"},
+		},
+		"tool container is kept": {
+			containers: map[string]container{
+				n1:                 {node: "n1"},
+				"clab-edited-tool": {node: "tool", toolType: "other"},
+			},
+			want: []string{"clab-edited-tool"},
+		},
+		"removed node is kept with a node filter": {
+			containers: map[string]container{
+				n1:               {node: "n1"},
+				"clab-edited-n2": {node: "n2"},
+			},
+			options: []DestroyOption{WithDestroyNodeFilter([]string{"n1"})},
+			want:    []string{"clab-edited-n2"},
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			withTestHostsFiles(t, t.TempDir())
+			removedNodesContainers.Clear()
+			t.Cleanup(removedNodesContainers.Clear)
+
+			// destroy removes the endpoints of the special link nodes, which are shared by the
+			// whole process: drop the ones other tests left behind
+			specialNodes := append(clablinks.GetMgmtBrLinkNodes(), clablinks.GetHostLinkNode())
+			for _, n := range specialNodes {
+				for _, ep := range slices.Clone(n.GetEndpoints()) {
+					if err := n.ReleaseEndpoint(ep); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+
+			topo := writeDestroyTestTopology(t, "edited")
+			labDir := filepath.Join(filepath.Dir(topo), "clab-edited")
+			if err := os.MkdirAll(labDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+
+			for name, ctr := range tt.containers {
+				ctrTopo, ctrLabDir := topo, labDir
+				if ctr.otherLabDir {
+					ctrTopo, ctrLabDir = "/other/edited.clab.yml", "/other/clab-edited"
+				}
+				labels := map[string]string{
+					clabconstants.Containerlab: "edited",
+					clabconstants.NodeName:     ctr.node,
+					clabconstants.TopoFile:     ctrTopo,
+					clabconstants.NodeLabDir:   filepath.Join(ctrLabDir, ctr.node),
+				}
+				if ctr.root != "" {
+					labels[clabconstants.RootNodeName] = ctr.root
+				}
+				if ctr.toolType != "" {
+					labels[clabconstants.ToolType] = ctr.toolType
+				}
+				removedNodesContainers.Store(name, labels)
+			}
+
+			c, err := NewContainerLab(
+				WithTimeout(time.Minute),
+				WithTopoPath(topo, nil),
+				WithRuntime("removednodestest", &clabruntime.RuntimeConfig{}),
+				WithSkippedBindsPathsCheck(),
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if err := c.Destroy(context.Background(), tt.options...); err != nil {
+				t.Fatalf("destroy failed: %v", err)
+			}
+
+			var got []string
+			removedNodesContainers.Range(func(name, _ any) bool {
+				got = append(got, name.(string))
+				return true
+			})
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Fatalf("containers left after destroy mismatch (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
 

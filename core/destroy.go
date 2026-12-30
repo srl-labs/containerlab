@@ -77,6 +77,17 @@ func (c *CLab) Destroy(ctx context.Context, options ...DestroyOption) (err error
 		topos[topoFile] = filepath.Dir(containers[idx].Labels[clabconstants.NodeLabDir])
 	}
 
+	if len(topos) == 0 && !opts.all && c.TopoPaths.TopologyFileIsSet() {
+		// the topology file may have been edited so much that none of its nodes is deployed
+		removed, err := c.listRemovedNodesContainers(ctx)
+		if err != nil {
+			return err
+		}
+		if len(removed) > 0 {
+			topos[c.TopoPaths.TopologyFilenameAbsPath()] = c.TopoPaths.TopologyLabDir()
+		}
+	}
+
 	// failedLabDirs records the lab directories whose destroy failed or was never
 	// attempted. --cleanup keeps those directories: deleting the lab directory of
 	// a lab that is still running would discard the state file destroy needs for
@@ -441,7 +452,8 @@ func (c *CLab) destroyLabDirs(
 
 func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) error {
 	var containers []clabruntime.GenericContainer
-	var orphanSidecars []clabruntime.GenericContainer
+	// orphans are the containers to delete that no node in c.Nodes stands for
+	var orphans []clabruntime.GenericContainer
 	var err error
 
 	// If we have nodes defined (from topology file), list containers by node.
@@ -471,9 +483,16 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 			}
 			containers = append(containers, ctr)
 			if ctr.Labels[clabconstants.ToolType] == "" {
-				orphanSidecars = append(orphanSidecars, ctr)
+				orphans = append(orphans, ctr)
 			}
 		}
+
+		removed, err := c.listRemovedNodesContainers(ctx)
+		if err != nil {
+			return err
+		}
+		containers = append(containers, removed...)
+		orphans = append(orphans, removed...)
 	}
 
 	if len(containers) == 0 {
@@ -505,7 +524,7 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 			return err
 		}
 		c.deleteNodes(ctx, maxWorkers)
-		c.deleteContainersDirect(ctx, orphanSidecars)
+		c.deleteContainersDirect(ctx, orphans)
 	} else {
 		c.deleteContainersDirect(ctx, containers)
 	}
@@ -570,6 +589,44 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 	}
 
 	return nil
+}
+
+// listRemovedNodesContainers lists the containers of the nodes that were removed from the
+// topology file after the lab was deployed. Another topology file may use the same lab name,
+// so only containers deployed from the lab directory of c are listed. Tool containers and
+// Tailscale sidecars are left out, destroy finds them on its own.
+func (c *CLab) listRemovedNodesContainers(
+	ctx context.Context,
+) ([]clabruntime.GenericContainer, error) {
+	// a node left out by the filter can't be told from a removed one
+	if len(c.Nodes) == 0 || len(c.nodeFilter) > 0 {
+		return nil, nil
+	}
+
+	containers, err := c.ListContainers(ctx, WithListLabName(c.Config.Name))
+	if err != nil {
+		return nil, err
+	}
+
+	var removed []clabruntime.GenericContainer
+	for _, ctr := range containers {
+		nodeName := ctr.Labels[clabconstants.RootNodeName]
+		if nodeName == "" {
+			nodeName = ctr.Labels[clabconstants.NodeName]
+		}
+
+		_, defined := c.Nodes[nodeName]
+		if defined || nodeName == "" ||
+			ctr.Labels[clabconstants.ToolType] != "" ||
+			isTailscaleSidecar(ctr) ||
+			filepath.Dir(ctr.Labels[clabconstants.NodeLabDir]) != c.TopoPaths.TopologyLabDir() {
+			continue
+		}
+
+		removed = append(removed, ctr)
+	}
+
+	return removed, nil
 }
 
 func (c *CLab) addMgmtNetworksFromContainers(containers []clabruntime.GenericContainer) {

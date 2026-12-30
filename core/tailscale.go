@@ -107,6 +107,12 @@ func (c *CLab) logoutTailscaleContainer(ctx context.Context, ctr clabruntime.Gen
 	clabnodestailscale.Logout(ctx, rt, strings.TrimPrefix(ctr.Names[0], "/"))
 }
 
+// isTailscaleSidecar reports whether the container is a sidecar generated for a node.
+func isTailscaleSidecar(ctr clabruntime.GenericContainer) bool {
+	return ctr.Labels[clabconstants.NodeKind] == clabnodestailscale.KindName &&
+		ctr.Labels[clabconstants.InternalNode] == "true"
+}
+
 // discoverTailscaleContainers finds generated containers even when the topology no longer
 // enables Tailscale (for example, when the auth-key environment variable is unset on destroy).
 func (c *CLab) discoverTailscaleContainers(ctx context.Context, filter []string) (
@@ -122,9 +128,7 @@ func (c *CLab) discoverTailscaleContainers(ctx context.Context, filter []string)
 	var result []clabruntime.GenericContainer
 	for _, ctr := range containers {
 		proxy := ctr.Labels[clabconstants.ToolType] == clabnodestailscale.ToolType
-		sidecar := ctr.Labels[clabconstants.NodeKind] == clabnodestailscale.KindName &&
-			ctr.Labels[clabconstants.InternalNode] == "true"
-		if !proxy && !sidecar {
+		if !proxy && !isTailscaleSidecar(ctr) {
 			continue
 		}
 		if len(filter) > 0 &&
