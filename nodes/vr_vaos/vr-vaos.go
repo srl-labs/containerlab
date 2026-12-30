@@ -22,11 +22,17 @@ var (
 	// defaultCredentials are the default credentials of the vAOS image.
 	defaultCredentials = clabnodes.NewCredentials("admin", "Switch@123")
 
-	// InterfaceRegexp maps front-panel ports 1/1/1 to 1/1/10 to eth1 to eth10.
-	// 1/1/29A and 1/1/30A are only addressable as eth11 and eth12.
-	InterfaceRegexp = regexp.MustCompile(`^1/1/(?P<port>[1-9]|10)$`)
+	// InterfaceRegexp matches the front-panel ports: 1/1/1 to 1/1/10 map to eth1
+	// to eth10, 1/1/29A and 1/1/30A map to eth11 and eth12.
+	InterfaceRegexp = regexp.MustCompile(`^1/1/(?P<port>[1-9]|10|29A|30A)$`)
 	InterfaceOffset = 1
-	InterfaceHelp   = "1/1/X (where 1 <= X <= 10) or ethX (where X >= 1)"
+	InterfaceHelp   = "1/1/X (where 1 <= X <= 10), 1/1/29A, 1/1/30A or ethX (where X >= 1)"
+
+	// uplinkPorts gives the ethX index of the ports that do not follow the 1/1/X numbering.
+	uplinkPorts = map[string]int{
+		"1/1/29A": 11,
+		"1/1/30A": 12,
+	}
 )
 
 const (
@@ -104,6 +110,16 @@ func (n *vrVAOS) Init(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption) e
 	n.InterfaceHelp = InterfaceHelp
 
 	return nil
+}
+
+// CalculateInterfaceIndex maps 1/1/29A and 1/1/30A to their ethX index. The other
+// ports follow the default 1/1/X to ethX mapping.
+func (n *vrVAOS) CalculateInterfaceIndex(ifName string) (int, error) {
+	if idx, ok := uplinkPorts[ifName]; ok {
+		return idx, nil
+	}
+
+	return n.DefaultNode.CalculateInterfaceIndex(ifName)
 }
 
 // SaveConfig asks the vrnetlab launcher to save the configuration. The request
