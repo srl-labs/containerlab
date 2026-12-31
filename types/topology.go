@@ -545,6 +545,18 @@ func (t *Topology) GetNodeStartupConfig(nodeName string) string {
 	)
 }
 
+func (t *Topology) GetNodeStartupConfigPath(nodeName string) string {
+	return getField(
+		t,
+		nodeName,
+		func(node *NodeDefinition) string { return node.StartupConfigPath },
+		func(group *NodeDefinition) string { return group.StartupConfigPath },
+		func(kind *NodeDefinition) string { return kind.StartupConfigPath },
+		func(defaults *NodeDefinition) string { return defaults.StartupConfigPath },
+		func(v string) bool { return v != "" },
+	)
+}
+
 func (t *Topology) GetNodeStartupDelay(nodeName string) uint {
 	return getField(
 		t,

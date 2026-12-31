@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"syscall"
 	"testing"
 
@@ -17,6 +19,119 @@ import (
 	"github.com/vishvananda/netlink"
 	"go.uber.org/mock/gomock"
 )
+
+func TestMountStartupConfig(t *testing.T) {
+	ctx := context.Background()
+
+	newNode := func(t *testing.T, cfg *clabtypes.NodeConfig) *linux {
+		t.Helper()
+		n := &linux{}
+		require.NoError(t, n.Init(cfg))
+		return n
+	}
+
+	t.Run("does nothing without a mount path", func(t *testing.T) {
+		n := newNode(t, &clabtypes.NodeConfig{
+			ShortName: "app1",
+			Kind:      "linux",
+			Sysctls:   map[string]string{},
+		})
+
+		require.NoError(t, n.mountStartupConfig(ctx))
+		assert.Empty(t, n.Cfg.Binds)
+	})
+
+	t.Run("renders the template and mounts it read-only", func(t *testing.T) {
+		dir := t.TempDir()
+		template := filepath.Join(dir, "app.json.tmpl")
+		require.NoError(t, os.WriteFile(template, []byte(`{"name":"{{ .ShortName }}"}`), 0o644))
+
+		n := newNode(t, &clabtypes.NodeConfig{
+			ShortName:         "app1",
+			Kind:              "linux",
+			LabDir:            dir,
+			StartupConfig:     template,
+			StartupConfigPath: "/config/app.json",
+			Sysctls:           map[string]string{},
+		})
+
+		require.NoError(t, n.mountStartupConfig(ctx))
+
+		rendered, err := os.ReadFile(filepath.Join(dir, "startup-config"))
+		require.NoError(t, err)
+		assert.Equal(t, `{"name":"app1"}`, string(rendered))
+		assert.Equal(t, []string{filepath.Join(dir, "startup-config") + ":/config/app.json:ro"}, n.Cfg.Binds)
+	})
+
+	t.Run("keeps an existing rendered file unless enforced", func(t *testing.T) {
+		dir := t.TempDir()
+		template := filepath.Join(dir, "app.json.tmpl")
+		require.NoError(t, os.WriteFile(template, []byte(`{"name":"{{ .ShortName }}"}`), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "startup-config"), []byte("kept"), 0o644))
+
+		n := newNode(t, &clabtypes.NodeConfig{
+			ShortName:         "app1",
+			Kind:              "linux",
+			LabDir:            dir,
+			StartupConfig:     template,
+			StartupConfigPath: "/config/app.json",
+			Sysctls:           map[string]string{},
+		})
+
+		require.NoError(t, n.mountStartupConfig(ctx))
+
+		rendered, err := os.ReadFile(filepath.Join(dir, "startup-config"))
+		require.NoError(t, err)
+		assert.Equal(t, "kept", string(rendered))
+	})
+
+	t.Run("suppress writes nothing and adds no mount", func(t *testing.T) {
+		dir := t.TempDir()
+		template := filepath.Join(dir, "app.json.tmpl")
+		require.NoError(t, os.WriteFile(template, []byte("unused"), 0o644))
+
+		n := newNode(t, &clabtypes.NodeConfig{
+			ShortName:             "app1",
+			Kind:                  "linux",
+			LabDir:                dir,
+			StartupConfig:         template,
+			StartupConfigPath:     "/config/app.json",
+			SuppressStartupConfig: true,
+			Sysctls:               map[string]string{},
+		})
+
+		require.NoError(t, n.mountStartupConfig(ctx))
+		assert.NoFileExists(t, filepath.Join(dir, "startup-config"))
+		assert.Empty(t, n.Cfg.Binds)
+	})
+
+	t.Run("rejects a mount path that is not absolute", func(t *testing.T) {
+		n := newNode(t, &clabtypes.NodeConfig{
+			ShortName:         "app1",
+			Kind:              "linux",
+			StartupConfigPath: "config/app.json",
+			Sysctls:           map[string]string{},
+		})
+
+		err := n.mountStartupConfig(ctx)
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "must be an absolute path")
+	})
+
+	t.Run("rejects a mount path without a startup-config", func(t *testing.T) {
+		n := newNode(t, &clabtypes.NodeConfig{
+			ShortName:         "app1",
+			Kind:              "linux",
+			LabDir:            t.TempDir(),
+			StartupConfigPath: "/config/app.json",
+			Sysctls:           map[string]string{},
+		})
+
+		err := n.mountStartupConfig(ctx)
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "has no startup-config")
+	})
+}
 
 func TestLinuxLinkApplyMode(t *testing.T) {
 	if got := (&linux{}).LinkApplyMode(context.Background()); got != clabnodes.LinkApplyModeLive {

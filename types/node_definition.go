@@ -53,10 +53,13 @@ type NodeCredentials struct {
 
 // NodeDefinition represents a configuration a given node can have in the lab definition file.
 type NodeDefinition struct {
-	Kind                  string            `yaml:"kind,omitempty"`
-	Group                 string            `yaml:"group,omitempty"`
-	Type                  string            `yaml:"type,omitempty"`
-	StartupConfig         string            `yaml:"startup-config,omitempty"`
+	Kind          string `yaml:"kind,omitempty"`
+	Group         string `yaml:"group,omitempty"`
+	Type          string `yaml:"type,omitempty"`
+	StartupConfig string `yaml:"startup-config,omitempty"`
+	// StartupConfigPath is where the linux kind bind-mounts the rendered
+	// startup-config. Other kinds ignore it.
+	StartupConfigPath     string            `yaml:"startup-config-path,omitempty"`
 	StartupDelay          uint              `yaml:"startup-delay,omitempty"`
 	EnforceStartupConfig  *bool             `yaml:"enforce-startup-config,omitempty"`
 	SuppressStartupConfig *bool             `yaml:"suppress-startup-config,omitempty"`

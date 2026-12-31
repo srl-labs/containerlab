@@ -204,6 +204,8 @@ type NodeConfig struct {
 	Kind   string `json:"kind,omitempty"`
 	// path to config template file that is used for startup config generation
 	StartupConfig string `json:"startup-config,omitempty"`
+	// path inside a linux node where the rendered startup-config is mounted
+	StartupConfigPath string `json:"startup-config-path,omitempty"`
 	// optional delay (in seconds) to wait before creating this node
 	StartupDelay uint `json:"startup-delay,omitempty"`
 	// when set to true will enforce the use of startup-config, even when config is present in the

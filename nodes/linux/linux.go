@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -74,6 +76,69 @@ func (n *linux) Init(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption) er
 	if cfg.Sysctls != nil && n.Config().NetworkMode != "host" {
 		cfg.Sysctls["net.ipv6.conf.all.disable_ipv6"] = "0"
 	}
+
+	return nil
+}
+
+// PreDeploy renders a startup-config and bind-mounts it when the node asks
+// for one. A linux node without startup-config-path is left alone.
+func (n *linux) PreDeploy(ctx context.Context, params *clabnodes.PreDeployParams) error {
+	if err := n.DefaultNode.PreDeploy(ctx, params); err != nil {
+		return err
+	}
+
+	return n.mountStartupConfig(ctx)
+}
+
+// mountStartupConfig renders the startup-config template into the node's lab
+// directory and adds a read-only bind to the path the node chose.
+// GenerateConfig honours enforce-startup-config and suppress-startup-config.
+func (n *linux) mountStartupConfig(ctx context.Context) error {
+	dst := n.Cfg.StartupConfigPath
+	if dst == "" {
+		return nil
+	}
+
+	if !filepath.IsAbs(dst) {
+		return fmt.Errorf(
+			"node %q startup-config-path %q must be an absolute path",
+			n.Cfg.ShortName, dst,
+		)
+	}
+
+	if n.Cfg.StartupConfig == "" && !n.Cfg.SuppressStartupConfig {
+		return fmt.Errorf(
+			"node %q sets startup-config-path but has no startup-config",
+			n.Cfg.ShortName,
+		)
+	}
+
+	template := ""
+	if n.Cfg.StartupConfig != "" {
+		content, err := os.ReadFile(n.Cfg.StartupConfig)
+		if err != nil {
+			return fmt.Errorf(
+				"node %q reading startup-config: %w",
+				n.Cfg.ShortName, err,
+			)
+		}
+		template = string(content)
+	}
+
+	rendered := filepath.Join(n.Cfg.LabDir, "startup-config")
+	if err := n.GenerateConfig(ctx, rendered, template); err != nil {
+		return fmt.Errorf(
+			"node %q rendering startup-config: %w",
+			n.Cfg.ShortName, err,
+		)
+	}
+
+	// A suppressed config is not written, so there is nothing to mount.
+	if !clabutils.FileExists(rendered) {
+		return nil
+	}
+
+	n.Cfg.Binds = append(n.Cfg.Binds, rendered+":"+dst+":ro")
 
 	return nil
 }
