@@ -194,6 +194,12 @@ This section logs the most notable blogs, streams, and and demos delivered by co
 Do you have a blog around containerlab that you want to share with the community? Please let us know by mentioning it in the [Comments](#__comments) section at the bottom of this page.
 ///
 
+### Sizing a cloud VM for VM-based kinds
+
+<small>:material-text: [Blog](https://www.netpilot.io/blog/containerlab-vm-sizing-aws-azure-gcp) by [NetPilot Team](https://www.netpilot.io) · :material-calendar: 2026-12-29</small>
+
+How much CPU, memory and disk does a containerlab host need for VM-based nodes? The NetPilot team measured eight of them on Google Cloud, including vJunos, Nexus 9000v, FortiGate and PAN-OS, first as single nodes and then in pairs. The post also covers which VM families offer nested virtualization and what they cost per hour. The AWS and Azure parts are based on the providers' documentation, not on test runs.
+
 ### Multi-vendor lessons from running 11 NOSes
 
 <small>:material-text: [Blog](https://www.netpilot.io/blog/containerlab-multi-vendor-lessons) by [NetPilot Team](https://www.netpilot.io) · :material-calendar: 2026-08-24</small>
