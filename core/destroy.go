@@ -77,6 +77,18 @@ func (c *CLab) Destroy(ctx context.Context, options ...DestroyOption) (err error
 		topos[topoFile] = filepath.Dir(containers[idx].Labels[clabconstants.NodeLabDir])
 	}
 
+	if len(topos) == 0 && !opts.all && c.TopoPaths.TopologyFileIsSet() {
+		// the topology file may have been edited so much that none of its nodes is deployed;
+		// a leftover Tailscale sidecar counts, so the lab directory and state are cleaned up
+		removed, err := c.listRemovedNodesContainers(ctx, true)
+		if err != nil {
+			return err
+		}
+		if len(removed) > 0 {
+			topos[c.TopoPaths.TopologyFilenameAbsPath()] = c.TopoPaths.TopologyLabDir()
+		}
+	}
+
 	// failedLabDirs records the lab directories whose destroy failed or was never
 	// attempted. --cleanup keeps those directories: deleting the lab directory of
 	// a lab that is still running would discard the state file destroy needs for
@@ -447,14 +459,21 @@ func (c *CLab) destroyLabDirs(
 
 func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) error {
 	var containers []clabruntime.GenericContainer
-	var orphanSidecars []clabruntime.GenericContainer
+	// orphans are the containers to delete that no node in c.Nodes stands for
+	var orphans []clabruntime.GenericContainer
 	var err error
 
-	// If we have nodes defined (from topology file), list containers by node.
-	// Otherwise, list containers by lab name label (for destroy-by-name-only case).
-	if len(c.Nodes) > 0 {
+	// If we have nodes defined (from topology file), list containers by node. A topology file
+	// that defines no node at all, or none of the deployed ones, is covered by the removed-node
+	// listing, which keeps the nodes of another lab directory out. Otherwise, list containers by
+	// lab name label (for destroy-by-name-only case).
+	switch {
+	case len(c.Nodes) > 0:
 		containers, err = c.ListNodesContainersIgnoreNotFound(ctx)
-	} else if c.Config.Name != "" {
+	case c.TopoPaths.TopologyFileIsSet():
+		// no node is defined, so nothing else discovers the generated Tailscale sidecars
+		containers, err = c.listRemovedNodesContainers(ctx, true)
+	case c.Config.Name != "":
 		containers, err = c.ListContainers(ctx, WithListLabName(c.Config.Name))
 	}
 
@@ -477,9 +496,17 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 			}
 			containers = append(containers, ctr)
 			if ctr.Labels[clabconstants.ToolType] == "" {
-				orphanSidecars = append(orphanSidecars, ctr)
+				orphans = append(orphans, ctr)
 			}
 		}
+
+		// the sidecars of the removed nodes are found by discoverTailscaleContainers above
+		removed, err := c.listRemovedNodesContainers(ctx, false)
+		if err != nil {
+			return err
+		}
+		containers = append(containers, removed...)
+		orphans = append(orphans, removed...)
 	}
 
 	if len(containers) == 0 {
@@ -496,6 +523,10 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 
 	log.FromContext(ctx).Info("Destroying lab", "name", c.Config.Name)
 
+	// a container that stays behind must fail the destroy, so that --cleanup keeps the lab
+	// directory and the state a later attempt needs. The remaining cleanup still runs.
+	var deleteErr error
+
 	// If we have nodes defined, use the normal node-based deletion.
 	// Otherwise, delete containers directly via the runtime (for destroy-by-name-only case).
 	if len(c.Nodes) > 0 {
@@ -510,10 +541,12 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 		if err != nil {
 			return err
 		}
-		c.deleteNodes(ctx, maxWorkers)
-		c.deleteContainersDirect(ctx, orphanSidecars)
+		deleteErr = errors.Join(
+			c.deleteNodes(ctx, maxWorkers),
+			c.deleteContainersDirect(ctx, orphans),
+		)
 	} else {
-		c.deleteContainersDirect(ctx, containers)
+		deleteErr = c.deleteContainersDirect(ctx, containers)
 	}
 
 	// the tool containers carry the lab label, so they go before the bridges are released
@@ -526,7 +559,10 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 
 	err = c.DeleteEntriesFromHostsFile()
 	if err != nil {
-		return fmt.Errorf("error while trying to clean up the hosts file: %w", err)
+		return errors.Join(
+			deleteErr,
+			fmt.Errorf("error while trying to clean up the hosts file: %w", err),
+		)
 	}
 
 	log.FromContext(ctx).Info("Removing SSH config", "path", c.TopoPaths.SSHConfigPath())
@@ -540,13 +576,16 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 	for _, node := range c.Nodes {
 		err = node.DeleteNetnsSymlink(ctx)
 		if err != nil {
-			return fmt.Errorf("error while deleting netns symlinks: %w", err)
+			return errors.Join(
+				deleteErr,
+				fmt.Errorf("error while deleting netns symlinks: %w", err),
+			)
 		}
 	}
 
 	c.deleteMgmtNetworks(ctx, keepMgmtNet)
 
-	return nil
+	return deleteErr
 }
 
 // deleteMgmtNetworks deletes every defined management network, including extra
@@ -584,6 +623,60 @@ func (c *CLab) deleteMgmtNetworks(ctx context.Context, keepMgmtNet bool) {
 			}
 		}
 	}
+}
+
+// listRemovedNodesContainers lists the containers of the nodes that were removed from the
+// topology file after the lab was deployed. Another topology file may use the same lab name,
+// so only containers deployed from the lab directory of c are listed. Tool containers are left
+// out, destroy finds them on its own.
+//
+// The containers are deleted without a node object, so the PreDestroy hook of the node and the
+// removal of the links it held do not run for them: the links of the deployed topology are torn
+// down together with the nodes that are still defined, and the host bridges are released
+// afterwards. A topology file that no longer defines any node reaches this listing too, so an
+// emptied topology still finds the containers the lab left behind.
+//
+// Tailscale sidecars are listed only when includeSidecars is set. A destroy that still has nodes
+// to delete discovers the generated containers itself, and listing them twice would delete them
+// twice. A topology file that defines no node has no such discovery step, so it includes them.
+func (c *CLab) listRemovedNodesContainers(
+	ctx context.Context,
+	includeSidecars bool,
+) ([]clabruntime.GenericContainer, error) {
+	// a node left out by the filter can't be told from a removed one
+	if len(c.nodeFilter) > 0 {
+		return nil, nil
+	}
+	// without a topology file there is no lab directory to compare against, and a destroy by
+	// name already deletes every container that carries the lab name
+	if !c.TopoPaths.TopologyFileIsSet() {
+		return nil, nil
+	}
+
+	containers, err := c.ListContainers(ctx, WithListLabName(c.Config.Name))
+	if err != nil {
+		return nil, err
+	}
+
+	var removed []clabruntime.GenericContainer
+	for _, ctr := range containers {
+		nodeName := ctr.Labels[clabconstants.RootNodeName]
+		if nodeName == "" {
+			nodeName = ctr.Labels[clabconstants.NodeName]
+		}
+
+		_, defined := c.Nodes[nodeName]
+		if defined || nodeName == "" ||
+			ctr.Labels[clabconstants.ToolType] != "" ||
+			(!includeSidecars && isTailscaleSidecar(ctr)) ||
+			filepath.Dir(ctr.Labels[clabconstants.NodeLabDir]) != c.TopoPaths.TopologyLabDir() {
+			continue
+		}
+
+		removed = append(removed, ctr)
+	}
+
+	return removed, nil
 }
 
 func (c *CLab) addMgmtNetworksFromContainers(containers []clabruntime.GenericContainer) {
@@ -745,21 +838,36 @@ func (*CLab) preDestroyNodes(ctx context.Context, nodes []clabnodes.Node, worker
 	wg.Wait()
 }
 
-func (c *CLab) deleteNodes(ctx context.Context, workers uint) {
-	deleteNodesConcurrently(ctx, c.Nodes, workers)
+func (c *CLab) deleteNodes(ctx context.Context, workers uint) error {
+	err := deleteNodesConcurrently(ctx, c.Nodes, workers)
 
 	// Host and mgmt-br links must be removed only after node workers finish.
 	// vxlan-stitch teardown deletes veth pairs from containers concurrently with
 	// host-namespace VXLAN interfaces; running both at once races netlink deletes.
 	c.deleteSpecialLinkNodes(ctx)
+
+	return err
 }
 
 // deleteNodesConcurrently deletes the nodes with the given number of workers. It returns
 // once every worker has stopped, also when the context is done before all nodes are deleted.
-func deleteNodesConcurrently(ctx context.Context, nodes map[string]clabnodes.Node, workers uint) {
+// The nodes that could not be deleted are returned as an error: a destroy leaving a node behind
+// must not report success, or --cleanup would drop the lab directory holding the state a later
+// attempt needs.
+func deleteNodesConcurrently(
+	ctx context.Context,
+	nodes map[string]clabnodes.Node,
+	workers uint,
+) error {
 	wg := new(sync.WaitGroup)
 
 	concurrentChan := make(chan clabnodes.Node)
+
+	// the workers run concurrently, so the failures they collect are guarded by the mutex
+	var (
+		errsMu sync.Mutex
+		errs   []error
+	)
 
 	workerFunc := func(i uint, input chan clabnodes.Node, wg *sync.WaitGroup) {
 		defer wg.Done()
@@ -779,6 +887,14 @@ func deleteNodesConcurrently(ctx context.Context, nodes map[string]clabnodes.Nod
 						n.Config().LongName,
 						err,
 					)
+
+					errsMu.Lock()
+					errs = append(errs, fmt.Errorf(
+						"could not remove container %q: %w",
+						n.Config().LongName,
+						err,
+					))
+					errsMu.Unlock()
 				}
 			case <-ctx.Done():
 				return
@@ -806,6 +922,8 @@ func deleteNodesConcurrently(ctx context.Context, nodes map[string]clabnodes.Nod
 	close(concurrentChan)
 
 	wg.Wait()
+
+	return errors.Join(errs...)
 }
 
 func (c *CLab) deleteSpecialLinkNodes(ctx context.Context) {
@@ -823,10 +941,15 @@ func (c *CLab) deleteSpecialLinkNodes(ctx context.Context) {
 
 // deleteContainersDirect deletes containers directly via the runtime API.
 // This is used when we don't have node objects (e.g., destroy-by-name-only case).
+// The containers that could not be deleted are returned as an error: a destroy that leaves a
+// container behind must not report success, or --cleanup would drop the lab directory holding
+// the state a later attempt needs.
 func (c *CLab) deleteContainersDirect(
 	ctx context.Context,
 	containers []clabruntime.GenericContainer,
-) {
+) error {
+	var errs []error
+
 	for _, cont := range containers {
 		if len(cont.Names) == 0 {
 			log.FromContext(ctx).Warnf("skipping container %s with no names", cont.ID)
@@ -843,8 +966,11 @@ func (c *CLab) deleteContainersDirect(
 		err := rt.DeleteContainer(ctx, name)
 		if err != nil {
 			log.FromContext(ctx).Errorf("could not remove container %q: %v", name, err)
+			errs = append(errs, fmt.Errorf("could not remove container %q: %w", name, err))
 		}
 	}
+
+	return errors.Join(errs...)
 }
 
 func (c *CLab) deleteToolContainers(ctx context.Context) {
