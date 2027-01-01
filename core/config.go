@@ -382,7 +382,8 @@ func (c *CLab) createNodeCfg( //nolint: funlen
 		Aliases:         c.Config.Topology.GetNodeAliases(nodeName),
 	}
 
-	if nodeCfg.Certificate != nil && !clabcert.IsValidKeyAlgorithm(nodeCfg.Certificate.KeyAlgorithm) {
+	if nodeCfg.Certificate != nil &&
+		!clabcert.IsValidKeyAlgorithm(nodeCfg.Certificate.KeyAlgorithm) {
 		return nil, fmt.Errorf(
 			"node %q has invalid certificate key-algorithm %q, supported algorithms: %s, %s",
 			nodeName,
