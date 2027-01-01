@@ -22,10 +22,12 @@ import (
 	"github.com/google/go-cmp/cmp"
 	clabconstants "github.com/srl-labs/containerlab/constants"
 	claberrors "github.com/srl-labs/containerlab/errors"
+	clabexec "github.com/srl-labs/containerlab/exec"
 	clablabruntime "github.com/srl-labs/containerlab/labruntime"
 	clablinks "github.com/srl-labs/containerlab/links"
 	clabmocksmocknodes "github.com/srl-labs/containerlab/mocks/mocknodes"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
+	clabnodestailscale "github.com/srl-labs/containerlab/nodes/tailscale"
 	clabruntime "github.com/srl-labs/containerlab/runtime"
 	clabtypes "github.com/srl-labs/containerlab/types"
 	"go.uber.org/mock/gomock"
@@ -699,6 +701,10 @@ var removedNodesContainers sync.Map
 // destroy leaving a container behind is reported as a failure.
 var removedNodesFailDelete atomic.Bool
 
+// removedNodesFailNames makes the fake runtime fail to delete the named containers only, so a
+// test can fail one kind of deletion while the other succeeds.
+var removedNodesFailNames sync.Map
+
 type fakeRemovedNodesRuntime struct {
 	fakeDestroyRuntime
 }
@@ -737,9 +743,22 @@ func (*fakeRemovedNodesRuntime) DeleteContainer(_ context.Context, name string) 
 		return fmt.Errorf("synthetic container deletion failure")
 	}
 
+	if _, fail := removedNodesFailNames.Load(name); fail {
+		return fmt.Errorf("synthetic container deletion failure for %s", name)
+	}
+
 	removedNodesContainers.Delete(name)
 
 	return nil
+}
+
+// Exec answers the logout of a Tailscale sidecar, which a deleted sidecar goes through.
+func (*fakeRemovedNodesRuntime) Exec(
+	context.Context,
+	string,
+	*clabexec.ExecCmd,
+) (*clabexec.ExecResult, error) {
+	return &clabexec.ExecResult{}, nil
 }
 
 func (*fakeRemovedNodesRuntime) GetContainerStatus(
@@ -983,6 +1002,113 @@ func TestDestroyReportsContainersLeftBehind(t *testing.T) {
 		if _, ok := removedNodesContainers.Load("clab-edited-" + node); !ok {
 			t.Fatalf("container of node %s should still be there", node)
 		}
+	}
+}
+
+// TestDestroyReportsDefinedNodeLeftBehind checks that a still-defined node whose deletion fails
+// is reported too, not only a removed one. Without it, --cleanup would remove the lab directory
+// while a node of the topology file is still running.
+func TestDestroyReportsDefinedNodeLeftBehind(t *testing.T) {
+	registerRemovedNodesRuntime()
+	withTestHostsFiles(t, t.TempDir())
+
+	removedNodesContainers.Clear()
+	removedNodesFailNames.Clear()
+	t.Cleanup(func() {
+		removedNodesContainers.Clear()
+		removedNodesFailNames.Clear()
+	})
+
+	releaseSpecialLinkNodes(t)
+
+	// n1 is still in the topology file, n2 was removed from it. Only n1 fails to delete, so
+	// the error of the node-based deletion is the only one that can be reported.
+	topo := writeDestroyTestTopology(t, "edited")
+	labDir := filepath.Join(filepath.Dir(topo), "clab-edited")
+	if err := os.MkdirAll(labDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, node := range []string{"n1", "n2"} {
+		removedNodesContainers.Store("clab-edited-"+node, map[string]string{
+			clabconstants.Containerlab: "edited",
+			clabconstants.NodeName:     node,
+			clabconstants.TopoFile:     topo,
+			clabconstants.NodeLabDir:   filepath.Join(labDir, node),
+		})
+	}
+	removedNodesFailNames.Store("clab-edited-n1", true)
+
+	c, err := NewContainerLab(
+		WithTimeout(time.Minute),
+		WithTopoPath(topo, nil),
+		WithRuntime("removednodestest", &clabruntime.RuntimeConfig{}),
+		WithSkippedBindsPathsCheck(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := c.Destroy(context.Background(), WithDestroyCleanup()); err == nil {
+		t.Fatal("expected an error when a node of the topology file could not be deleted")
+	}
+
+	if _, err := os.Stat(labDir); err != nil {
+		t.Fatalf("lab directory %s was removed although its node remains: %v", labDir, err)
+	}
+
+	// the removed node was deleted, the defined one is still there
+	if _, ok := removedNodesContainers.Load("clab-edited-n2"); ok {
+		t.Fatal("the removed node should have been deleted")
+	}
+	if _, ok := removedNodesContainers.Load("clab-edited-n1"); !ok {
+		t.Fatal("the node whose deletion failed should still be there")
+	}
+}
+
+// TestDestroyDeletesTailscaleSidecarOfEmptiedTopology checks that a generated Tailscale sidecar
+// of an emptied topology is deleted too. A topology file without nodes has no node-based
+// discovery of the generated containers, so the removed-node listing has to include them.
+func TestDestroyDeletesTailscaleSidecarOfEmptiedTopology(t *testing.T) {
+	registerRemovedNodesRuntime()
+	withTestHostsFiles(t, t.TempDir())
+
+	removedNodesContainers.Clear()
+	t.Cleanup(removedNodesContainers.Clear)
+
+	releaseSpecialLinkNodes(t)
+
+	topo := writeDestroyTestTopologyWithNodes(t, "edited", "")
+	labDir := filepath.Join(filepath.Dir(topo), "clab-edited")
+	if err := os.MkdirAll(labDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	removedNodesContainers.Store("clab-edited-n1-ts", map[string]string{
+		clabconstants.Containerlab: "edited",
+		clabconstants.NodeName:     "n1-ts",
+		clabconstants.NodeKind:     clabnodestailscale.KindName,
+		clabconstants.InternalNode: "true",
+		clabconstants.TopoFile:     topo,
+		clabconstants.NodeLabDir:   filepath.Join(labDir, "n1-ts"),
+	})
+
+	c, err := NewContainerLab(
+		WithTimeout(time.Minute),
+		WithTopoPath(topo, nil),
+		WithRuntime("removednodestest", &clabruntime.RuntimeConfig{}),
+		WithSkippedBindsPathsCheck(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := c.Destroy(context.Background(), WithDestroyCleanup()); err != nil {
+		t.Fatalf("destroy failed: %v", err)
+	}
+
+	if _, ok := removedNodesContainers.Load("clab-edited-n1-ts"); ok {
+		t.Fatal("the Tailscale sidecar of the emptied topology should have been deleted")
 	}
 }
 

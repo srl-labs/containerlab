@@ -78,8 +78,9 @@ func (c *CLab) Destroy(ctx context.Context, options ...DestroyOption) (err error
 	}
 
 	if len(topos) == 0 && !opts.all && c.TopoPaths.TopologyFileIsSet() {
-		// the topology file may have been edited so much that none of its nodes is deployed
-		removed, err := c.listRemovedNodesContainers(ctx)
+		// the topology file may have been edited so much that none of its nodes is deployed;
+		// a leftover Tailscale sidecar counts, so the lab directory and state are cleaned up
+		removed, err := c.listRemovedNodesContainers(ctx, true)
 		if err != nil {
 			return err
 		}
@@ -464,7 +465,8 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 	case len(c.Nodes) > 0:
 		containers, err = c.ListNodesContainersIgnoreNotFound(ctx)
 	case c.TopoPaths.TopologyFileIsSet():
-		containers, err = c.listRemovedNodesContainers(ctx)
+		// no node is defined, so nothing else discovers the generated Tailscale sidecars
+		containers, err = c.listRemovedNodesContainers(ctx, true)
 	case c.Config.Name != "":
 		containers, err = c.ListContainers(ctx, WithListLabName(c.Config.Name))
 	}
@@ -492,7 +494,8 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 			}
 		}
 
-		removed, err := c.listRemovedNodesContainers(ctx)
+		// the sidecars of the removed nodes are found by discoverTailscaleContainers above
+		removed, err := c.listRemovedNodesContainers(ctx, false)
 		if err != nil {
 			return err
 		}
@@ -532,8 +535,10 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 		if err != nil {
 			return err
 		}
-		c.deleteNodes(ctx, maxWorkers)
-		deleteErr = c.deleteContainersDirect(ctx, orphans)
+		deleteErr = errors.Join(
+			c.deleteNodes(ctx, maxWorkers),
+			c.deleteContainersDirect(ctx, orphans),
+		)
 	} else {
 		deleteErr = c.deleteContainersDirect(ctx, containers)
 	}
@@ -608,16 +613,21 @@ func (c *CLab) destroy(ctx context.Context, maxWorkers uint, keepMgmtNet bool) e
 
 // listRemovedNodesContainers lists the containers of the nodes that were removed from the
 // topology file after the lab was deployed. Another topology file may use the same lab name,
-// so only containers deployed from the lab directory of c are listed. Tool containers and
-// Tailscale sidecars are left out, destroy finds them on its own.
+// so only containers deployed from the lab directory of c are listed. Tool containers are left
+// out, destroy finds them on its own.
 //
 // The containers are deleted without a node object, so the PreDestroy hook of the node and the
 // removal of the links it held do not run for them: the links of the deployed topology are torn
 // down together with the nodes that are still defined, and the host bridges are released
 // afterwards. A topology file that no longer defines any node reaches this listing too, so an
 // emptied topology still finds the containers the lab left behind.
+//
+// Tailscale sidecars are listed only when includeSidecars is set. A destroy that still has nodes
+// to delete discovers the generated containers itself, and listing them twice would delete them
+// twice. A topology file that defines no node has no such discovery step, so it includes them.
 func (c *CLab) listRemovedNodesContainers(
 	ctx context.Context,
+	includeSidecars bool,
 ) ([]clabruntime.GenericContainer, error) {
 	// a node left out by the filter can't be told from a removed one
 	if len(c.nodeFilter) > 0 {
@@ -644,7 +654,7 @@ func (c *CLab) listRemovedNodesContainers(
 		_, defined := c.Nodes[nodeName]
 		if defined || nodeName == "" ||
 			ctr.Labels[clabconstants.ToolType] != "" ||
-			isTailscaleSidecar(ctr) ||
+			(!includeSidecars && isTailscaleSidecar(ctr)) ||
 			filepath.Dir(ctr.Labels[clabconstants.NodeLabDir]) != c.TopoPaths.TopologyLabDir() {
 			continue
 		}
@@ -814,21 +824,36 @@ func (*CLab) preDestroyNodes(ctx context.Context, nodes []clabnodes.Node, worker
 	wg.Wait()
 }
 
-func (c *CLab) deleteNodes(ctx context.Context, workers uint) {
-	deleteNodesConcurrently(ctx, c.Nodes, workers)
+func (c *CLab) deleteNodes(ctx context.Context, workers uint) error {
+	err := deleteNodesConcurrently(ctx, c.Nodes, workers)
 
 	// Host and mgmt-br links must be removed only after node workers finish.
 	// vxlan-stitch teardown deletes veth pairs from containers concurrently with
 	// host-namespace VXLAN interfaces; running both at once races netlink deletes.
 	c.deleteSpecialLinkNodes(ctx)
+
+	return err
 }
 
 // deleteNodesConcurrently deletes the nodes with the given number of workers. It returns
 // once every worker has stopped, also when the context is done before all nodes are deleted.
-func deleteNodesConcurrently(ctx context.Context, nodes map[string]clabnodes.Node, workers uint) {
+// The nodes that could not be deleted are returned as an error: a destroy leaving a node behind
+// must not report success, or --cleanup would drop the lab directory holding the state a later
+// attempt needs.
+func deleteNodesConcurrently(
+	ctx context.Context,
+	nodes map[string]clabnodes.Node,
+	workers uint,
+) error {
 	wg := new(sync.WaitGroup)
 
 	concurrentChan := make(chan clabnodes.Node)
+
+	// the workers run concurrently, so the failures they collect are guarded by the mutex
+	var (
+		errsMu sync.Mutex
+		errs   []error
+	)
 
 	workerFunc := func(i uint, input chan clabnodes.Node, wg *sync.WaitGroup) {
 		defer wg.Done()
@@ -848,6 +873,14 @@ func deleteNodesConcurrently(ctx context.Context, nodes map[string]clabnodes.Nod
 						n.Config().LongName,
 						err,
 					)
+
+					errsMu.Lock()
+					errs = append(errs, fmt.Errorf(
+						"could not remove container %q: %w",
+						n.Config().LongName,
+						err,
+					))
+					errsMu.Unlock()
 				}
 			case <-ctx.Done():
 				return
@@ -875,6 +908,8 @@ func deleteNodesConcurrently(ctx context.Context, nodes map[string]clabnodes.Nod
 	close(concurrentChan)
 
 	wg.Wait()
+
+	return errors.Join(errs...)
 }
 
 func (c *CLab) deleteSpecialLinkNodes(ctx context.Context) {
