@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -30,14 +31,29 @@ import (
 const (
 	generateable     = true
 	generateIfFormat = "eth%d"
+
+	// startupConfigFileName is the rendered config file name in the node's lab directory.
+	startupConfigFileName = "startup-config"
 )
 
 var kindnames = []string{"linux"}
 
+// KindSpecificConfig is the linux kind-specific config, set as keys on the node definition.
+type KindSpecificConfig struct {
+	// StartupConfigPath is the absolute path inside the container where the rendered
+	// startup-config is bind-mounted read-only. Without it the kind renders no config.
+	StartupConfigPath string `yaml:"startup-config-path,omitempty" json:"startup-config-path,omitempty"`
+}
+
+var kindSpecificConfig clabnodes.KindSpecificConfigSpec[KindSpecificConfig]
+
+func (n *linux) kindSpecificCfg() *KindSpecificConfig { return kindSpecificConfig.Of(n.Cfg) }
+
 // Register registers the node in the NodeRegistry.
 func Register(r *clabnodes.NodeRegistry) {
 	generateNodeAttributes := clabnodes.NewGenerateNodeAttributes(generateable, generateIfFormat)
-	nrea := clabnodes.NewNodeRegistryEntryAttributes(nil, generateNodeAttributes, nil)
+	nrea := clabnodes.NewNodeRegistryEntryAttributes(nil, generateNodeAttributes, nil).
+		WithKindSpecificConfig(kindSpecificConfig)
 
 	r.Register(kindnames, func() clabnodes.Node {
 		return new(linux)
@@ -77,7 +93,9 @@ func (n *linux) Init(cfg *clabtypes.NodeConfig, opts ...clabnodes.NodeOption) er
 		cfg.Sysctls["net.ipv6.conf.all.disable_ipv6"] = "0"
 	}
 
-	return nil
+	// The startup-config-path settings that can never work are rejected while the topology is
+	// parsed, so `clab validate` reports them and a deploy fails before it creates anything.
+	return n.verifyStartupConfigMount()
 }
 
 // PreDeploy renders a startup-config and bind-mounts it when the node asks
@@ -90,55 +108,112 @@ func (n *linux) PreDeploy(ctx context.Context, params *clabnodes.PreDeployParams
 	return n.mountStartupConfig(ctx)
 }
 
-// mountStartupConfig renders the startup-config template into the node's lab
-// directory and adds a read-only bind to the path the node chose.
-// GenerateConfig honours enforce-startup-config and suppress-startup-config.
-func (n *linux) mountStartupConfig(ctx context.Context) error {
-	dst := n.Cfg.StartupConfigPath
+// startupConfigMount is the container path the rendered startup-config is mounted at, and the
+// bind that mounts it. A node without startup-config-path asks for no mount.
+func (n *linux) startupConfigMount() (dst, bind string) {
+	dst = n.kindSpecificCfg().StartupConfigPath
+	if dst == "" {
+		return "", ""
+	}
+
+	return dst, filepath.Join(n.Cfg.LabDir, startupConfigFileName) + ":" + dst + ":ro"
+}
+
+// verifyStartupConfigMount reports the startup-config-path values the kind cannot serve, without
+// rendering anything.
+func (n *linux) verifyStartupConfigMount() error {
+	dst, bind := n.startupConfigMount()
 	if dst == "" {
 		return nil
 	}
 
 	if !filepath.IsAbs(dst) {
 		return fmt.Errorf(
-			"node %q startup-config-path %q must be an absolute path",
+			"node %q: startup-config-path %q must be an absolute path inside the container",
 			n.Cfg.ShortName, dst,
 		)
 	}
 
-	if n.Cfg.StartupConfig == "" && !n.Cfg.SuppressStartupConfig {
+	if n.Cfg.SuppressStartupConfig {
 		return fmt.Errorf(
-			"node %q sets startup-config-path but has no startup-config",
+			"node %q: startup-config-path cannot mount the startup-config that "+
+				"suppress-startup-config does not generate",
 			n.Cfg.ShortName,
 		)
 	}
 
-	template := ""
-	if n.Cfg.StartupConfig != "" {
-		content, err := os.ReadFile(n.Cfg.StartupConfig)
-		if err != nil {
-			return fmt.Errorf(
-				"node %q reading startup-config: %w",
-				n.Cfg.ShortName, err,
-			)
-		}
-		template = string(content)
+	if n.Cfg.StartupConfig == "" {
+		return fmt.Errorf(
+			"node %q: startup-config-path needs a startup-config",
+			n.Cfg.ShortName,
+		)
 	}
 
-	rendered := filepath.Join(n.Cfg.LabDir, "startup-config")
-	if err := n.GenerateConfig(ctx, rendered, template); err != nil {
+	for _, existing := range n.Cfg.Binds {
+		if existing != bind && bindDestination(existing) == dst {
+			return fmt.Errorf(
+				"node %q: startup-config-path %q is already a bind destination: %q",
+				n.Cfg.ShortName, dst, existing,
+			)
+		}
+	}
+
+	return nil
+}
+
+// bindDestination returns the container path of a bind string, which is
+// /hostpath:/containerpath[:options]. A bind without a container path has none.
+func bindDestination(bind string) string {
+	elements := strings.SplitN(bind, ":", 3)
+	if len(elements) < 2 {
+		return ""
+	}
+
+	return elements[1]
+}
+
+// mountStartupConfig renders the startup-config template into the node's lab directory and adds
+// a read-only bind to the path the node chose. GenerateConfig honours enforce-startup-config.
+func (n *linux) mountStartupConfig(ctx context.Context) error {
+	dst, bind := n.startupConfigMount()
+	if dst == "" {
+		return nil
+	}
+
+	if err := n.verifyStartupConfigMount(); err != nil {
+		return err
+	}
+
+	content, err := os.ReadFile(n.Cfg.StartupConfig)
+	if err != nil {
+		return fmt.Errorf(
+			"node %q reading startup-config: %w",
+			n.Cfg.ShortName, err,
+		)
+	}
+
+	// Nothing else creates the node lab directory for a linux node, and the rendered config is
+	// written into it.
+	clabutils.CreateDirectory(n.Cfg.LabDir, clabconstants.PermissionsOpen)
+
+	rendered := filepath.Join(n.Cfg.LabDir, startupConfigFileName)
+	if err := n.GenerateConfig(ctx, rendered, string(content)); err != nil {
 		return fmt.Errorf(
 			"node %q rendering startup-config: %w",
 			n.Cfg.ShortName, err,
 		)
 	}
 
-	// A suppressed config is not written, so there is nothing to mount.
+	// GenerateConfig writes nothing when a config is already in the node's lab directory, and a
+	// mount of a missing host path becomes an empty directory in the container, so mount only a
+	// file that exists.
 	if !clabutils.FileExists(rendered) {
 		return nil
 	}
 
-	n.Cfg.Binds = append(n.Cfg.Binds, rendered+":"+dst+":ro")
+	if !slices.Contains(n.Cfg.Binds, bind) {
+		n.Cfg.Binds = append(n.Cfg.Binds, bind)
+	}
 
 	return nil
 }

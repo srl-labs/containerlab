@@ -2611,6 +2611,18 @@ func TestValidateRejectsStructurallyUnsupportedContainerlabSemantics(t *testing.
 			wantError: "unsupported by c9s",
 		},
 		{
+			name: "linux startup-config-path",
+			definition: `topology:
+  nodes:
+    node1:
+      kind: linux
+      image: alpine
+      startup-config: app.json.tmpl
+      startup-config-path: /config/app.json
+`,
+			wantError: "startup-config-path",
+		},
+		{
 			name: "node names colliding once sanitized",
 			definition: `topology:
   nodes:

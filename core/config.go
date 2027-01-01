@@ -458,7 +458,6 @@ func (c *CLab) createNodeCfg( //nolint: funlen
 		return nil, err
 	}
 
-	nodeCfg.StartupConfigPath = c.Config.Topology.GetNodeStartupConfigPath(nodeCfg.ShortName)
 	nodeCfg.EnforceStartupConfig = c.Config.Topology.GetNodeEnforceStartupConfig(
 		nodeCfg.ShortName,
 	)
