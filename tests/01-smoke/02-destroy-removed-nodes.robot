@@ -41,6 +41,12 @@ Destroy deletes the lab when all its nodes were replaced in the topology file
     Run Clab Command    destroy -t ${topo}
     Lab Should Have Nodes    @{EMPTY}
 
+Destroy with cleanup deletes the lab when the topology file defines no node
+    Write Empty Topology
+    Run Clab Command    destroy -t ${topo} --cleanup
+    Lab Should Have Nodes    @{EMPTY}
+    Should Not Exist    ${topo-dir}/clab-${lab-name}
+
 Destroy with a node filter keeps the removed node
     Write Topology    a
     Run Clab Command    destroy -t ${topo} --node-filter a
@@ -70,6 +76,11 @@ Write Topology
         ...    ${SPACE*6}cmd: sleep infinity\n
     END
     Create File    ${topo}    ${content}
+
+Write Empty Topology
+    [Documentation]    Writes a topology file with an empty nodes section, as an editor emptying
+    ...    the nodes of the file leaves it.
+    Create File    ${topo}    name: ${lab-name}\ntopology:\n${SPACE*2}nodes: {}\n
 
 Run Clab Command
     [Arguments]    ${args}

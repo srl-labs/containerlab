@@ -4,7 +4,13 @@
 
 The `destroy` command destroys a lab referenced by its [topology definition file](../manual/topo-def-file.md).
 
-Nodes that were removed from the topology file after the lab was deployed are destroyed as well, unless the [`--node-filter`](#node-filter) flag is used.
+Nodes that were removed from the topology file after the lab was deployed are destroyed as well, even when the file no longer defines any node. This covers the containers of the lab directory the topology file resolves to; the nodes of another topology file that uses the same lab name and was deployed from a different directory are kept.
+
+The [`--node-filter`](#node-filter) flag turns this off: a node left out by the filter cannot be told apart from one that was removed, so the containers the filter does not select are left running.
+
+A removed node is deleted by its container only, without the node object destroy uses for the nodes of the topology file. Its `PreDestroy` hook does not run, and its links are not removed one by one: they go away with the nodes that are still defined, and the host bridges are released afterwards.
+
+Nodes of the `k8s-kind` kind are not covered: their containers carry the `io.x-k8s.kind.cluster` label instead of the containerlab labels, so a `k8s-kind` node removed from the topology file keeps running.
 
 Once the nodes of the lab are deleted, destroy deletes the [Linux bridges containerlab created](../manual/kinds/bridge.md#bridge-lifecycle) for the lab, unless another lab still uses them or interfaces remain attached to them.
 
