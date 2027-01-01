@@ -1,0 +1,18 @@
+# Copyright 2020 Nokia
+# Licensed under the BSD 3-Clause License.
+# SPDX-License-Identifier: BSD-3-Clause
+
+# uses the lab name of ../first/lab.clab.yml: node a shares its name with a node of that
+# lab, node x does not exist there, and that lab's node b is not part of this topology
+name: lab-name-conflict
+
+topology:
+  nodes:
+    a:
+      kind: linux
+      image: alpine:3
+      cmd: ash -c "sleep 9999"
+    x:
+      kind: linux
+      image: alpine:3
+      cmd: ash -c "sleep 9999"
