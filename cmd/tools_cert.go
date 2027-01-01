@@ -34,8 +34,8 @@ func certCmd(o *Options) (*cobra.Command, error) { //nolint: funlen
 	CACreateCmd := &cobra.Command{
 		Use:   "create",
 		Short: "create ca certificate and key",
-		RunE: func(_ *cobra.Command, _ []string) error {
-			return createCA(o)
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return createCA(o, cmd)
 		},
 	}
 
@@ -96,12 +96,26 @@ func certCmd(o *Options) (*cobra.Command, error) { //nolint: funlen
 		"ca",
 		"certificate/key filename prefix",
 	)
+	CACreateCmd.Flags().UintVarP(
+		&o.ToolsCert.KeySize,
+		"key-size",
+		"",
+		o.ToolsCert.KeySize,
+		"private key size",
+	)
+	CACreateCmd.Flags().StringVarP(
+		&o.ToolsCert.KeyAlgorithm,
+		"key-algorithm",
+		"",
+		o.ToolsCert.KeyAlgorithm,
+		"private key algorithm: rsa or ecdsa",
+	)
 
 	signCertCmd := &cobra.Command{
 		Use:   "sign",
 		Short: "create and sign certificate",
-		RunE: func(_ *cobra.Command, _ []string) error {
-			return signCert(o)
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return signCert(o, cmd)
 		},
 	}
 
@@ -182,12 +196,30 @@ func certCmd(o *Options) (*cobra.Command, error) { //nolint: funlen
 		o.ToolsCert.KeySize,
 		"private key size",
 	)
+	signCertCmd.Flags().StringVarP(
+		&o.ToolsCert.KeyAlgorithm,
+		"key-algorithm",
+		"",
+		o.ToolsCert.KeyAlgorithm,
+		"private key algorithm: rsa or ecdsa",
+	)
 
 	return c, nil
 }
 
+// keySize returns the key size to request. The --key-size flag default is an RSA
+// key size, so it is only passed on when the user set it or the algorithm is RSA.
+// For ECDSA an unset key size selects the default curve.
+func keySize(o *Options, cmd *cobra.Command) int {
+	if o.ToolsCert.KeyAlgorithm == clabcert.KeyAlgorithmECDSA && !cmd.Flags().Changed("key-size") {
+		return 0
+	}
+
+	return int(o.ToolsCert.KeySize)
+}
+
 // createCA creates a new CA certificate and key and writes them to the specified path.
-func createCA(o *Options) error {
+func createCA(o *Options, cmd *cobra.Command) error {
 	var err error
 	if o.ToolsCert.Path == "" {
 		o.ToolsCert.Path, err = os.Getwd()
@@ -220,7 +252,8 @@ func createCA(o *Options) error {
 		Organization:     o.ToolsCert.Organization,
 		OrganizationUnit: o.ToolsCert.OrganizationUnit,
 		Expiry:           expDuration,
-		KeySize:          int(o.ToolsCert.KeySize),
+		KeySize:          keySize(o, cmd),
+		KeyAlgorithm:     o.ToolsCert.KeyAlgorithm,
 	}
 
 	caCert, err := ca.GenerateCACert(csrInput)
@@ -246,7 +279,7 @@ func createCA(o *Options) error {
 }
 
 // signCert creates node certificate and sign it with CA.
-func signCert(o *Options) error {
+func signCert(o *Options, cmd *cobra.Command) error {
 	var err error
 
 	if o.ToolsCert.Path == "" {
@@ -303,7 +336,8 @@ func signCert(o *Options) error {
 			Organization:     o.ToolsCert.Organization,
 			OrganizationUnit: o.ToolsCert.OrganizationUnit,
 			Expiry:           expDuration,
-			KeySize:          int(o.ToolsCert.KeySize),
+			KeySize:          keySize(o, cmd),
+			KeyAlgorithm:     o.ToolsCert.KeyAlgorithm,
 		})
 	if err != nil {
 		return err

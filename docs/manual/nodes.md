@@ -1124,6 +1124,15 @@ To configure key size and certificate validity duration use the following option
     validity-duration: 1h
 ```
 
+The private key algorithm is set with `key-algorithm`, either `rsa` (the default) or `ecdsa`. For `ecdsa`, `key-size` selects the curve: `256` (P-256, the default), `384` (P-384) or `521` (P-521). Refer to the [certificate management](cert.md#key-algorithms) documentation for details.
+
+```yaml
+  certificate:
+    issue: true
+    key-algorithm: ecdsa
+    key-size: 256
+```
+
 #### subject alternative names (SAN)
 
 With `SANs` field of the certificate block the user sets the Subject Alternative Names that will be added to the node's certificate.

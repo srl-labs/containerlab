@@ -161,3 +161,85 @@ func TestTopology(t *testing.T) {
 		t.Fatal("changing the returned schema changed the embedded one")
 	}
 }
+
+// The key-algorithm field is exposed for both the node certificate block and the
+// global certificate authority settings, and the CA oneOf keeps it exclusive with
+// an external CA, like key-size and validity-duration.
+func TestCertificateKeyAlgorithm(t *testing.T) {
+	b, err := os.ReadFile("clab.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var schema struct {
+		Definitions map[string]struct {
+			Properties map[string]struct {
+				Enum []string
+			}
+			OneOf []struct {
+				Required []string
+				AnyOf    []struct {
+					Required []string
+				}
+				Not struct {
+					AnyOf []struct {
+						Required []string
+					}
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal(b, &schema); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, def := range []string{"certificate-config", "certificate-authority-config"} {
+		got, ok := schema.Definitions[def].Properties["key-algorithm"]
+		if !ok {
+			t.Fatalf("%s does not define key-algorithm", def)
+		}
+
+		if want := []string{"rsa", "ecdsa"}; !slices.Equal(got.Enum, want) {
+			t.Errorf("%s key-algorithm enum = %v, want %v", def, got.Enum, want)
+		}
+	}
+
+	caDef := schema.Definitions["certificate-authority-config"]
+	if len(caDef.OneOf) != 2 {
+		t.Fatalf("certificate-authority-config has %d oneOf rules, want 2", len(caDef.OneOf))
+	}
+
+	// The external CA branch rejects the generation-only parameters.
+	external := caDef.OneOf[0]
+	if !slices.Equal(external.Required, []string{"cert", "key"}) {
+		t.Errorf("oneOf[0] requires %v, want [cert key]", external.Required)
+	}
+
+	denied := map[string]bool{}
+	for _, rule := range external.Not.AnyOf {
+		for _, field := range rule.Required {
+			denied[field] = true
+		}
+	}
+
+	for _, field := range []string{"key-size", "validity-duration", "key-algorithm"} {
+		if !denied[field] {
+			t.Errorf("oneOf[0] allows %q, but it cannot be set with an external CA", field)
+		}
+	}
+
+	// The generation branch accepts key-algorithm as the only parameter.
+	generated := caDef.OneOf[1]
+	allowed := map[string]bool{}
+	for _, rule := range generated.AnyOf {
+		for _, field := range rule.Required {
+			allowed[field] = true
+		}
+	}
+
+	for _, field := range []string{"key-size", "validity-duration", "key-algorithm"} {
+		if !allowed[field] {
+			t.Errorf("oneOf[1] does not accept %q as a CA parameter", field)
+		}
+	}
+}

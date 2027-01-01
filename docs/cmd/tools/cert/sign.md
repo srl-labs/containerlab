@@ -50,9 +50,13 @@ Certificate Organization (O) field is set with `--organization | -o` flag. Defau
 
 Certificate Organization Unit (OU) field is set with `--ou` flag. Defaults to `Containerlab Tools`.
 
+### Key algorithm
+
+The algorithm of the generated private key is set with `--key-algorithm` flag, either `rsa` or `ecdsa`. Defaults to `rsa`. The signing algorithm follows the key of the CA, so a certificate of either algorithm can be signed by a CA of either algorithm.
+
 ### Key size
 
-To set the key size, use the `--key-size` flag. Defaults to `2048`.
+To set the key size, use the `--key-size` flag. Defaults to `2048`, which is the key size in bits for RSA. For `ecdsa` the key size selects the curve: `256` (P-256, the default when the flag is not set), `384` (P-384) or `521` (P-521).
 
 ## Examples
 
@@ -64,6 +68,12 @@ To set the key size, use the `--key-size` flag. Defaults to `2048`.
 containerlab tools cert sign --ca-cert /tmp/ca.pem \
              --ca-key /tmp/ca.key \
              --hosts node.io,192.168.0.1
+
+# create an ECDSA P-256 key and certificate and sign it
+containerlab tools cert sign --ca-cert /tmp/ca.pem \
+             --ca-key /tmp/ca.key \
+             --hosts node.io \
+             --key-algorithm ecdsa
 ```
 
 Generated certificate can be verified/viewed with openssl tool:

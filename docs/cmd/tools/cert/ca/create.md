@@ -43,6 +43,14 @@ Certificate Organization (O) field is set with `--organization | -o` flag. Defau
 
 Certificate Organization Unit (OU) field is set with `--ou` flag. Defaults to `Containerlab Tools`.
 
+### Key algorithm
+
+The algorithm of the generated private key is set with `--key-algorithm` flag, either `rsa` or `ecdsa`. Defaults to `rsa`.
+
+### Key size
+
+To set the key size, use the `--key-size` flag. Defaults to `2048`, which is the key size in bits for RSA. For `ecdsa` the key size selects the curve: `256` (P-256, the default when the flag is not set), `384` (P-384) or `521` (P-521).
+
 ## Examples
 
 ```bash
@@ -62,6 +70,10 @@ openssl x509 -in /tmp/certs/myca/root-ca.pem -text | grep -A 2 Validity
         Validity
             Not Before: Mar 25 15:28:00 2021 GMT
             Not After : Mar 25 15:29:00 2021 GMT
+
+# create an ECDSA CA with a P-256 key
+containerlab tools cert ca create --path /tmp/certs/myca --name root-ca \
+             --key-algorithm ecdsa
 ```
 
 Generated certificate can be verified/viewed with openssl tool:

@@ -1,7 +1,11 @@
 package cert
 
 import (
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
@@ -11,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/ssh"
 )
 
 type errReader struct{}
@@ -205,4 +210,330 @@ func TestCAErrorAndDefaultPaths(t *testing.T) {
 
 	_, err = failingCA.GenerateAndSignNodeCert(&NodeCSRInput{CommonName: "err-node"})
 	require.Error(t, err)
+}
+
+func TestKeyAlgorithms(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		alg         string
+		size        int
+		wantAlg     x509.PublicKeyAlgorithm
+		wantBits    int
+		wantSigAlg  x509.SignatureAlgorithm
+		wantPEMType string
+	}{
+		{
+			name:        "defaults to rsa",
+			wantAlg:     x509.RSA,
+			wantBits:    defaultKeySize,
+			wantSigAlg:  x509.SHA256WithRSA,
+			wantPEMType: "RSA PRIVATE KEY",
+		},
+		{
+			name:        "explicit rsa",
+			alg:         KeyAlgorithmRSA,
+			wantAlg:     x509.RSA,
+			wantBits:    defaultKeySize,
+			wantSigAlg:  x509.SHA256WithRSA,
+			wantPEMType: "RSA PRIVATE KEY",
+		},
+		{
+			name:        "ecdsa defaults to p256",
+			alg:         KeyAlgorithmECDSA,
+			wantAlg:     x509.ECDSA,
+			wantBits:    256,
+			wantSigAlg:  x509.ECDSAWithSHA256,
+			wantPEMType: "EC PRIVATE KEY",
+		},
+		{
+			name:        "ecdsa p256",
+			alg:         KeyAlgorithmECDSA,
+			size:        256,
+			wantAlg:     x509.ECDSA,
+			wantBits:    256,
+			wantSigAlg:  x509.ECDSAWithSHA256,
+			wantPEMType: "EC PRIVATE KEY",
+		},
+		{
+			name:        "ecdsa p384",
+			alg:         KeyAlgorithmECDSA,
+			size:        384,
+			wantAlg:     x509.ECDSA,
+			wantBits:    384,
+			wantSigAlg:  x509.ECDSAWithSHA384,
+			wantPEMType: "EC PRIVATE KEY",
+		},
+		{
+			name:        "ecdsa p521",
+			alg:         KeyAlgorithmECDSA,
+			size:        521,
+			wantAlg:     x509.ECDSA,
+			wantBits:    521,
+			wantSigAlg:  x509.ECDSAWithSHA512,
+			wantPEMType: "EC PRIVATE KEY",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ca := NewCA()
+
+			caCert, err := ca.GenerateCACert(&CACSRInput{
+				CommonName:   "test CA",
+				KeyAlgorithm: tc.alg,
+				KeySize:      tc.size,
+			})
+			require.NoError(t, err)
+
+			caX509 := parseX509FromPEM(t, caCert.Cert)
+			assert.Equal(t, tc.wantAlg, caX509.PublicKeyAlgorithm)
+			assert.Equal(t, tc.wantSigAlg, caX509.SignatureAlgorithm)
+			assert.Equal(t, tc.wantBits, publicKeyBits(t, caX509.PublicKey))
+
+			keyBlock, _ := pem.Decode(caCert.Key)
+			require.NotNil(t, keyBlock)
+			assert.Equal(t, tc.wantPEMType, keyBlock.Type)
+
+			// The generated key must load back through the external-CA path.
+			require.NoError(t, ca.SetCACert(caCert))
+
+			leaf, err := ca.GenerateAndSignNodeCert(&NodeCSRInput{
+				CommonName:   "n1.test.io",
+				Hosts:        []string{"n1.test.io", "192.0.2.1"},
+				KeyAlgorithm: tc.alg,
+				KeySize:      tc.size,
+			})
+			require.NoError(t, err)
+
+			leafX509 := parseX509FromPEM(t, leaf.Cert)
+			assert.Equal(t, tc.wantAlg, leafX509.PublicKeyAlgorithm)
+			assert.Equal(t, tc.wantBits, publicKeyBits(t, leafX509.PublicKey))
+			assert.Equal(t, caX509.SubjectKeyId, leafX509.AuthorityKeyId)
+
+			roots := x509.NewCertPool()
+			require.True(t, roots.AppendCertsFromPEM(caCert.Cert))
+			_, err = leafX509.Verify(x509.VerifyOptions{
+				Roots:     roots,
+				DNSName:   "n1.test.io",
+				KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+			})
+			assert.NoError(t, err)
+		})
+	}
+}
+
+// RFC 8813 forbids keyEncipherment for elliptic curve keys; RSA keeps it.
+func TestKeyUsagePerAlgorithm(t *testing.T) {
+	ca := NewCA()
+	caCert, err := ca.GenerateCACert(&CACSRInput{CommonName: "test CA"})
+	require.NoError(t, err)
+	require.NoError(t, ca.SetCACert(caCert))
+
+	for _, tc := range []struct {
+		alg      string
+		wantKU   x509.KeyUsage
+		wantNoKU x509.KeyUsage
+	}{
+		{
+			alg:      KeyAlgorithmRSA,
+			wantKU:   x509.KeyUsageKeyEncipherment,
+			wantNoKU: 0,
+		},
+		{
+			alg:      KeyAlgorithmECDSA,
+			wantKU:   x509.KeyUsageDigitalSignature,
+			wantNoKU: x509.KeyUsageKeyEncipherment,
+		},
+	} {
+		t.Run(tc.alg, func(t *testing.T) {
+			leaf, err := ca.GenerateAndSignNodeCert(&NodeCSRInput{
+				CommonName:   "n1.test.io",
+				KeyAlgorithm: tc.alg,
+			})
+			require.NoError(t, err)
+
+			leafX509 := parseX509FromPEM(t, leaf.Cert)
+			assert.NotZero(t, leafX509.KeyUsage&tc.wantKU)
+
+			if tc.wantNoKU != 0 {
+				assert.Zero(t, leafX509.KeyUsage&tc.wantNoKU)
+			}
+		})
+	}
+}
+
+func TestKeyAlgorithmErrors(t *testing.T) {
+	ca := NewCA()
+
+	_, err := ca.GenerateCACert(&CACSRInput{CommonName: "bad-alg", KeyAlgorithm: "dsa"})
+	require.ErrorContains(t, err, "unsupported key algorithm")
+
+	_, err = ca.GenerateCACert(&CACSRInput{
+		CommonName:   "bad-size",
+		KeyAlgorithm: KeyAlgorithmECDSA, KeySize: 1024,
+	})
+	require.ErrorContains(t, err, "unsupported ECDSA key size")
+
+	caCert, err := ca.GenerateCACert(&CACSRInput{CommonName: "test CA"})
+	require.NoError(t, err)
+	require.NoError(t, ca.SetCACert(caCert))
+
+	_, err = ca.GenerateAndSignNodeCert(&NodeCSRInput{CommonName: "bad-alg", KeyAlgorithm: "dsa"})
+	require.ErrorContains(t, err, "unsupported key algorithm")
+
+	_, err = ca.GenerateAndSignNodeCert(&NodeCSRInput{
+		CommonName:   "bad-size",
+		KeyAlgorithm: KeyAlgorithmECDSA,
+		KeySize:      2048,
+	})
+	require.ErrorContains(t, err, "unsupported ECDSA key size")
+}
+
+func TestIsValidKeyAlgorithm(t *testing.T) {
+	for alg, want := range map[string]bool{
+		"":                true,
+		KeyAlgorithmRSA:   true,
+		KeyAlgorithmECDSA: true,
+		"RSA":             false,
+		"ECDSA":           false,
+		"dsa":             false,
+		"ed25519":         false,
+		"ecdsa-secp256r1": false,
+	} {
+		assert.Equal(t, want, IsValidKeyAlgorithm(alg), "IsValidKeyAlgorithm(%q)", alg)
+	}
+}
+
+func publicKeyBits(t *testing.T, pub crypto.PublicKey) int {
+	t.Helper()
+
+	switch k := pub.(type) {
+	case *rsa.PublicKey:
+		return k.N.BitLen()
+	case *ecdsa.PublicKey:
+		return k.Curve.Params().BitSize
+	default:
+		t.Fatalf("unexpected public key type %T", pub)
+		return 0
+	}
+}
+
+// The RSA subject key identifier is derived from the PKCS#1 encoding of the
+// public key, and must not be switched to PKIX without a migration path.
+func TestSubjectKeyIDRSAUsesPKCS1(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, defaultKeySize)
+	require.NoError(t, err)
+
+	got, err := subjectKeyID(&key.PublicKey)
+	require.NoError(t, err)
+
+	sum := sha256.Sum256(x509.MarshalPKCS1PublicKey(&key.PublicKey))
+	assert.Equal(t, sum[:subjectKeyIDLength], got)
+}
+
+func TestKeyUsageExact(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		alg      string
+		wantLeaf x509.KeyUsage
+	}{
+		{
+			name:     "rsa",
+			alg:      KeyAlgorithmRSA,
+			wantLeaf: x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+		},
+		{
+			name:     "ecdsa",
+			alg:      KeyAlgorithmECDSA,
+			wantLeaf: x509.KeyUsageDigitalSignature,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ca := NewCA()
+			caCert, err := ca.GenerateCACert(&CACSRInput{
+				CommonName:   "test CA",
+				KeyAlgorithm: tc.alg,
+			})
+			require.NoError(t, err)
+			require.NoError(t, ca.SetCACert(caCert))
+
+			assert.Equal(t,
+				x509.KeyUsageDigitalSignature|x509.KeyUsageCertSign,
+				parseX509FromPEM(t, caCert.Cert).KeyUsage,
+				"CA key usage",
+			)
+
+			leaf, err := ca.GenerateAndSignNodeCert(&NodeCSRInput{
+				CommonName:   "n1.test.io",
+				KeyAlgorithm: tc.alg,
+			})
+			require.NoError(t, err)
+
+			assert.Equal(t, tc.wantLeaf, parseX509FromPEM(t, leaf.Cert).KeyUsage, "leaf key usage")
+		})
+	}
+}
+
+// The CA may be any supported algorithm independent of the node key, and an
+// externally generated PKCS#8 ECDSA CA has to load the same way as a SEC1 one.
+func TestExternalECDSACAAndMixedChains(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		caAlg   string
+		leafAlg string
+		pkcs8   bool
+	}{
+		{name: "ecdsa ca ecdsa leaf", caAlg: KeyAlgorithmECDSA, leafAlg: KeyAlgorithmECDSA},
+		{name: "ecdsa ca rsa leaf", caAlg: KeyAlgorithmECDSA, leafAlg: KeyAlgorithmRSA},
+		{name: "rsa ca ecdsa leaf", caAlg: KeyAlgorithmRSA, leafAlg: KeyAlgorithmECDSA},
+		{
+			name:    "pkcs8 ecdsa ca ecdsa leaf",
+			caAlg:   KeyAlgorithmECDSA,
+			leafAlg: KeyAlgorithmECDSA,
+			pkcs8:   true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ca := NewCA()
+			caCert, err := ca.GenerateCACert(&CACSRInput{
+				CommonName:   "test CA",
+				KeyAlgorithm: tc.caAlg,
+			})
+			require.NoError(t, err)
+
+			caToLoad := &Certificate{
+				Cert: caCert.Cert,
+				Key:  caCert.Key,
+			}
+			if tc.pkcs8 {
+				key, err := ssh.ParseRawPrivateKey(caCert.Key)
+				require.NoError(t, err)
+
+				der, err := x509.MarshalPKCS8PrivateKey(key)
+				require.NoError(t, err)
+				caToLoad.Key = pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
+			}
+
+			require.NoError(t, ca.SetCACert(caToLoad))
+
+			leaf, err := ca.GenerateAndSignNodeCert(&NodeCSRInput{
+				CommonName:   "n1.test.io",
+				Hosts:        []string{"n1.test.io"},
+				KeyAlgorithm: tc.leafAlg,
+			})
+			require.NoError(t, err)
+
+			caX509 := parseX509FromPEM(t, caCert.Cert)
+			leafX509 := parseX509FromPEM(t, leaf.Cert)
+
+			assert.Equal(t, caX509.SubjectKeyId, leafX509.AuthorityKeyId)
+
+			roots := x509.NewCertPool()
+			require.True(t, roots.AppendCertsFromPEM(caCert.Cert))
+			_, err = leafX509.Verify(x509.VerifyOptions{
+				Roots:     roots,
+				DNSName:   "n1.test.io",
+				KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+			})
+			assert.NoError(t, err)
+		})
+	}
 }

@@ -18,6 +18,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/pmorjan/kmod"
+	clabcert "github.com/srl-labs/containerlab/cert"
 	clabconstants "github.com/srl-labs/containerlab/constants"
 	clablinks "github.com/srl-labs/containerlab/links"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
@@ -379,6 +380,27 @@ func (c *CLab) createNodeCfg( //nolint: funlen
 		Certificate:     c.Config.Topology.GetCertificateConfig(nodeName),
 		Healthcheck:     c.Config.Topology.GetHealthCheckConfig(nodeName),
 		Aliases:         c.Config.Topology.GetNodeAliases(nodeName),
+	}
+
+	if nodeCfg.Certificate != nil && !clabcert.IsValidKeyAlgorithm(nodeCfg.Certificate.KeyAlgorithm) {
+		return nil, fmt.Errorf(
+			"node %q has invalid certificate key-algorithm %q, supported algorithms: %s, %s",
+			nodeName,
+			nodeCfg.Certificate.KeyAlgorithm,
+			clabcert.KeyAlgorithmRSA,
+			clabcert.KeyAlgorithmECDSA,
+		)
+	}
+
+	if nodeCfg.Certificate != nil && !clabcert.IsValidKeySize(
+		nodeCfg.Certificate.KeyAlgorithm, nodeCfg.Certificate.KeySize,
+	) {
+		return nil, fmt.Errorf(
+			"node %q has invalid certificate key-size %d for key-algorithm %q, supported ECDSA key sizes: 256, 384, 521",
+			nodeName,
+			nodeCfg.Certificate.KeySize,
+			nodeCfg.Certificate.KeyAlgorithm,
+		)
 	}
 
 	if nodeCfg.LinkApplyMode != "" && !nodeCfg.LinkApplyMode.IsValid() {

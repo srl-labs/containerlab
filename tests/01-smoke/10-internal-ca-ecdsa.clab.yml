@@ -1,0 +1,31 @@
+# Copyright 2020 Nokia
+# Licensed under the BSD 3-Clause License.
+# SPDX-License-Identifier: BSD-3-Clause
+
+name: internal-ca-ecdsa
+
+settings:
+  certificate-authority:
+    key-algorithm: ecdsa
+    validity-duration: 5h
+
+topology:
+  nodes:
+    e1:
+      kind: linux
+      image: alpine:3
+      certificate:
+        issue: true
+        key-algorithm: ecdsa
+    e2:
+      kind: linux
+      image: alpine:3
+      certificate:
+        issue: true
+        key-algorithm: ecdsa
+        key-size: 384
+    r1:
+      kind: linux
+      image: alpine:3
+      certificate:
+        issue: true

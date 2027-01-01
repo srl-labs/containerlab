@@ -924,6 +924,7 @@ func (d *DefaultNode) LoadOrGenerateCertificate(
 			Organization: "containerlab",
 			Country:      "US",
 			KeySize:      d.Cfg.Certificate.KeySize,
+			KeyAlgorithm: d.Cfg.Certificate.KeyAlgorithm,
 			Expiry:       d.Cfg.Certificate.ValidityDuration,
 		}
 		// Generate the cert for the node

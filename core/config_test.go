@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -1286,5 +1287,216 @@ func TestMagicVarReplacerWithoutNodeName(t *testing.T) {
 
 	if got != want {
 		t.Fatalf("unexpected magic var replacement, want %q got %q", want, got)
+	}
+}
+
+// A key algorithm containerlab cannot generate must fail the node config build
+// with a clear message, before certificate generation starts.
+func TestCreateNodeCfgCertificateKeyAlgorithm(t *testing.T) {
+	topoFile := filepath.Join(t.TempDir(), "test.clab.yml")
+	if err := os.WriteFile(topoFile, []byte("name: test\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	topoPaths, err := clabtypes.NewTopoPaths(topoFile, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := topoPaths.SetLabDir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+
+	issue := true
+
+	tests := []struct {
+		name        string
+		alg         string
+		wantAlg     string
+		wantErrPart string
+	}{
+		{name: "unset stays unset", wantAlg: ""},
+		{name: "rsa", alg: "rsa", wantAlg: "rsa"},
+		{name: "ecdsa", alg: "ecdsa", wantAlg: "ecdsa"},
+		{
+			name:        "unknown algorithm",
+			alg:         "dsa",
+			wantErrPart: `invalid certificate key-algorithm "dsa"`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			topology := clabtypes.NewTopology()
+			topology.Nodes["node1"] = &clabtypes.NodeDefinition{
+				Kind: "test",
+				Certificate: &clabtypes.CertificateConfig{
+					Issue:        &issue,
+					KeyAlgorithm: tt.alg,
+				},
+			}
+
+			prefix := "clab"
+			c := &CLab{
+				Config: &Config{
+					Name:     "test",
+					Prefix:   &prefix,
+					Mgmt:     &clabtypes.MgmtNet{},
+					Topology: topology,
+				},
+				Reg:       clabnodes.NewNodeRegistry(),
+				TopoPaths: topoPaths,
+			}
+
+			cfg, err := c.createNodeCfg("node1", topology.Nodes["node1"], 0)
+			if tt.wantErrPart != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErrPart) {
+					t.Fatalf("error = %v, want it to contain %q", err, tt.wantErrPart)
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if got := cfg.Certificate.KeyAlgorithm; got != tt.wantAlg {
+				t.Fatalf("Certificate.KeyAlgorithm = %q, want %q", got, tt.wantAlg)
+			}
+		})
+	}
+}
+
+// The key size is checked together with the algorithm, because a size inherited
+// for one algorithm may be invalid for another.
+func TestCreateNodeCfgCertificateAlgorithmAndSize(t *testing.T) {
+	topoFile := filepath.Join(t.TempDir(), "test.clab.yml")
+	if err := os.WriteFile(topoFile, []byte("name: test\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	topoPaths, err := clabtypes.NewTopoPaths(topoFile, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := topoPaths.SetLabDir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+
+	issue := true
+	defaultKeySize := 4096
+
+	tests := []struct {
+		name        string
+		alg         string
+		size        int
+		wantErrPart string
+	}{
+		{name: "inherited rsa size with rsa", alg: "rsa"},
+		{name: "explicit ecdsa size", alg: "ecdsa", size: 384},
+		{
+			name:        "inherited rsa size with ecdsa",
+			alg:         "ecdsa",
+			wantErrPart: "invalid certificate key-size 4096",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			topology := clabtypes.NewTopology()
+			topology.Defaults = &clabtypes.NodeDefinition{
+				Certificate: &clabtypes.CertificateConfig{
+					Issue:   &issue,
+					KeySize: defaultKeySize,
+				},
+			}
+
+			cert := &clabtypes.CertificateConfig{
+				Issue:        &issue,
+				KeyAlgorithm: tt.alg,
+				KeySize:      tt.size,
+			}
+
+			topology.Nodes["node1"] = &clabtypes.NodeDefinition{
+				Kind:        "test",
+				Certificate: cert,
+			}
+
+			prefix := "clab"
+			c := &CLab{
+				Config: &Config{
+					Name:     "test",
+					Prefix:   &prefix,
+					Mgmt:     &clabtypes.MgmtNet{},
+					Topology: topology,
+				},
+				Reg:       clabnodes.NewNodeRegistry(),
+				TopoPaths: topoPaths,
+			}
+
+			_, err := c.createNodeCfg("node1", topology.Nodes["node1"], 0)
+			if tt.wantErrPart != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErrPart) {
+					t.Fatalf("error = %v, want it to contain %q", err, tt.wantErrPart)
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestCertificateAuthoritySetupRejectsInvalidAlgorithmAndSize(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		alg      string
+		size     int
+		wantPart string
+	}{
+		{name: "dsa", alg: "dsa", wantPart: `invalid certificate-authority key-algorithm "dsa"`},
+		{
+			name: "bad ecdsa size", alg: "ecdsa", size: 2048,
+			wantPart: "invalid certificate-authority key-size",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tempDir := t.TempDir()
+			topoFile := filepath.Join(tempDir, "topology.clab.yml")
+			if err := os.WriteFile(topoFile, []byte("name: ca\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			c, err := NewContainerLab()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if err := c.TopoPaths.SetTopologyFilePath(topoFile); err != nil {
+				t.Fatal(err)
+			}
+
+			c.Config.Name = "ca"
+			c.Config.Settings = &clabtypes.Settings{
+				CertificateAuthority: &clabtypes.CertificateAuthority{
+					KeyAlgorithm: tc.alg,
+					KeySize:      tc.size,
+				},
+			}
+
+			if err := c.TopoPaths.SetLabDirByPrefix(c.Config.Name); err != nil {
+				t.Fatal(err)
+			}
+
+			err = c.certificateAuthoritySetup()
+			if err == nil || !strings.Contains(err.Error(), tc.wantPart) {
+				t.Fatalf("error = %v, want it to contain %q", err, tc.wantPart)
+			}
+		})
 	}
 }

@@ -15,7 +15,12 @@ type CertificateAuthority struct {
 	Key string `yaml:"key"`
 	// KeySize is the size of the CA private key in bits
 	// when containerlab is in charge of the CA generation.
+	// For the ecdsa algorithm it selects the curve: 256 (P-256, the default),
+	// 384 (P-384) or 521 (P-521).
 	KeySize int `yaml:"key-size"`
+	// KeyAlgorithm is the algorithm of the CA private key, rsa (default) or ecdsa
+	// when containerlab is in charge of the CA generation.
+	KeyAlgorithm string `yaml:"key-algorithm"`
 	// ValidityDuration is the duration of the CA certificate validity
 	// when containerlab is in charge of the CA generation.
 	ValidityDuration time.Duration `yaml:"validity-duration"`
