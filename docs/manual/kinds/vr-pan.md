@@ -10,6 +10,19 @@ Palo Alto PA-VM virtualized firewall is identified with `-{{ kind_code_name }}-`
 
 Palo Alto PA-VM nodes launched with containerlab come up pre-provisioned with SSH, and HTTPS services enabled.
 
+## Resource requirements
+
+With the default settings, a node is started with 2 vCPUs and 6 GiB of RAM. One node without a startup config used this much of the host:
+
+|           | Assigned | Boot peak | Idle |
+| --------- | -------- | --------- | ---- |
+| vCPU      | 2        | 2.4       | 1.5 |
+| RAM (GiB) | 6        | 6.1       | 6.1 |
+
+Measured with PAN-OS 11.2.8 in an image built with [vrnetlab](../vms.md) on a host with 8 vCPUs. Boot peak is the highest use until the node reported healthy, idle is after 15 more minutes without traffic.
+
+The CPU and memory can be changed with the environment variables from the [Tuning qemu parameters](../vms.md#tuning-qemu-parameters) section.
+
 ## Managing Palo Alto PA-VM nodes
 
 !!!note
