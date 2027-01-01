@@ -62,3 +62,35 @@ Containerlab tries to deliver the same level of flexibility in container configu
 !!!note
     Nodes of `-{{ kind_code_name }}-` kind will have a `on-failure` restart policy when run with docker runtime. This means that if container fails/exits with a non zero return code, docker will restart this container automatically.  
     When restarted, the container will loose all non-`eth0` interfaces. These can be re-added manually with [tools veth](../../cmd/tools/veth/create.md) command.
+
+### Startup configuration
+
+An application running in a `linux` node usually reads its settings from a config file. Alongside the `binds` option, the kind can render a [templated startup-config](../nodes.md#startup-config) and mount the result at a path inside the container. Set `startup-config` as for any other kind, and `startup-config-path` to the absolute path the application reads:
+
+```yaml
+topology:
+  nodes:
+    app1:
+      kind: -{{ kind_code_name }}-
+      image: example/app:latest
+      startup-config: app.json.tmpl
+      startup-config-path: /config/app.json
+      config:
+        vars:
+          token: lab-token
+```
+
+with `app.json.tmpl`:
+
+```json
+{"name": "{{ .ShortName }}", "token": "{{ index .Config.Vars \"token\" }}"}
+```
+
+Containerlab renders the template into the node's lab directory and bind-mounts the rendered file read-only at `startup-config-path`. As with the other kinds, the template has access to the node's fields and to the `config: vars:` values inherited from `defaults`, `kinds`, `groups` and the node.
+
+`startup-config-path` is a [kind-specific config](../nodes.md#kind-specific-config) key of the `linux` kind, so other kinds reject it, and it can be set on the node, its group, its kind block or `defaults`. Because it is a path inside the container and not on the host, [magic variables](../topo-def-file.md#magic-variables) are expanded in it as they are in `startup-config`.
+
+The key is validated while the topology is parsed, and containerlab refuses a `startup-config-path` that is not absolute, that has no `startup-config` to render, that is combined with [`suppress-startup-config`](../nodes.md#suppress-startup-config), or that points at a path another bind already mounts.
+
+!!!note
+    An embedded (multiline) `startup-config` works too, so a small config can live directly in the topology. [`enforce-startup-config`](../nodes.md#enforce-startup-config) applies as for the other kinds: without it, a config already rendered in the node's lab directory is kept for the next deployment.

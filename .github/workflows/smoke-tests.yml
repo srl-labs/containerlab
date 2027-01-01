@@ -59,6 +59,7 @@ jobs:
           - "36*.robot"
           - "37*.robot"
           - "38*.robot"
+          - "39*.robot"
 
     # allow podman job to fail, since it started to fail on github actions
     continue-on-error: ${{ inputs.runtime == 'podman' }}

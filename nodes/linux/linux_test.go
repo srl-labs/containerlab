@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"syscall"
 	"testing"
 
@@ -17,6 +19,228 @@ import (
 	"github.com/vishvananda/netlink"
 	"go.uber.org/mock/gomock"
 )
+
+// linuxNode builds a linux node the way the topology loader does: the kind-specific config of
+// the node definition is decoded into cfg.KindSpecificConfig before Init.
+func linuxNode(t *testing.T, cfg *clabtypes.NodeConfig, startupConfigPath string) *linux {
+	t.Helper()
+
+	if cfg.Sysctls == nil {
+		cfg.Sysctls = map[string]string{}
+	}
+
+	kc := &KindSpecificConfig{StartupConfigPath: startupConfigPath}
+	cfg.KindSpecificConfig = kc
+
+	n := &linux{}
+	require.NoError(t, n.Init(cfg))
+
+	return n
+}
+
+// writeTemplate writes a startup-config template file and returns its path.
+func writeTemplate(t *testing.T, content string) string {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "app.json.tmpl")
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+
+	return path
+}
+
+func TestMountStartupConfig(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("does nothing without a mount path", func(t *testing.T) {
+		n := linuxNode(t, &clabtypes.NodeConfig{
+			ShortName: "app1",
+			Kind:      "linux",
+		}, "")
+
+		require.NoError(t, n.mountStartupConfig(ctx))
+		assert.Empty(t, n.Cfg.Binds)
+	})
+
+	t.Run("renders the template and mounts it read-only", func(t *testing.T) {
+		dir := t.TempDir()
+		n := linuxNode(t, &clabtypes.NodeConfig{
+			ShortName:     "app1",
+			Kind:          "linux",
+			LabDir:        dir,
+			StartupConfig: writeTemplate(t, `{"name":"{{ .ShortName }}"}`),
+		}, "/config/app.json")
+
+		require.NoError(t, n.mountStartupConfig(ctx))
+
+		rendered, err := os.ReadFile(filepath.Join(dir, startupConfigFileName))
+		require.NoError(t, err)
+		assert.Equal(t, `{"name":"app1"}`, string(rendered))
+		assert.Equal(t, []string{
+			filepath.Join(dir, startupConfigFileName) + ":/config/app.json:ro",
+		}, n.Cfg.Binds)
+	})
+
+	t.Run("renders into a lab directory that does not exist yet", func(t *testing.T) {
+		// A fresh deploy creates only the lab root; nothing creates the node directory for a
+		// linux node, and a node without a startup-config never needs one.
+		dir := filepath.Join(t.TempDir(), "clab-lab", "app1")
+
+		n := linuxNode(t, &clabtypes.NodeConfig{
+			ShortName:     "app1",
+			Kind:          "linux",
+			LabDir:        dir,
+			StartupConfig: writeTemplate(t, `{"name":"{{ .ShortName }}"}`),
+		}, "/config/app.json")
+
+		require.NoError(t, n.mountStartupConfig(ctx))
+
+		rendered, err := os.ReadFile(filepath.Join(dir, startupConfigFileName))
+		require.NoError(t, err)
+		assert.Equal(t, `{"name":"app1"}`, string(rendered))
+	})
+
+	t.Run("keeps an existing rendered file unless enforced", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(
+			filepath.Join(dir, startupConfigFileName), []byte("kept"), 0o644))
+
+		n := linuxNode(t, &clabtypes.NodeConfig{
+			ShortName:     "app1",
+			Kind:          "linux",
+			LabDir:        dir,
+			StartupConfig: writeTemplate(t, `{"name":"{{ .ShortName }}"}`),
+		}, "/config/app.json")
+
+		require.NoError(t, n.mountStartupConfig(ctx))
+
+		rendered, err := os.ReadFile(filepath.Join(dir, startupConfigFileName))
+		require.NoError(t, err)
+		assert.Equal(t, "kept", string(rendered))
+	})
+
+	t.Run("re-renders an existing file when enforced", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(
+			filepath.Join(dir, startupConfigFileName), []byte("stale"), 0o644))
+
+		n := linuxNode(t, &clabtypes.NodeConfig{
+			ShortName:            "app1",
+			Kind:                 "linux",
+			LabDir:               dir,
+			StartupConfig:        writeTemplate(t, `{"name":"{{ .ShortName }}"}`),
+			EnforceStartupConfig: true,
+		}, "/config/app.json")
+
+		require.NoError(t, n.mountStartupConfig(ctx))
+
+		rendered, err := os.ReadFile(filepath.Join(dir, startupConfigFileName))
+		require.NoError(t, err)
+		assert.Equal(t, `{"name":"app1"}`, string(rendered))
+	})
+
+	t.Run("mounting twice keeps a single bind", func(t *testing.T) {
+		dir := t.TempDir()
+		n := linuxNode(t, &clabtypes.NodeConfig{
+			ShortName:     "app1",
+			Kind:          "linux",
+			LabDir:        dir,
+			StartupConfig: writeTemplate(t, `{"name":"{{ .ShortName }}"}`),
+		}, "/config/app.json")
+
+		require.NoError(t, n.mountStartupConfig(ctx))
+		require.NoError(t, n.mountStartupConfig(ctx))
+
+		assert.Len(t, n.Cfg.Binds, 1)
+	})
+}
+
+func TestLinuxStartupConfigPathRejected(t *testing.T) {
+	tests := map[string]struct {
+		startupConfigPath     string
+		startupConfig         string
+		suppressStartupConfig bool
+		binds                 []string
+		wantErr               string
+	}{
+		"relative path": {
+			startupConfigPath: "config/app.json",
+			startupConfig:     "unused.tmpl",
+			wantErr:           "must be an absolute path inside the container",
+		},
+		"no startup-config": {
+			startupConfigPath: "/config/app.json",
+			wantErr:           "startup-config-path needs a startup-config",
+		},
+		"suppressed startup-config": {
+			startupConfigPath:     "/config/app.json",
+			startupConfig:         "unused.tmpl",
+			suppressStartupConfig: true,
+			wantErr:               "suppress-startup-config does not generate",
+		},
+		"destination already bound": {
+			startupConfigPath: "/config/app.json",
+			startupConfig:     "unused.tmpl",
+			binds:             []string{"/tmp/app.json:/config/app.json"},
+			wantErr:           "is already a bind destination",
+		},
+		"destination bound by a directory": {
+			startupConfigPath: "/config",
+			startupConfig:     "unused.tmpl",
+			binds:             []string{"/tmp/config:/config"},
+			wantErr:           "is already a bind destination",
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			n := &linux{}
+			err := n.Init(&clabtypes.NodeConfig{
+				ShortName:             "app1",
+				Kind:                  "linux",
+				LabDir:                t.TempDir(),
+				StartupConfig:         tc.startupConfig,
+				SuppressStartupConfig: tc.suppressStartupConfig,
+				Binds:                 tc.binds,
+				Sysctls:               map[string]string{},
+				KindSpecificConfig: &KindSpecificConfig{
+					StartupConfigPath: tc.startupConfigPath,
+				},
+			})
+			require.Error(t, err)
+			assert.ErrorContains(t, err, tc.wantErr)
+		})
+	}
+}
+
+// A bind whose container path differs from the mount point is not a conflict.
+func TestLinuxStartupConfigPathAcceptsOtherBinds(t *testing.T) {
+	n := linuxNode(t, &clabtypes.NodeConfig{
+		ShortName:     "app1",
+		Kind:          "linux",
+		LabDir:        t.TempDir(),
+		StartupConfig: writeTemplate(t, "{}"),
+		Binds:         []string{"/tmp/config:/etc/app", "/tmp/app.json:/config/app.json.bak"},
+	}, "/config/app.json")
+
+	require.NoError(t, n.verifyStartupConfigMount())
+}
+
+func TestBindDestination(t *testing.T) {
+	tests := map[string]string{
+		"/tmp/app.json:/config/app.json":    "/config/app.json",
+		"/tmp/app.json:/config/app.json:ro": "/config/app.json",
+		"/tmp/config:/config:rw,z":          "/config",
+		"named-volume:/config":              "/config",
+		"no-container-path":                 "",
+		"":                                  "",
+	}
+
+	for bind, want := range tests {
+		t.Run(bind, func(t *testing.T) {
+			assert.Equal(t, want, bindDestination(bind))
+		})
+	}
+}
 
 func TestLinuxLinkApplyMode(t *testing.T) {
 	if got := (&linux{}).LinkApplyMode(context.Background()); got != clabnodes.LinkApplyModeLive {

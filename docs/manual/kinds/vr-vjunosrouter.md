@@ -14,6 +14,21 @@ Juniper vJunos-router nodes launched with containerlab come up pre-provisioned w
 
 The qcow2 image can be freely downloaded from the [Juniper support portal](https://support.juniper.net/support/downloads/?p=vjunos-router) without a Juniper account and built with [vrnetlab](../vms.md).
 
+## Resource requirements
+
+With the default settings, a node is started with 4 vCPUs and 5 GiB of RAM. One node without a startup config used this much of the host:
+
+|           | Assigned | Boot peak | Idle |
+| --------- | -------- | --------- | ---- |
+| vCPU      | 4        | 2.8       | 3.3 |
+| RAM (GiB) | 5        | 3.6       | 5.1 |
+
+Measured with vJunos-router 26.2R1.7 on a host with 8 vCPUs. Boot peak is the highest use until the node reported healthy, idle is after 15 more minutes without traffic.
+
+The node keeps more than three vCPUs busy even without traffic, so two of them nearly fill a host with 8 vCPUs.
+
+The CPU and memory can be changed with the environment variables from the [Tuning qemu parameters](../vms.md#tuning-qemu-parameters) section.
+
 ## Managing Juniper vJunos-router nodes
 
 !!!note

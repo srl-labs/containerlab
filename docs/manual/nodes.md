@@ -214,6 +214,8 @@ It is possible to provide the startup configuration that the node applies on boo
 
 Read more about the usage of the startup configuration (and other ways to perform configuration management with Containerlab) in the [Configuration Management](config-mgmt.md) section.
 
+The [`linux`](kinds/linux.md#startup-configuration) kind consumes `startup-config` through its `startup-config-path` kind-specific config key, which mounts the rendered config at a path inside the container.
+
 ### enforce-startup-config
 
 By default, containerlab will use the config file that is available in the lab directory for a given node even if the `startup config` parameter points to another file. To make a node to boot with the config set with `startup-config` parameter no matter what, set the `enforce-startup-config` to `true`.

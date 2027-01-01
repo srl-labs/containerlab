@@ -32,7 +32,7 @@ To get the vAOS image, contact your ALE representative or ask for it on the [Spa
 | `eth11`             | `1/1/29A` |
 | `eth12`             | `1/1/30A` |
 
-In the topology, ports `1/1/1` to `1/1/10` can be used directly, for example `os1:1/1/1`. Ports 1/1/29A and 1/1/30A are addressed as `eth11` and `eth12`.
+In the topology, use either name, for example `os1:1/1/29A` or `os1:eth11`.
 
 The management interface is the EMP port. With `CLAB_MGMT_PASSTHROUGH: "true"` the EMP port gets the node management address and is bridged to the containerlab management network.
 

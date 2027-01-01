@@ -16,6 +16,19 @@ Users can obtain the qcow2 disk image for -{{ kind_display_name }}- VM from the 
 
 Extract the downloaded zip file and rename the `fortios.qcow2` to `fortios-vX.Y.Z.qcow2` where `X.Y.Z` is the version of the Fortigate VM. Put the renamed file in the `fortigate` directory of the cloned [srl-labs/vrnetlab](https://github.com/srl-labs/vrnetlab) project and run `make` to build the container image.
 
+## Resource requirements
+
+With the default settings, a node is started with 2 vCPUs and 2 GiB of RAM. One node without a startup config used this much of the host:
+
+|           | Assigned | Boot peak | Idle |
+| --------- | -------- | --------- | ---- |
+| vCPU      | 2        | 1.8       | less than 0.1 |
+| RAM (GiB) | 2        | 1.2       | 1.2 |
+
+Measured with FortiOS 7.0.9 on a host with 8 vCPUs. Boot peak is the highest use until the node reported healthy, idle is after 15 more minutes without traffic.
+
+The CPU and memory can be changed with the environment variables from the [Tuning qemu parameters](../vms.md#tuning-qemu-parameters) section.
+
 ## Managing -{{ kind_display_name }}- nodes
 
 /// note

@@ -11,6 +11,19 @@ It is built using [vrnetlab](../vms.md) project and essentially is a Qemu VM pac
 
 Dell FTOSv nodes launched with containerlab comes up pre-provisioned with SSH and SNMP services enabled.
 
+## Resource requirements
+
+With the default settings, a node is started with 4 vCPUs and 4 GiB of RAM. One node without a startup config used this much of the host:
+
+|           | Assigned | Boot peak | Idle |
+| --------- | -------- | --------- | ---- |
+| vCPU      | 4        | 3.0       | 0.3 |
+| RAM (GiB) | 4        | 3.3       | 3.4 |
+
+Measured with OS10 10.6.1.1 on a host with 8 vCPUs. Boot peak is the highest use until the node reported healthy, idle is after 15 more minutes without traffic.
+
+The CPU and memory can be changed with the environment variables from the [Tuning qemu parameters](../vms.md#tuning-qemu-parameters) section.
+
 ## Managing Dell FTOSv nodes
 
 !!!note

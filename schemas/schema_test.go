@@ -141,6 +141,49 @@ func TestL2TransparencyIsRejectedForOtherKinds(t *testing.T) {
 	}
 }
 
+// The linux startup-config-path key is carried by the linux kind alone, and every other kind
+// denies it, as the runtime does.
+func TestStartupConfigPathIsLinuxOnly(t *testing.T) {
+	b, err := os.ReadFile("clab.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct {
+		Definitions map[string]struct {
+			Properties map[string]struct {
+				Type string `json:"type"`
+			}
+			Not struct {
+				AnyOf []struct {
+					Required []string
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal(b, &schema); err != nil {
+		t.Fatal(err)
+	}
+
+	if prop, ok := schema.Definitions["node-config"].Properties["startup-config-path"]; !ok ||
+		prop.Type != "string" {
+		t.Errorf("node-config startup-config-path = %+v (present %v), want a string property",
+			prop, ok)
+	}
+
+	for name, def := range schema.Definitions {
+		if !strings.HasPrefix(name, "kind-specific-config-") {
+			continue
+		}
+		denied := false
+		for _, rule := range def.Not.AnyOf {
+			denied = denied || slices.Contains(rule.Required, "startup-config-path")
+		}
+		if want := name != "kind-specific-config-linux"; denied != want {
+			t.Errorf("%s denies startup-config-path = %v, want %v", name, denied, want)
+		}
+	}
+}
+
 func TestTopology(t *testing.T) {
 	want, err := os.ReadFile("clab.schema.json")
 	if err != nil {

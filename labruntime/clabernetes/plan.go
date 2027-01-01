@@ -68,6 +68,9 @@ func prepareDesiredDeployment(
 	if err := validatePrimitiveNodeNames(primitives); err != nil {
 		return nil, err
 	}
+	if err := validatePrimitiveStartupConfigMounts(primitives); err != nil {
+		return nil, err
+	}
 
 	return &preparedDeployment{
 		topology:   desiredTopology,
@@ -130,6 +133,38 @@ func validatePrimitiveNodeNames(primitives *primitiveResourceSet) error {
 		"c9s node names must be lowercase RFC 1035 labels "+
 			"(start with a letter, contain only a-z, 0-9 and '-'): %s",
 		strings.Join(invalid, "; "),
+	)
+}
+
+// startupConfigPathKey is the linux kind's key that mounts the rendered startup-config at a
+// chosen path. Nothing renders it for a c9s pod: the node kind is opaque to the cluster-side
+// compiler, and containerlab mounts the file itself.
+const startupConfigPathKey = "startup-config-path"
+
+// validatePrimitiveStartupConfigMounts rejects a linux startup-config-path, which the compile
+// carries as kind-specific config of an opaque kind. Rejecting it keeps the deploy fail-closed
+// instead of silently deploying a lab whose config file is never mounted.
+func validatePrimitiveStartupConfigMounts(primitives *primitiveResourceSet) error {
+	var nodes []string
+	for _, node := range primitives.nodes {
+		if _, found, _ := unstructured.NestedFieldNoCopy(
+			node.Object,
+			"spec",
+			"kind-specific-config",
+			startupConfigPathKey,
+		); found {
+			nodes = append(nodes, node.GetName())
+		}
+	}
+	if len(nodes) == 0 {
+		return nil
+	}
+	sort.Strings(nodes)
+
+	return fmt.Errorf(
+		"topology contains features unsupported by c9s: nodes %s set %q, which mounts a "+
+			"containerlab-rendered startup-config and has no c9s equivalent",
+		strings.Join(nodes, ", "), startupConfigPathKey,
 	)
 }
 

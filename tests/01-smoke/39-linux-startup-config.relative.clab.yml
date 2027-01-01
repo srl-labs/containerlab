@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=../../schemas/clab.schema.json
+name: linux-startup-config-relative
+topology:
+  nodes:
+    app1:
+      kind: linux
+      image: alpine:3
+      startup-config: 39-linux-startup-config.app.json.tmpl
+      startup-config-path: config/app.json

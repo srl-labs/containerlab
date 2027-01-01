@@ -75,6 +75,7 @@ func (lr *LinkVxlanRaw) resolveStitchedVEthComponent(
 		Endpoint: &EndpointRaw{
 			Node:  lr.Endpoint.Node,
 			Iface: lr.Endpoint.Iface,
+			MAC:   lr.Endpoint.MAC,
 			IPv4:  lr.Endpoint.IPv4,
 			IPv6:  lr.Endpoint.IPv6,
 		},

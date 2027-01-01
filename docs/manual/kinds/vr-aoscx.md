@@ -8,6 +8,19 @@ kind_display_name: ArubaOS-CX
 
 ArubaOS-CX virtualized switch is identified with `aruba_aoscx` kind in the [topology file](../topo-def-file.md). It is built using [vrnetlab](../vms.md) project and essentially is a Qemu VM packaged in a docker container format.
 
+## Resource requirements
+
+With the default settings, a node is started with 4 vCPUs and 8 GiB of RAM. One node without a startup config used this much of the host:
+
+|           | Assigned | Boot peak | Idle |
+| --------- | -------- | --------- | ---- |
+| vCPU      | 4        | 2.9       | 0.4 |
+| RAM (GiB) | 8        | 2.0       | 2.0 |
+
+Measured with AOS-CX 10.17.1010 on a host with 8 vCPUs. Boot peak is the highest use until the node reported healthy, idle is after 15 more minutes without traffic.
+
+The CPU and memory can be changed with the environment variables from the [Tuning qemu parameters](../vms.md#tuning-qemu-parameters) section.
+
 ## Managing vr-aoscx nodes
 
 !!!note

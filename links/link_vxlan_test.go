@@ -77,6 +77,43 @@ func TestResolveVxlanStitchedSanitizesHostIfaceNames(t *testing.T) {
 	}
 }
 
+func TestResolveVxlanStitchedNodeMAC(t *testing.T) {
+	const wantMAC = "02:00:00:00:00:07"
+
+	node := newFakeNode("d1")
+	r := &LinkVxlanRaw{
+		LinkType: LinkTypeVxlanStitch,
+		Remote:   "192.0.2.1",
+		VNI:      7,
+		// Set explicitly to skip the host route lookup.
+		ParentInterface: "eth0",
+		Endpoint:        EndpointRaw{Node: "d1", Iface: "eth1", MAC: wantMAC},
+	}
+
+	vxs, err := r.ResolveStitched(&ResolveParams{
+		Nodes: map[string]Node{
+			"d1":   node,
+			"host": GetHostLinkNode(),
+		},
+	})
+	if err != nil {
+		t.Fatalf("ResolveStitched() error = %v", err)
+	}
+
+	nodeEp, ok := endpointByInterfaceName(node.GetEndpoints(), "eth1")
+	if !ok {
+		t.Fatal("missing node endpoint d1:eth1")
+	}
+	if got := nodeEp.GetMac().String(); got != wantMAC {
+		t.Errorf("node endpoint MAC = %q, want %q", got, wantMAC)
+	}
+	for _, ep := range []Endpoint{vxs.vxlanLink.localEndpoint, vxs.vethStitchEp} {
+		if hostMAC := ep.GetMac().String(); hostMAC == "" || hostMAC == wantMAC {
+			t.Errorf("host interface %s has MAC %q", ep.GetIfaceName(), hostMAC)
+		}
+	}
+}
+
 func TestVxlanTunnel(t *testing.T) {
 	want := VxlanParams{
 		VNI:     7,
