@@ -13,7 +13,6 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -757,20 +756,7 @@ func (r *PodmanRuntime) CheckConnection(ctx context.Context) error {
 }
 
 func (r *PodmanRuntime) GetRuntimeSocket() (string, error) {
-	socket := "/run/podman/podman.sock"
-
-	// For rootless podman, check if XDG_RUNTIME_DIR is set
-	if os.Getenv("XDG_RUNTIME_DIR") != "" {
-		userID := os.Getenv("UID")
-		if userID == "" {
-			userID = strconv.Itoa(os.Getuid())
-		}
-		nonRootSocket := fmt.Sprintf("/run/user/%s/podman/podman.sock", userID)
-		if _, err := os.Stat(nonRootSocket); err == nil {
-			socket = nonRootSocket
-		}
-	}
-	return socket, nil
+	return currentPodmanSocketEnv().socketPath(), nil
 }
 
 func (*PodmanRuntime) StreamLogs(ctx context.Context, containerName string) (io.ReadCloser, error) {

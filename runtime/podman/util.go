@@ -39,7 +39,7 @@ func (*podmanWriterCloser) Close() error {
 }
 
 func (*PodmanRuntime) connect(ctx context.Context) (context.Context, error) {
-	return bindings.NewConnection(ctx, "unix://run/podman/podman.sock")
+	return bindings.NewConnection(ctx, currentPodmanSocketEnv().connectionURI())
 }
 
 func (r *PodmanRuntime) createContainerSpec(
