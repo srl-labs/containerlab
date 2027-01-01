@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=../../schemas/clab.schema.json
+# Startup-config rendering and mounting for the linux kind.
+# Template parameters (given via --vars):
+#   .enforce - render over a config that is already on disk
+#   .token   - value the rendered template reads from config: vars:
+#   .sleep   - node sleep duration; changing it recreates the node without --reconfigure
+{{- $enforce := or .enforce false }}
+{{- $token := or .token "lab-token" }}
+{{- $sleep := or .sleep 9999 }}
+
+name: linux-startup-config
+
+topology:
+  nodes:
+    app1:
+      kind: linux
+      image: alpine:3
+      cmd: ash -c "sleep {{ $sleep }}"
+      startup-config: 39-linux-startup-config.app.json.tmpl
+      startup-config-path: /config/app.json
+      enforce-startup-config: {{ $enforce }}
+      config:
+        vars:
+          token: {{ $token }}
+    # the same template in a second node, to prove the rendering is node scoped
+    app2:
+      kind: linux
+      image: alpine:3
+      cmd: ash -c "sleep 9999"
+      startup-config: 39-linux-startup-config.app.json.tmpl
+      startup-config-path: /etc/app/app.json
+      config:
+        vars:
+          token: other-token
+    # a linux node without startup-config-path is unchanged
+    plain:
+      kind: linux
+      image: alpine:3
+      cmd: ash -c "sleep 9999"

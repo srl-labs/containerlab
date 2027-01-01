@@ -314,6 +314,11 @@
                     "description": "path to a startup config file (if supported by the kind)",
                     "markdownDescription": "path to a startup [config file](https://containerlab.dev/manual/nodes/#startup-config) (if supported by the kind)"
                 },
+                "startup-config-path": {
+                    "type": "string",
+                    "description": "Absolute path inside the container where the rendered startup-config is bind-mounted read-only (linux kind).",
+                    "markdownDescription": "Absolute path inside the container where the [rendered startup-config](https://containerlab.dev/manual/kinds/linux/#startup-config) is bind-mounted read-only. A [kind-specific config](https://containerlab.dev/manual/nodes/#kind-specific-config) key of the `linux` kind"
+                },
                 "startup-delay": {
                     "type": "integer",
                     "description": "Optional startup delay (seconds) to apply",
@@ -1215,8 +1220,23 @@
                     "if": {
                         "properties": {
                             "kind": {
+                                "pattern": "^linux$"
+                            }
+                        },
+                        "required": [
+                            "kind"
+                        ]
+                    },
+                    "then": {
+                        "$ref": "#/definitions/kind-specific-config-linux"
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "kind": {
                                 "not": {
-                                    "pattern": "^(nokia_srsim|nokia_sros|nokia_srlinux|cisco_iol|nvidia_cumulusvx|arista_ceos|frr|frrouting|k8s-kind|mikrotik_chr|bridge|ovs-bridge)$"
+                                    "pattern": "^(linux|nokia_srsim|nokia_sros|nokia_srlinux|cisco_iol|nvidia_cumulusvx|arista_ceos|frr|frrouting|k8s-kind|mikrotik_chr|bridge|ovs-bridge)$"
                                 }
                             }
                         },
@@ -2706,6 +2726,11 @@
                         "required": [
                             "l2-transparency"
                         ]
+                    },
+                    {
+                        "required": [
+                            "startup-config-path"
+                        ]
                     }
                 ]
             },
@@ -2815,6 +2840,11 @@
                         "required": [
                             "l2-transparency"
                         ]
+                    },
+                    {
+                        "required": [
+                            "startup-config-path"
+                        ]
                     }
                 ]
             },
@@ -2915,6 +2945,11 @@
                         "required": [
                             "l2-transparency"
                         ]
+                    },
+                    {
+                        "required": [
+                            "startup-config-path"
+                        ]
                     }
                 ]
             },
@@ -3004,6 +3039,11 @@
                         "required": [
                             "l2-transparency"
                         ]
+                    },
+                    {
+                        "required": [
+                            "startup-config-path"
+                        ]
                     }
                 ]
             },
@@ -3090,6 +3130,11 @@
                     {
                         "required": [
                             "l2-transparency"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "startup-config-path"
                         ]
                     }
                 ]
@@ -3183,6 +3228,11 @@
                         "required": [
                             "l2-transparency"
                         ]
+                    },
+                    {
+                        "required": [
+                            "startup-config-path"
+                        ]
                     }
                 ]
             },
@@ -3275,6 +3325,11 @@
                         "required": [
                             "l2-transparency"
                         ]
+                    },
+                    {
+                        "required": [
+                            "startup-config-path"
+                        ]
                     }
                 ]
             },
@@ -3361,6 +3416,11 @@
                     {
                         "required": [
                             "l2-transparency"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "startup-config-path"
                         ]
                     }
                 ]
@@ -3454,6 +3514,11 @@
                         "required": [
                             "l2-transparency"
                         ]
+                    },
+                    {
+                        "required": [
+                            "startup-config-path"
+                        ]
                     }
                 ]
             },
@@ -3546,10 +3611,112 @@
                         "required": [
                             "port-speeds"
                         ]
+                    },
+                    {
+                        "required": [
+                            "startup-config-path"
+                        ]
                     }
                 ]
             },
             "description": "bridge and ovs-bridge kinds"
+        },
+        "kind-specific-config-linux": {
+            "not": {
+                "anyOf": [
+                    {
+                        "required": [
+                            "components"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "config-mode"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "gen-component-config"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "sfm"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "inject-ssh-keys"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "custom-prompt"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "eda-default-grpc-server"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "pid-offset"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "mgmt-intf"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "bootstrap-config"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "port-count"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "breakouts"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "copy-to-flash"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "daemons"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "kubeconfig"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "wait"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "port-speeds"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "l2-transparency"
+                        ]
+                    }
+                ]
+            },
+            "description": "linux kind"
         },
         "kind-specific-config-other": {
             "not": {
@@ -3642,6 +3809,11 @@
                     {
                         "required": [
                             "l2-transparency"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "startup-config-path"
                         ]
                     }
                 ]
