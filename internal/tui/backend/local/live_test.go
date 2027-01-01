@@ -209,13 +209,17 @@ func TestLiveCapture(t *testing.T) {
 
 	b.CancelJob(id)
 
-	if info := b.awaitJob(t, id); info.State != clabinternaltuibackend.JobSucceeded ||
-		info.Packets != 3 {
+	if info := b.awaitJob(t, id); info.State != clabinternaltuibackend.JobSucceeded {
 		t.Errorf("unexpected job: %+v", info)
 	}
 
-	if len(b.Packets(id, 0)) != 3 {
-		t.Error("the packets are gone with the capture")
+	// The job can be through before the last packet is decoded.
+	eventually(t, "all packets of the capture", func() bool {
+		return len(b.Packets(id, 0)) == 3
+	})
+
+	if info, _ = b.Job(id); info.Packets != 3 {
+		t.Errorf("the job counts %d packets, want 3", info.Packets)
 	}
 }
 
