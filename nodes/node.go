@@ -183,6 +183,8 @@ type Node interface {
 	GetContainers(ctx context.Context) ([]clabruntime.GenericContainer, error)
 	DeleteNetnsSymlink(ctx context.Context) (err error)
 	Config() *clabtypes.NodeConfig // Config returns the nodes configuration
+	// GetContainerName returns the name used by the runtime to identify the node's container.
+	GetContainerName() string
 	// CheckDeploymentConditions checks if node-scoped deployment conditions are met.
 	CheckDeploymentConditions(ctx context.Context) error
 	PreDeploy(ctx context.Context, params *PreDeployParams) error
