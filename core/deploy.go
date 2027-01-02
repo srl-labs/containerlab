@@ -531,7 +531,8 @@ func (c *CLab) certificateAuthoritySetup() error {
 	s := c.Config.Settings
 
 	// Set defaults for the CA parameters
-	keySize := 2048
+	keySize := 0 // 0 selects the default key size of the key algorithm
+	var keyAlgorithm string
 	validityDuration := time.Until(time.Now().AddDate(1, 0, 0)) // 1 year as default
 	var extCACert, extCAKey string
 
@@ -547,9 +548,29 @@ func (c *CLab) certificateAuthoritySetup() error {
 			keySize = s.CertificateAuthority.KeySize
 		}
 
+		// if KeyAlgorithm is set use the value
+		keyAlgorithm = s.CertificateAuthority.KeyAlgorithm
+
 		// if external CA cert and key are set, propagate to topopaths
 		extCACert = s.CertificateAuthority.Cert
 		extCAKey = s.CertificateAuthority.Key
+	}
+
+	if !clabcert.IsValidKeyAlgorithm(keyAlgorithm) {
+		return fmt.Errorf(
+			"invalid certificate-authority key-algorithm %q, supported algorithms: %s, %s",
+			keyAlgorithm,
+			clabcert.KeyAlgorithmRSA,
+			clabcert.KeyAlgorithmECDSA,
+		)
+	}
+
+	if !clabcert.IsValidKeySize(keyAlgorithm, keySize) {
+		return fmt.Errorf(
+			"invalid certificate-authority key-size %d for key-algorithm %q, supported ECDSA key sizes: 256, 384, 521",
+			keySize,
+			keyAlgorithm,
+		)
 	}
 
 	// override external ca and key from env vars
@@ -575,6 +596,7 @@ func (c *CLab) certificateAuthoritySetup() error {
 		Expiry:       validityDuration,
 		Organization: "containerlab",
 		KeySize:      keySize,
+		KeyAlgorithm: keyAlgorithm,
 	}
 
 	return c.LoadOrGenerateCA(caCertInput)

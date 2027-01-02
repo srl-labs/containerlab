@@ -94,6 +94,7 @@ func GetOptions() *Options {
 				OrganizationUnit: "Containerlab Tools",
 				Expiry:           "87600h",
 				KeySize:          defaultToolsCertKeySize,
+				KeyAlgorithm:     "rsa",
 				CANamePrefix:     "ca",
 				CertNamePrefix:   "cert",
 			},
@@ -489,6 +490,7 @@ type ToolsCertOptions struct {
 	CACertPath       string
 	CAKeyPath        string
 	KeySize          uint
+	KeyAlgorithm     string
 }
 
 type ToolsDisableTxOffloadOptions struct {

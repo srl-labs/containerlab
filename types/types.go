@@ -487,8 +487,11 @@ type DNSConfig struct {
 type CertificateConfig struct {
 	// default false value indicates that the node does not use TLS
 	Issue *bool `yaml:"issue,omitempty"`
-	// KeySize is the size of the key in bits
+	// KeySize is the size of the key in bits. For the ecdsa algorithm it selects
+	// the curve: 256 (P-256, the default), 384 (P-384) or 521 (P-521)
 	KeySize int `yaml:"key-size,omitempty"`
+	// KeyAlgorithm is the private key algorithm, rsa (default) or ecdsa
+	KeyAlgorithm string `yaml:"key-algorithm,omitempty"`
 	// ValidityDuration is the duration of the certificate validity
 	ValidityDuration time.Duration `yaml:"validity-duration"`
 	// list of subject Alternative Names (SAN) to be added to the node's certificate
@@ -511,6 +514,10 @@ func (c *CertificateConfig) Merge(x *CertificateConfig) *CertificateConfig {
 
 	if x.KeySize > 0 {
 		c.KeySize = x.KeySize
+	}
+
+	if x.KeyAlgorithm != "" {
+		c.KeyAlgorithm = x.KeyAlgorithm
 	}
 
 	if len(x.SANs) > 0 {

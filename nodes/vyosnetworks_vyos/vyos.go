@@ -98,16 +98,19 @@ func (n *vyos) PreDeploy(ctx context.Context, params *clabnodes.PreDeployParams)
 		return err
 	}
 
-	issueTrue := true
-	n.Cfg.Certificate = &clabtypes.CertificateConfig{
-		Issue: &issueTrue,
+	// vyos requires a certificate, so always issue one. Keep the rest of the
+	// certificate config (key size, key algorithm, SANs, validity) the user set.
+	if n.Cfg.Certificate == nil {
+		n.Cfg.Certificate = &clabtypes.CertificateConfig{}
 	}
+
+	n.Cfg.Certificate.Issue = new(true)
 	cert, err := n.LoadOrGenerateCertificate(ctx, params.Cert, params.TopologyName)
 	if err != nil {
 		return err
 	}
 
-	key, err := pkcs1To8(ctx, cert.Key)
+	key, err := pemToPKCS8(ctx, cert.Key)
 	if err != nil {
 		return err
 	}

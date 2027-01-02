@@ -3,6 +3,8 @@ package cert
 import (
 	"bytes"
 	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -24,6 +26,110 @@ const (
 	subjectKeyIDLength = 20
 )
 
+// Key algorithms a certificate key can be generated with. RSA is the default.
+const (
+	KeyAlgorithmRSA   = "rsa"
+	KeyAlgorithmECDSA = "ecdsa"
+)
+
+// defaultECDSAKeySize is the key size, in bits, used when an ECDSA key is
+// requested without an explicit key size. 256 bits is the P-256 curve.
+const defaultECDSAKeySize = 256
+
+// ecdsaCurves maps the accepted ECDSA key sizes to the curves they select.
+var ecdsaCurves = map[int]elliptic.Curve{ //nolint:gochecknoglobals
+	256: elliptic.P256(),
+	384: elliptic.P384(),
+	521: elliptic.P521(),
+}
+
+// IsValidKeyAlgorithm reports whether alg is a key algorithm containerlab can
+// generate. An empty value selects the default algorithm.
+func IsValidKeyAlgorithm(alg string) bool {
+	switch alg {
+	case "", KeyAlgorithmRSA, KeyAlgorithmECDSA:
+		return true
+	default:
+		return false
+	}
+}
+
+// IsValidKeySize reports whether size is a supported key size for alg. A zero
+// or negative size selects the default key size of the algorithm. RSA accepts
+// any size supported by crypto/rsa, regardless of its security.
+func IsValidKeySize(alg string, size int) bool {
+	if size <= 0 {
+		return true
+	}
+
+	switch alg {
+	case "", KeyAlgorithmRSA:
+		return true
+	case KeyAlgorithmECDSA:
+		_, ok := ecdsaCurves[size]
+		return ok
+	default:
+		return false
+	}
+}
+
+// generatePrivateKey generates a private key of the requested algorithm and
+// size. An empty algorithm and a zero size select the defaults of the algorithm.
+func generatePrivateKey(r io.Reader, alg string, size int) (crypto.Signer, error) {
+	switch alg {
+	case "", KeyAlgorithmRSA:
+		if size <= 0 {
+			size = defaultKeySize
+		}
+
+		return rsa.GenerateKey(r, size)
+	case KeyAlgorithmECDSA:
+		if size <= 0 {
+			size = defaultECDSAKeySize
+		}
+
+		curve, ok := ecdsaCurves[size]
+		if !ok {
+			return nil, fmt.Errorf(
+				"unsupported ECDSA key size %d, supported sizes: 256, 384, 521",
+				size,
+			)
+		}
+
+		return ecdsa.GenerateKey(curve, r)
+	default:
+		return nil, fmt.Errorf(
+			"unsupported key algorithm %q, supported algorithms: %s, %s",
+			alg,
+			KeyAlgorithmRSA,
+			KeyAlgorithmECDSA,
+		)
+	}
+}
+
+// marshalPrivateKeyPEM PEM-encodes the private key, along with the PEM block
+// type that matches the key algorithm.
+func marshalPrivateKeyPEM(key crypto.Signer) (*bytes.Buffer, error) {
+	buf := new(bytes.Buffer)
+
+	switch k := key.(type) {
+	case *ecdsa.PrivateKey:
+		der, err := x509.MarshalECPrivateKey(k)
+		if err != nil {
+			return nil, fmt.Errorf("failed to marshal ECDSA private key: %w", err)
+		}
+
+		return buf, pem.Encode(buf, &pem.Block{Type: "EC PRIVATE KEY", Bytes: der})
+	case *rsa.PrivateKey:
+		return buf, pem.Encode(buf, &pem.Block{
+			Type:  "RSA PRIVATE KEY",
+			Bytes: x509.MarshalPKCS1PrivateKey(k),
+		})
+	default:
+		return nil, fmt.Errorf("unsupported private key type %T", key)
+	}
+}
+
 func generateSerialNumber(r io.Reader) (*big.Int, error) {
 	limit := new(big.Int).Lsh(big.NewInt(1), serialNumberBits)
 	serial, err := rand.Int(r, limit)
@@ -37,9 +143,36 @@ func generateSerialNumber(r io.Reader) (*big.Int, error) {
 	return serial, nil
 }
 
-func subjectKeyID(pub *rsa.PublicKey) []byte {
-	sum := sha256.Sum256(x509.MarshalPKCS1PublicKey(pub))
-	return sum[:subjectKeyIDLength]
+func subjectKeyID(pub crypto.PublicKey) ([]byte, error) {
+	var der []byte
+
+	switch k := pub.(type) {
+	case *rsa.PublicKey:
+		// RSA keys keep the PKCS#1 encoding their subject key identifiers were built from.
+		der = x509.MarshalPKCS1PublicKey(k)
+	default:
+		var err error
+
+		der, err = x509.MarshalPKIXPublicKey(pub)
+		if err != nil {
+			return nil, fmt.Errorf("failed to marshal public key: %w", err)
+		}
+	}
+
+	sum := sha256.Sum256(der)
+
+	return sum[:subjectKeyIDLength], nil
+}
+
+// keyUsageFor returns the leaf certificate key usage for the given public key.
+// RSA keys get keyEncipherment for key transport, elliptic curve keys must not
+// carry it (RFC 8813, updating RFC 5480).
+func keyUsageFor(pub crypto.PublicKey) x509.KeyUsage {
+	if _, ok := pub.(*ecdsa.PublicKey); ok {
+		return x509.KeyUsageDigitalSignature
+	}
+
+	return x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment
 }
 
 // CA is a Certificate Authority.
@@ -47,6 +180,29 @@ type CA struct {
 	key        crypto.PrivateKey
 	cert       *x509.Certificate
 	randReader io.Reader
+}
+
+// KeyAlgorithmOf reports the key algorithm containerlab uses to generate a key
+// of the same family as pub, or an empty string for an unknown key type.
+func KeyAlgorithmOf(pub crypto.PublicKey) string {
+	switch pub.(type) {
+	case *rsa.PublicKey:
+		return KeyAlgorithmRSA
+	case *ecdsa.PublicKey:
+		return KeyAlgorithmECDSA
+	default:
+		return ""
+	}
+}
+
+// CAKeyAlgorithm reports the key algorithm of the CA certificate that is
+// currently set, or an empty string when no CA certificate is set.
+func (ca *CA) CAKeyAlgorithm() string {
+	if ca.cert == nil {
+		return ""
+	}
+
+	return KeyAlgorithmOf(ca.cert.PublicKey)
 }
 
 // NewCA initializes a Certificate Authority.
@@ -91,11 +247,6 @@ func (ca *CA) SetCACert(cert *Certificate) error {
 
 // GenerateCACert generates a CA certificate, key and CSR based on the provided input.
 func (ca *CA) GenerateCACert(input *CACSRInput) (*Certificate, error) {
-	keysize := defaultKeySize
-	if input.KeySize > 0 {
-		keysize = input.KeySize
-	}
-
 	now := time.Now()
 	expiry := now.AddDate(1, 0, 0).Sub(now)
 	if input.Expiry > 0 {
@@ -110,7 +261,12 @@ func (ca *CA) GenerateCACert(input *CACSRInput) (*Certificate, error) {
 	}
 
 	// generate key
-	caPrivKey, err := rsa.GenerateKey(r, keysize)
+	caPrivKey, err := generatePrivateKey(r, input.KeyAlgorithm, input.KeySize)
+	if err != nil {
+		return nil, err
+	}
+
+	ski, err := subjectKeyID(caPrivKey.Public())
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +284,7 @@ func (ca *CA) GenerateCACert(input *CACSRInput) (*Certificate, error) {
 		NotBefore:    now,
 		NotAfter:     now.Add(expiry),
 		IsCA:         true,
-		SubjectKeyId: subjectKeyID(&caPrivKey.PublicKey),
+		SubjectKeyId: ski,
 		ExtKeyUsage: []x509.ExtKeyUsage{
 			x509.ExtKeyUsageClientAuth,
 			x509.ExtKeyUsageServerAuth,
@@ -142,7 +298,7 @@ func (ca *CA) GenerateCACert(input *CACSRInput) (*Certificate, error) {
 		rand.Reader,
 		certTemplate,
 		certTemplate,
-		&caPrivKey.PublicKey,
+		caPrivKey.Public(),
 		caPrivKey,
 	)
 	if err != nil {
@@ -159,11 +315,8 @@ func (ca *CA) GenerateCACert(input *CACSRInput) (*Certificate, error) {
 	}
 
 	// convert Private Key into PEM format
-	caPrivKeyPEM := new(bytes.Buffer)
-	if err := pem.Encode(caPrivKeyPEM, &pem.Block{
-		Type:  "RSA PRIVATE KEY",
-		Bytes: x509.MarshalPKCS1PrivateKey(caPrivKey),
-	}); err != nil {
+	caPrivKeyPEM, err := marshalPrivateKeyPEM(caPrivKey)
+	if err != nil {
 		return nil, fmt.Errorf("failed to PEM-encode CA private key: %w", err)
 	}
 
@@ -188,11 +341,6 @@ func (ca *CA) GenerateAndSignNodeCert(input *NodeCSRInput) (*Certificate, error)
 	// parse hosts from input to retrieve dns and ip SANs
 	dns, ip := parseHostsInput(input.Hosts)
 
-	keysize := defaultKeySize
-	if input.KeySize > 0 {
-		keysize = input.KeySize
-	}
-
 	now := time.Now()
 	expiry := now.AddDate(1, 0, 0).Sub(now) // 1 year as default
 	if input.Expiry > 0 {
@@ -206,7 +354,12 @@ func (ca *CA) GenerateAndSignNodeCert(input *NodeCSRInput) (*Certificate, error)
 		return nil, err
 	}
 
-	newPrivKey, err := rsa.GenerateKey(r, keysize)
+	newPrivKey, err := generatePrivateKey(r, input.KeyAlgorithm, input.KeySize)
+	if err != nil {
+		return nil, err
+	}
+
+	ski, err := subjectKeyID(newPrivKey.Public())
 	if err != nil {
 		return nil, err
 	}
@@ -227,12 +380,12 @@ func (ca *CA) GenerateAndSignNodeCert(input *NodeCSRInput) (*Certificate, error)
 		NotAfter:              now.Add(expiry),
 		BasicConstraintsValid: true,
 		IsCA:                  false,
-		SubjectKeyId:          subjectKeyID(&newPrivKey.PublicKey),
+		SubjectKeyId:          ski,
 		ExtKeyUsage: []x509.ExtKeyUsage{
 			x509.ExtKeyUsageClientAuth,
 			x509.ExtKeyUsageServerAuth,
 		},
-		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+		KeyUsage: keyUsageFor(newPrivKey.Public()),
 	}
 
 	// create the certificate
@@ -240,7 +393,7 @@ func (ca *CA) GenerateAndSignNodeCert(input *NodeCSRInput) (*Certificate, error)
 		rand.Reader,
 		certTemplate,
 		ca.cert,
-		&newPrivKey.PublicKey,
+		newPrivKey.Public(),
 		ca.key,
 	)
 	if err != nil {
@@ -255,11 +408,8 @@ func (ca *CA) GenerateAndSignNodeCert(input *NodeCSRInput) (*Certificate, error)
 		return nil, fmt.Errorf("failed to PEM-encode node certificate: %w", err)
 	}
 
-	certPrivKeyPEM := new(bytes.Buffer)
-	if err := pem.Encode(certPrivKeyPEM, &pem.Block{
-		Type:  "RSA PRIVATE KEY",
-		Bytes: x509.MarshalPKCS1PrivateKey(newPrivKey),
-	}); err != nil {
+	certPrivKeyPEM, err := marshalPrivateKeyPEM(newPrivKey)
+	if err != nil {
 		return nil, fmt.Errorf("failed to PEM-encode node private key: %w", err)
 	}
 

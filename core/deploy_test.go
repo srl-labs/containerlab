@@ -7,6 +7,10 @@ package core
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"os"
@@ -523,5 +527,116 @@ func TestCertificateAuthoritySetupUsesEnvironmentCAWithoutSettings(t *testing.T)
 	}
 	if !bytes.Equal(loadedCA.Cert, externalCA.Cert) {
 		t.Fatal("certificateAuthoritySetup did not load the CA certificate from CLAB_CA_CERT_FILE")
+	}
+}
+
+// The CA key algorithm from settings must reach the generated CA.
+func TestCertificateAuthoritySetupKeyAlgorithm(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		settings *clabtypes.Settings
+		wantAlg  string
+		wantBits int
+	}{
+		{
+			name:     "no settings keeps rsa default",
+			settings: nil,
+			wantAlg:  "RSA",
+			wantBits: 2048,
+		},
+		{
+			name: "ecdsa from settings",
+			settings: &clabtypes.Settings{
+				CertificateAuthority: &clabtypes.CertificateAuthority{
+					KeyAlgorithm: "ecdsa",
+				},
+			},
+			wantAlg:  "ECDSA",
+			wantBits: 256,
+		},
+		{
+			name: "ecdsa with explicit size",
+			settings: &clabtypes.Settings{
+				CertificateAuthority: &clabtypes.CertificateAuthority{
+					KeyAlgorithm: "ecdsa",
+					KeySize:      384,
+				},
+			},
+			wantAlg:  "ECDSA",
+			wantBits: 384,
+		},
+		{
+			name: "rsa with explicit size",
+			settings: &clabtypes.Settings{
+				CertificateAuthority: &clabtypes.CertificateAuthority{
+					KeyAlgorithm: "rsa",
+					KeySize:      3072,
+				},
+			},
+			wantAlg:  "RSA",
+			wantBits: 3072,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tempDir := t.TempDir()
+			topoFile := filepath.Join(tempDir, "topology.clab.yml")
+			if err := os.WriteFile(topoFile, []byte("name: ca-alg\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			c, err := NewContainerLab()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if err := c.TopoPaths.SetTopologyFilePath(topoFile); err != nil {
+				t.Fatal(err)
+			}
+
+			c.Config.Name = "ca-alg"
+			c.Config.Settings = tc.settings
+
+			if err := c.TopoPaths.SetLabDirByPrefix(c.Config.Name); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := c.certificateAuthoritySetup(); err != nil {
+				t.Fatal(err)
+			}
+
+			loadedCA, err := c.Cert.LoadCaCert()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			block, _ := pem.Decode(loadedCA.Cert)
+			if block == nil {
+				t.Fatal("failed to decode the generated CA certificate")
+			}
+
+			caX509, err := x509.ParseCertificate(block.Bytes)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if got := caX509.PublicKeyAlgorithm.String(); got != tc.wantAlg {
+				t.Fatalf("CA key algorithm = %s, want %s", got, tc.wantAlg)
+			}
+
+			var bits int
+
+			switch k := caX509.PublicKey.(type) {
+			case *rsa.PublicKey:
+				bits = k.N.BitLen()
+			case *ecdsa.PublicKey:
+				bits = k.Curve.Params().BitSize
+			default:
+				t.Fatalf("unexpected CA public key type %T", caX509.PublicKey)
+			}
+
+			if bits != tc.wantBits {
+				t.Fatalf("CA key size = %d, want %d", bits, tc.wantBits)
+			}
+		})
 	}
 }

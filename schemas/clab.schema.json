@@ -1845,7 +1845,16 @@
                 "key-size": {
                     "type": "integer",
                     "description": "size of the to be generated key",
-                    "markdownDescription": "size of the to be generated key"
+                    "markdownDescription": "size of the to be generated key. For the ecdsa algorithm it selects the curve: 256, 384 or 521"
+                },
+                "key-algorithm": {
+                    "type": "string",
+                    "enum": [
+                        "rsa",
+                        "ecdsa"
+                    ],
+                    "description": "algorithm of the to be generated key. Default is rsa",
+                    "markdownDescription": "algorithm of the to be generated key: [`rsa`](https://containerlab.dev/manual/nodes/#certificate) (default) or `ecdsa`"
                 },
                 "validity-duration": {
                     "type": "string",
@@ -1938,6 +1947,14 @@
                     "type": "integer",
                     "description": "Key size. Can only be set if the external CA certificate is not provided"
                 },
+                "key-algorithm": {
+                    "type": "string",
+                    "enum": [
+                        "rsa",
+                        "ecdsa"
+                    ],
+                    "description": "Key algorithm, rsa (default) or ecdsa. Can only be set if the external CA certificate is not provided"
+                },
                 "validity-duration": {
                     "type": "string",
                     "description": "CA certificate validity duration. Can only be set if the external CA certificate is not provided"
@@ -1961,6 +1978,11 @@
                                 "required": [
                                     "validity-duration"
                                 ]
+                            },
+                            {
+                                "required": [
+                                    "key-algorithm"
+                                ]
                             }
                         ]
                     }
@@ -1970,6 +1992,11 @@
                         {
                             "required": [
                                 "key-size"
+                            ]
+                        },
+                        {
+                            "required": [
+                                "key-algorithm"
                             ]
                         },
                         {

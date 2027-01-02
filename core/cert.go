@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 
+	"github.com/charmbracelet/log"
 	clabcert "github.com/srl-labs/containerlab/cert"
 )
 
@@ -28,6 +29,19 @@ func (c *CLab) LoadOrGenerateCA(caCertInput *clabcert.CACSRInput) error {
 	err = c.Cert.SetCACert(caCertificate)
 	if err != nil {
 		return err
+	}
+
+	// a reused or external CA keeps its own algorithm. Warn about the mismatch so
+	// the user does not assume the chain changed because they asked for another one.
+	if caCertInput.KeyAlgorithm != "" {
+		loadedAlg := c.Cert.CAKeyAlgorithm()
+		if loadedAlg != "" && loadedAlg != caCertInput.KeyAlgorithm {
+			log.Warnf(
+				"CA certificate is loaded from %q and uses the %q key algorithm, "+
+					"ignoring the requested certificate-authority key-algorithm %q",
+				c.TopoPaths.CaCertAbsFilename(), loadedAlg, caCertInput.KeyAlgorithm,
+			)
+		}
 	}
 
 	return nil
