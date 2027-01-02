@@ -725,6 +725,12 @@ The runtime is selected for the whole lab with the global `--runtime` flag or th
 containerlab deploy -t mylab.clab.yml --runtime podman
 ```
 
+When the Podman endpoint is not set explicitly, containerlab connects to the rootless Podman
+socket (`$XDG_RUNTIME_DIR/podman/podman.sock`, falling back to
+`/run/user/<uid>/podman/podman.sock`) and uses `/run/podman/podman.sock` when neither exists.
+Set `CONTAINER_HOST` to use a specific endpoint, for example
+`CONTAINER_HOST=unix:///run/user/1000/podman/podman.sock`.
+
 /// note | Clabernetes lab runtime
 The global `--runtime` flag and `CLAB_RUNTIME` environment variable accept
 `c9s`. This is a whole-lab runtime that sends the topology to kubernetes as a
