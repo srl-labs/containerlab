@@ -7,6 +7,35 @@ import (
 	"github.com/vishvananda/netlink"
 )
 
+func TestResolveVxlanNodeFilter(t *testing.T) {
+	for _, linkType := range []LinkType{LinkTypeVxlan, LinkTypeVxlanStitch} {
+		r := &LinkVxlanRaw{
+			LinkType:        linkType,
+			Remote:          "192.0.2.1",
+			VNI:             7,
+			ParentInterface: "eth0",
+			Endpoint:        EndpointRaw{Node: "b", Iface: "eth1"},
+		}
+		params := &ResolveParams{
+			Nodes: map[string]Node{
+				"a":    newFakeNode("a"),
+				"b":    newFakeNode("b"),
+				"host": GetHostLinkNode(),
+			},
+			NodesFilter: []string{"a"},
+		}
+
+		if link, err := r.Resolve(params); err != nil || link != nil {
+			t.Errorf("%s with b left out = (%v, %v), want (nil, nil)", linkType, link, err)
+		}
+
+		params.NodesFilter = []string{"a", "b"}
+		if link, err := r.Resolve(params); err != nil || link == nil {
+			t.Errorf("%s with b selected = (%v, %v), want a link", linkType, link, err)
+		}
+	}
+}
+
 func TestResolveVxlanStitchedSanitizesHostIfaceNames(t *testing.T) {
 	tests := []struct {
 		name      string

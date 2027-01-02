@@ -35,6 +35,10 @@ type LinkVxlanRaw struct {
 }
 
 func (lr *LinkVxlanRaw) Resolve(params *ResolveParams) (Link, error) {
+	if !isInFilter(params, []*EndpointRaw{&lr.Endpoint}) {
+		return nil, nil
+	}
+
 	switch lr.LinkType {
 	case LinkTypeVxlan:
 		return lr.resolveVxlan(params, false)
