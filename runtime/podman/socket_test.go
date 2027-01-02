@@ -6,6 +6,9 @@ import (
 	"testing"
 )
 
+// Use an invalid UID so fallback assertions never probe a real user's socket.
+const testPodmanUID = -1
+
 func TestPodmanSocketEnvConnectionURI(t *testing.T) {
 	t.Setenv("CONTAINER_HOST", "unix:///run/user/1000/podman/podman.sock")
 	got := currentPodmanSocketEnv().connectionURI()
@@ -31,7 +34,7 @@ func TestPodmanSocketEnvSocketPathPrefersRootless(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	env := podmanSocketEnv{xdgRuntimeDir: rootlessDir, uid: os.Getuid()}
+	env := podmanSocketEnv{xdgRuntimeDir: rootlessDir, uid: testPodmanUID}
 	if got := env.connectionURI(); got != "unix://"+rootlessSocket {
 		t.Fatalf("connectionURI() = %q, want %q", got, "unix://"+rootlessSocket)
 	}
@@ -47,7 +50,7 @@ func TestPodmanSocketEnvSocketPathIgnoresDirectory(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(rootlessDir, "podman", "podman.sock"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	env := podmanSocketEnv{xdgRuntimeDir: rootlessDir, uid: os.Getuid()}
+	env := podmanSocketEnv{xdgRuntimeDir: rootlessDir, uid: testPodmanUID}
 	if got := env.socketPath(); got != rootfulPodmanSocket {
 		t.Fatalf("socketPath() = %q, want %q", got, rootfulPodmanSocket)
 	}
@@ -64,7 +67,10 @@ func TestPodmanSocketEnvContainerHostUnix(t *testing.T) {
 }
 
 func TestPodmanSocketEnvRemoteContainerHost(t *testing.T) {
-	env := podmanSocketEnv{containerHost: "ssh://core@node1/run/podman/podman.sock", uid: os.Getuid()}
+	env := podmanSocketEnv{
+		containerHost: "ssh://core@node1/run/podman/podman.sock",
+		uid:           testPodmanUID,
+	}
 	if got := env.connectionURI(); got != env.containerHost {
 		t.Fatalf("connectionURI() = %q, want the CONTAINER_HOST endpoint", got)
 	}
